@@ -1112,7 +1112,7 @@ def service_items(src):
     """The service (its TypeScript runs on Bun as it is), the shared core and the built web app; and what makes that
     folder a source for a web-only install on another machine (Serve from: `skepr web install-on` packs it)."""
     items = [("service", f"{SHARE}/package.json", os.path.join(src, "package.json")),
-             # which add-ons the web app leaves out while off (Settings › Window)
+             # which add-ons the web app leaves out while off (Settings › General)
              ("service", f"{SHARE}/lib/addons.json", os.path.join(src, "lib", "addons.json"))]
     # what the licences ask a copy to carry
     items += [("service", f"{SHARE}/{f}", os.path.join(src, f)) for f in NOTICE_FILES if os.path.isfile(os.path.join(src, f))]
@@ -1751,7 +1751,7 @@ def marker_gone(root):
 AFTER_RENAME = ("skepr doctor                      checks it (the command is `skepr` now)",
                 "Ctrl+Shift+L in Herdr             pick Skepr's layout: your sizes are in it, the old one goes with the next update",
                 "each phone, tablet and browser    open the new address (…/skepr/), add it to the home screen again, remove the old",
-                "                                  icon, and turn alerts on again in Settings › Notify: the old address is gone")
+                "                                  icon, and turn alerts on again in Settings › General: the old address is gone")
 
 
 def rename_done(r, rec, home, up, web=False):
@@ -2591,7 +2591,7 @@ def one_layout_end(r, rec, projects):
     text = layout_text(r.p(lay(ONE))) or b""
     follows = panel_text(text, True) != panel_text(text, False)   # else their own block is there
     r.notes.append(f"the layouts Skepr and Skepr projects are one now: Skepr, with your sizes, blocks and keys from {join['from']}"
-                   f"{f'. Its left panel {panel} (Skepr settings > Window > Add-ons)' if follows else ''}")
+                   f"{f'. Its left panel {panel} (Skepr settings > General)' if follows else ''}")
     inside = "the Skepr you have stays" if join["holds"] == ONE else "Skepr's own is in its place"
     for name in join["lost"]:
         at = f"{join['backup']}/layouts/{name}.json"
@@ -2609,8 +2609,8 @@ def panel_follows(r, projects, say_it):
         path = os.path.realpath(r.p(lay(ONE)))
         atomic_write(path, new, os.stat(path).st_mode & 0o777)
         if say_it:
-            r.notes.append("the left panel shows projects now: the Projects add-on is on (Skepr settings > Window > Add-ons turns it off)" if projects
-                           else "the left panel shows plain spaces now: the Projects add-on is off (Skepr settings > Window > Add-ons)")
+            r.notes.append("the left panel shows projects now: the Projects add-on is on (Skepr settings > General turns it off)" if projects
+                           else "the left panel shows plain spaces now: the Projects add-on is off (Skepr settings > General)")
 
 
 def experiments_on(root):
@@ -2690,8 +2690,8 @@ def usage_log_note(r, rec):
     """Said once: by a fresh install, and by the update that first has the log on by default. Nothing to say where it is off."""
     on = usage_log_settings(r)
     if on and not rec.get("usage_log"):
-        r.notes.append("Usage insights is on: a log of the screens and buttons you use, kept only on your own machines, never your words. "
-                       "Turn it off in Skepr settings > Window > Add-ons")
+        r.notes.append("The usage log is on: the screens and buttons you use, kept only on your own machines, never your words. "
+                       "Turn it off in Skepr settings > General")
     if not r.dry:
         rec["usage_log"] = True
 
@@ -3688,7 +3688,7 @@ def addons_off_notes(root):
             off = (json.load(f).get("everywhere") or {}).get("off") or []
     except (OSError, ValueError, AttributeError):
         return []
-    return [f"add-on {ADDON_OFF_WORDS[x]} (turn it on in Settings › Window › Add-ons, or `herdr-task addons on {x}`)"
+    return [f"add-on {ADDON_OFF_WORDS[x]} (turn it on in Settings › Machines, or `herdr-task addons on {x}`)"
             for x in ADDON_OFF_WORDS if isinstance(off, list) and x in off]
 
 
@@ -4791,7 +4791,7 @@ def main(argv):
     ch = sub.add_parser("channel", help="what updates follow: only releases, or the newest main; no name: which is on, and how far behind")
     ch.add_argument("to", nargs="?", choices=CHANNELS)
     ch.add_argument("--root", help="the install under this folder instead of your home")
-    w = sub.add_parser("web", help="where the web app is served from (Serve from), and how it is reached (remote access)")
+    w = sub.add_parser("web", help="where the web app is served from, and how it is reached (remote access)")
     w.add_argument("action", choices=["serve-from", "status", "install-on", "https-port", "tailscale", "off", "cloudflare", "check-access"])
     for flag, what in (("--host", "cloudflare on: the public hostname on your domain"), ("--team", "cloudflare on: your Zero Trust team name"),
                        ("--aud", "cloudflare on: the Access application's AUD tag"), ("--email", "cloudflare on: the email your Access policy allows"),

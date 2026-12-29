@@ -35,7 +35,7 @@ async function hc(args: string[]) {
 
 /** A level as 2.1 names it (all, m:<machine>, p:<machine>:<space>) as herdr-secret's flags, and its words. */
 function scope(level: string): { args: string[]; words: string } {
-  if (level === "all") return { args: [], words: "Everywhere" };
+  if (level === "all") return { args: [], words: "Every space" };
   // the machine and the space as the window keeps them: another machine's by its name, its space as "<machine>/<id>"
   const ok = (x: string) => /^[\w.-]*$/.test(x);
   const m = /^m:(.*)$/.exec(level);

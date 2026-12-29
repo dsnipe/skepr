@@ -12,14 +12,14 @@ STATS = r""""How are my projects doing?", "insights" or "stats" means `herdr-tas
 """
 
 # The usage log (docs/insights.md): there while its add-on is on.
-USAGE = r"""## Usage insights
+USAGE = r"""## Usage log
 
 When the person asks how they use Skepr, or for tips to work better in it, read their own data and answer with a few concrete suggestions, each backed by what you found ("You open Settings about 9 times a day for the reviewer: a task's own `--set` does that when you add it"). It is theirs alone: read it only when they ask, never quote their messages' words, and never send it anywhere (no web search, issue, feedback, shared artifact or other service).
 - Skepr's usage log (screens, switches, clicks, features, errors and how long asks waited): `~/.local/state/skepr/service/usage.jsonl` (older lines in `usage.1.jsonl`; on a machine whose Skepr is older, in `~/.herdr/shepherdr/`), one JSON object per line: `at` (ms), `kind` (view, act, send, feature, error, ask), `from` (web, phone, window, voice, terminal, tasks), ids (`space`, `task`, `tab`, `section`, and `artifact`, the last four characters of its id; none says which machine it is on), `type`, `key`, `n`, `ms` (time on a view, or an ask's wait). Read it with `jq` or python.
 - Tasks and their timings: `herdr-task list --all --json` (and `--archived`): `created`, `started`, `ready_at`, `accepted_at`, `done_at`, `reopened_at`, `reviews`.
 - Messages: count and time the person's turns in the agents' own logs (Claude Code `~/.claude/projects/*/*.jsonl`, Codex `~/.codex/sessions`), never their words. The usage log has the sends from the web, a phone, the window and calls; the rest were typed in a terminal.
 - Other machines: the same files there (`hc exec --on <machine> -- sh -c 'cat ~/.local/state/skepr/service/usage.jsonl 2>/dev/null || cat ~/.herdr/shepherdr/usage.jsonl'`), when the person asks about them too.
-- Its switch is Settings › Window › Add-ons › Usage insights. Deleting the log is the Delete under it, or, when the person asks you, on each machine: `d=~/.local/state/skepr/service; [ -d $d ] || d=~/.herdr/shepherdr; rm -f $d/usage.jsonl $d/usage.1.jsonl && touch $d/usage.deleted` (the touch keeps older events still on their way from coming back).
+- Its switch is Settings › General › Usage log. Deleting the log is the Delete under it, or, when the person asks you, on each machine: `d=~/.local/state/skepr/service; [ -d $d ] || d=~/.herdr/shepherdr; rm -f $d/usage.jsonl $d/usage.1.jsonl && touch $d/usage.deleted` (the touch keeps older events still on their way from coming back).
 """
 
 WAKES = r"""- Autopilot wakes: `~/.local/share/skepr/tasks/.autopilot.json` (or `~/.herdr/tasks/` on an older one) (each space's last wakes: `at`, `reason`, `outcome`).

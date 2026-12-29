@@ -1,5 +1,5 @@
-// Agents > Feedback offers (herdr-task's feedback.py, SHEP-78): when Skepr itself misbehaves, an agent offers once to
-// file it as a GitHub issue, filed only on the person's yes. The switch is per scope (as Reactions).
+// Report problems with Skepr (herdr-task's feedback.py, SHEP-78): when Skepr itself misbehaves, an agent offers once to
+// file it as a GitHub issue, filed only on the person's yes. Every space's switch is on General, a space's own on its Agents.
 
 import { toggleSwitch } from "./ui.js";
 import { skeprFor } from "./coordinator.js";

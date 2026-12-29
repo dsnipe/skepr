@@ -7,67 +7,90 @@ import { NAMES, levelName, current, rowFor, menuFor, permAcross, speedName, spee
 import { SERVE } from "./host.js";
 
 // ---- the frame -------------------------------------------------------------------------------------------------
-// The pages, in the window's order. space: a space's own settings have it too ("local": only a space on this computer);
-// the others are one setting for every space (docs/settings.md says which and why).
+// The pages, in the window's order. space: true: a space's own settings have it too; "only": a page of a space's settings
+// alone (Every space has its row on General); the others are one setting for every space (docs/settings.md says which and why).
 export const SECTIONS = [
+  { id: "general", title: "General", icon: "layout" },
   { id: "agents", title: "Agents", icon: "bot", space: true },
   { id: "tasks", title: "Tasks", icon: "list-checks", space: true },
   // Everywhere's heartbeat, schedule and events, and a space's own (core/autopilot.js); a space switches it on in its
-  // Assistant's header
+  // Assistant's header. An experiment: no page until it is turned on (pagesOf)
   { id: "autopilot", title: "Autopilot", icon: "plane", space: true },
-  { id: "notify", title: "Notify", icon: "bell", space: true },
-  { id: "secrets", title: "Secrets", icon: "key", space: true },
+  { id: "notify", title: "Notifications", icon: "bell", space: "only" },
   { id: "machines", title: "Machines", icon: "network" },
-  { id: "window", title: "Window", icon: "layout" },
-  { id: "web", title: "Web", icon: "globe" },
+  { id: "web", title: "Phone & web", icon: "globe" },
+  { id: "secrets", title: "Secrets", icon: "key", space: true },
 ];
-// The window's title over its pages: Everywhere's, or a space's own.
+// The pages a level has: Every space's (space null), or one space's; autopilot: its experiment is on.
+export const pagesOf = (space, autopilot) => SECTIONS.filter((s) => (s.id !== "autopilot" || autopilot) && (space ? Boolean(s.space) : s.space !== "only"));
+// A page by its id or title, or by what it was called before (older openers, a link kept in a page): its id at that level, or null.
+const MOVED = { window: "general", layout: "general", notify: "notify", automations: "tasks", instructions: "agents", web: "web" };
+export function pageId(name, space = null) {
+  const n = String(name ?? "").trim().toLowerCase();
+  const id = SECTIONS.find((s) => s.id === n || s.title.toLowerCase() === n)?.id ?? MOVED[n] ?? null;
+  return id === "notify" && !space ? "general" : id;
+}
+// Each page's rows by key, under their headings, in order. space: rows only one space's page has there. advanced: folded at
+// the end. The window draws from this and the service sorts the web app's rows by it (service/settings-pages.ts), so both say
+// the same. A key ending in "@" stands for each row that starts with it. Autopilot, Phone & web and Secrets are single lists.
+export const PAGES = {
+  general: { groups: [
+    { title: "Notifications", keys: ["notify", "notify.machine@"] },
+    { title: "Left panel and tabs", keys: ["projects.strip", "window.topics"] },
+    { title: "Features", keys: ["addon.projects", "addon.artifacts", "addon.voice", "addon.browser", "addon.autopilot", "addon.insights"] },
+    { title: "Privacy", keys: ["addon.usage", "agents.feedback"] },
+  ] },
+  agents: { groups: [
+    { title: "Who does the work", keys: ["role.coordinator", "role.worker", "role.reviewer", "backup.agent"] },
+    { title: "How they behave", keys: ["window.assistant", "agents.reactions", "agents.suggestions", "agents.comeback"], space: ["agents.feedback"] },
+  ] },
+  tasks: { groups: [
+    { title: "Before a task is done", keys: ["tasks.review", "tasks.proof", "tasks.merge"] },
+    { title: "While tasks run", keys: ["tasks.max_running", "tasks.worktrees", "automations.enabled", "tasks.steps"], space: ["tasks.base"] },
+  ], advanced: ["tasks.merge_rebase", "tasks.branch", "tasks.archive_after", "tasks.flags"], folded: "merge check, branch names, archive, CLI flags" },
+  notify: { groups: [{ title: "", keys: [], space: ["notify"] }] },
+  machines: { groups: [{ title: "Every machine", keys: ["machine.hold", "machine.worker_memory", "addon.machines"] }],
+    advanced: ["machine.start_memory", "machine.start_disk", "machine.start_load", "machine.overload", "machine.low_priority"],
+    folded: "what counts as busy, worker priority" },
+};
+export const groupKeys = (g, space) => (space ? [...g.keys, ...(g.space ?? [])] : g.keys);
+// Folded rows (a page's "advanced"): the heading, and its words on the right, which name the rows that aren't the default, so a
+// changed one is noticed without opening it. changed: those rows' titles.
+export const ADVANCED = "Advanced";
+const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+export const foldWords = (page, changed) => (changed.length ? `Changed: ${changed.map(lower).join(", ")}` : PAGES[page].folded);
+// Over the pages: whose settings these are, picked from a list (Every space, then every space by machine).
 export const TITLE = "Settings";
-export const SPACE_TITLE = "Space settings";
-export const EVERYWHERE = "Everywhere";
+export const SPACE_TITLE = "Settings of";
+export const EVERYWHERE = "Every space";
+export const PICKER = { find: "Find a space…", none: "No space matches.", own: (n) => `${n} of its own` };
+// Under the pages, in the window: Herdr's own settings (the web app can't open them).
+export const HERDR_SETTINGS = "Herdr settings";
 export const THIS_COMPUTER = "This computer";
 export const LOCAL = "local";
 export const machineLabel = (key) => (key === LOCAL || key == null ? THIS_COMPUTER : key);
-// A space's own settings, at their top: which space, and on which machine.
-export const onlyFor = (space, machine) => `Only for ${space} on ${machine}`;
-
-// ---- the level switch ------------------------------------------------------------------------------------------
-// At the top of each page a space can set its own of: what the page sets, Everywhere's or one space's, and a picker
-// to change it (Everywhere, then every space, by machine). A page that is one for every space says so instead.
-export const LEVEL = {
-  label: "Applies to",
-  everywhere: "Every space, unless it sets its own.",
-  space: (machine) => `Only this space, on ${machine}. What it doesn't set is inherited from Everywhere.`,
-  find: "Find a space…",
-  spaces: "Spaces",
-  none: "No space matches.",
-  global: "The same for every space.",
-};
 
 // ---- under a row -----------------------------------------------------------------------------------------------
-// In a space: "Set for this space · Reset" or "Inherited from Everywhere"; on Everywhere, the spaces that set their
-// own. On a machine's own rows (Machines): "Set for this machine · Reset" or "Inherited from all machines".
+// In a space, only the rows set there say so: "Set for this space · Reset"; for every space, the spaces that set their own.
+// On a machine's own rows (Machines › Limits) the same: "Set for this machine · Reset".
 export const CHANGED_HERE = "Set for this space";
 export const SET_FOR_MACHINE = "Set for this machine";
 export const RESET = "Reset";
 export const RESET_TIP = (from) => `Back to ${from}'s`;
 // where an inherited value comes from: Everywhere, or the machine a value set before still comes from
 export const fromWord = (level, key) => (level === "machine" ? machineLabel(key) : EVERYWHERE);
-export const inheritedFrom = (from) => `Inherited from ${from}`;
-export const sameAs = (level, key) => inheritedFrom(fromWord(level, key));
 export const spacesOwn = (n) => (n === 1 ? "1 space sets its own" : `${n} spaces set their own`);
 export const machinesOwn = (n) => (n === 1 ? "1 machine uses its own" : `${n} machines use their own`);
-export const SAME_AS_ALL_MACHINES = "Inherited from all machines";
 
 // ---- Agents ----------------------------------------------------------------------------------------------------
 export const ROLES = [
-  { id: "coordinator", title: "Assistant", about: "Plans the work and starts a task for each part.", file: "assistant.md",
+  { id: "coordinator", title: "Assistant", about: "Plans the work and starts tasks.", file: "assistant.md",
     told: "What every Assistant is told first" },
   { id: "worker", title: "Workers", about: "Do one task each.", file: "worker.md", told: "What every worker is told first" },
-  { id: "reviewer", title: "Reviewer", about: "Checks each task's work before it's ready.", file: "reviewer.md",
+  { id: "reviewer", title: "Reviewer", about: "Checks a task before it's ready.", file: "reviewer.md",
     told: "What every reviewer is told first" },
 ];
-export const EDIT_INSTRUCTIONS = "Edit instructions";
+export const EDIT_INSTRUCTIONS = "Instructions";
 // The instructions editor (mods/coordinator's instructions view, over Settings): its note under the text, by role,
 // and what it says once a change is in the file.
 export const INSTRUCTIONS = {
@@ -84,18 +107,20 @@ export const LOADING_AGENTS = "Loading agents…";
 // An unset Reviewer's button: what runs, the other CLI.
 export const otherCliWords = (cli) => `Other CLI (${NAMES[cli] ?? cli})`;
 export const otherCli = (worker) => (worker === "codex" ? "claude" : "codex");
-// Reactions (herdr-task's reactions.py): every agent (Assistants, task workers, automation runs, agent tabs) reacts to
-// some of your messages with an emoji; off, none does. Kept as agents.reactions; SHEP-42 kept it as assistant.reactions
-// (upgradeReactions moves it).
-export const REACTIONS = { title: "Reactions", about: "Agents react to some of your messages with an emoji, as a person would." };
+// Emoji reactions, one row over two saved values: the agents' (herdr-task's reactions.py, agents.reactions; SHEP-42 kept it
+// as assistant.reactions, upgradeReactions moves it) and yours (the "reactions" add-on, lib/addons.json: the smiley button).
+// Every space's row sets both; a space's own is the agents' alone. The two set differently before: on, and it says who reacts.
+export const REACTIONS = { title: "Emoji reactions", about: "You and the agents can react to a message.",
+  space: "The agents here react to some of your messages.", onlyYou: "Now only you can react. Switch it off and on for both.", onlyAgents: "Now only the agents react. Switch it off and on for both." };
+export const reactionsNow = (agents, person) => ({ on: agents || person, about: agents === person ? REACTIONS.about : person ? REACTIONS.onlyYou : REACTIONS.onlyAgents });
 // Suggested next message (SHEP-186): an agent ends its reply with what you would likely say next, shown greyed out in the
 // box: Ctrl+Enter sends it, Tab fills it in, typing replaces it. Off: no agent suggests, and none is shown.
-export const SUGGESTIONS = { title: "Suggested next message", about: "Your agents suggest what you'd likely say next, greyed out in the box: Ctrl+Enter sends it, Tab fills it in." };
+export const SUGGESTIONS = { title: "Suggest my next message", about: "Greyed out in the box. Tab fills it in." };
 // Your own sessions after a restart (herdr-task's comeback.py, SF-197): a Claude Code you opened in a tab yourself, running
 // when the machine went down, is resumed on its conversation. Everywhere's only (agents.comeback, on unless false): Assistants,
 // tasks' agents and the projects' leads come back whatever it says.
-export const COMEBACK = { title: "Your sessions come back", about: "After a restart, a Claude Code you had open in a tab opens again on its conversation. Assistants, tasks and project leads always do.",
-  everywhere: "Your sessions come back is set for every space at once." };
+export const COMEBACK = { title: "Reopen my sessions after a restart", about: "Assistants, tasks and leads always come back.",
+  everywhere: "Reopening your sessions is set for every space at once." };
 // A settings file's layers (everywhere, machines, spaces) with SHEP-42's assistant.reactions moved to agents.reactions
 // (a layer that has both keeps agents'), and Everywhere's star_prompt dropped (the one-time GitHub star card, SHEP-79,
 // is gone: SHEP-225). Changes cfg in place and returns it.
@@ -114,10 +139,12 @@ export function upgradeReactions(cfg) {
 // Feedback offers (herdr-task's feedback.py, SHEP-78): an agent that hits a problem in Skepr itself offers once to
 // file it as a GitHub issue on Skepr's own repo, filed only on your yes. Kept as agents.feedback (on unless turned off).
 export const FEEDBACK = {
-  title: "Feedback offers",
-  about: "When Skepr itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
+  title: "Report problems with Skepr",
+  about: "An agent offers to file an issue. Only with your yes.",
 };
-export const BACKUP = { title: "Backup agent", about: "The other CLI takes over a task once when its agent can't go on." };
+// other: the CLI that takes over; worker: the one the workers run
+export const BACKUP = { title: "Backup agent", about: (other, worker) => `${short(other)} takes a task over when ${short(worker)} can't go on.` };
+const short = (cli) => (cli === "claude" ? "Claude" : NAMES[cli] ?? cli);
 // The machines where the other CLI can't take over (herdr-task's check, ~/.local/state/skepr/cli-check.json's machines: this
 // computer is ""), in one line. m: the scope's machine ("local" or its name), null for Everywhere (every machine).
 export function backupProblem(checks, m, cli) {
@@ -177,17 +204,26 @@ export function chooseModel(menus, permDefault, sel, agent, id) {
 // ---- Tasks -----------------------------------------------------------------------------------------------------
 // One line under each row's title (by its key, section.field).
 export const ABOUT = {
-  "tasks.merge": "Who merges a task once it's Ready: you, by accepting it, or Herdr.",
-  "tasks.review_rounds": "A task's agent has its work reviewed and fixes what's found.",
+  "tasks.review": "Another agent checks the work, and what it finds is fixed.",
+  "tasks.review_rounds": "How many times the work may be checked.",
   "tasks.must_fix": "What the agent fixes before it says ready. It lists the rest.",
-  "tasks.merge_rebase": "Light: when main moved but none of its new files are the task's, only fast checks run before the merge and the full check follows on main. Full: the whole merge check every time.",
-  "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
-  "tasks.max_running": "Per folder. More wait their turn and start by themselves.",
-  "tasks.overload": "For a long overload: new tasks wait while the queue for the processor, over 5 minutes, is above this, then start one at a time once it's under three fifths of it. Processor queue above, in Machines, is for a 1-minute peak.",
-  "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
-  "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
-  "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
+  "tasks.merge": "",
+  "tasks.merge_rebase": "Light: when main moved but none of its new files are the task's, only fast checks run before the merge. Full: the whole check every time.",
+  "tasks.proof": "Each task shows real proof of its work.",
+  "tasks.max_running": "In one folder. The rest wait their turn.",
+  "tasks.archive_after": "They move to Archived, with their chat and summary.",
+  "tasks.worktrees": "Its own git worktree and branch.",
+  "tasks.steps": "Before it starts, when it starts, finishes, is accepted.",
+  "tasks.flags": "Added when a CLI runs a task.",
+  "automations.enabled": "Tasks that start by a time or an event.",
 };
+export const REVIEW = "Review", STEPS = "Steps around a task";
+// A row that opens rows beneath it says them in short. Review: "2 rounds · major and up"; the steps: "1 of 4 set"; the flags:
+// whose are set. (rounds and must: the two rows' own words.)
+export const reviewWords = (rounds, must) => (rounds === "Off" ? "Off" : `${rounds} · ${lower(must)}`);
+export const stepsWords = (values) => { const n = values.filter((v) => String(v ?? "").trim()).length; return n ? `${n} of ${values.length} set` : "None set"; };
+export const flagsWords = (claude, codex) => [has(claude) && NAMES.claude, has(codex) && NAMES.codex].filter(Boolean).join(", ") || "None";
+const has = (w) => Boolean(String(w ?? "").trim()) && w !== FLAGS.none;
 // Each a box under its words, saved in tasks.<field>: the shell command run in each new worktree before its agent
 // (tasks.setup, #1197: herdr-task runs it, a failure holds the task), then what a task's agent is told to do first
 // and last (tasks.start_notes / finish_notes), and the command Herdr runs in the repo once a task is done
@@ -226,8 +262,9 @@ export const BRANCH = {
 // as --advisor opus. herdr-task checks them (`herdr-task flags`, flags.py: real flags only, none Skepr sets) and
 // keeps them one word each (--advisor=opus); a task's own (--flags, --set flags=) replace them.
 export const FLAGS = {
+  title: "Extra CLI flags",
   rows: [["claude", "Claude Code flags"], ["codex", "Codex flags"]],
-  about: (cli) => `Extra flags for ${cli} when it runs a task, as you'd type them. A task can set its own. Empty: the level above's; "none": no extra flags.`,
+  about: (cli) => `Extra flags for ${cli} when it runs a task, as you'd type them. A task can set its own. Empty: what every space has; "none": no extra flags.`,
   example: { claude: "--advisor opus", codex: "--search" },
   none: "none",
 };
@@ -247,13 +284,14 @@ export function branchPattern(pattern) {
 }
 
 // ---- Notify ----------------------------------------------------------------------------------------------------
-export const NOTIFY_ABOUT = "What reaches you from a space's Assistant. Tasks always alert.";
+export const NOTIFY_TITLE = "Messages from Assistants";
+export const NOTIFY_ABOUT = "What reaches you. A task that needs you always alerts.";
 export const notifyMachineAbout = (v) => `Its spaces use ${v}.`;
 
 // ---- Secrets ---------------------------------------------------------------------------------------------------
 export const SECRETS = {
-  about: "Agents use these by name and never see them.",
-  asked: "Asked for", add: "Add", kept: "Kept", name: "Name", value: "Value", for: "For",
+  about: "Agents use it by name and never see it.",
+  asked: "Asked for", add: "Add a secret", addButton: "Add…", cancel: "Cancel", kept: "Kept", name: "Name", value: "Value", for: "For",
   namePlaceholder: "GITHUB_TOKEN", valuePlaceholder: "Paste the value",
   hint: "The same name again replaces it there.",
   save: "Save", saving: "Saving…", loading: "Loading…",
@@ -268,12 +306,12 @@ export const SECRETS = {
   pasteNew: (name) => `Paste the new value for ${name}.`,
   // Kept on: the machine whose vault every machine's agents and voice calls use (skepr secrets move-to)
   keptOn: "Kept on", keptHere: "This computer", thisOne: "this computer",
-  keptAbout: "Every machine's agents and voice calls get them from there. Pick an always-on machine.",
+  keptAbout: "Every machine gets them from there. Pick an always-on machine.",
   // nobody picked one: they follow Serve from (core/secrets.js followTo)
-  sameAsServe: (name) => `Same as Serve from: ${name}`,
-  sameAbout: "They stay with the machine serving the web app, and move with it. Every machine's agents and voice calls get them from there. Pick another machine to keep them there instead.",
+  sameAsServe: (name) => name,
+  sameAbout: "They follow the machine that serves the web app.",
   forNow: (name) => `${name}, for now`,
-  following: (to) => `They follow Serve from: they move to ${to} on their own, with a backup, once both machines are on.`,
+  following: (to) => `They follow the machine that serves the web app: they move to ${to} on their own, with a backup, once both machines are on.`,
   unreachable: (name) => `Can't reach ${name}, which keeps them: agents on other machines can't get secrets until it's back.`,
   notLinked: "A machine not linked from here keeps them.",
   moveConfirm: (name) => `Keep secrets on ${name}?`,
@@ -282,21 +320,24 @@ export const SECRETS = {
   moving: (name) => `Moving them to ${name}…`,
   offline: "offline",
 };
-// A scope in words, for the list and the For picker: "Everywhere", a machine's name, "Space web".
+// A scope in words, for the list and the For picker: "Every space", a machine's name, "Only web".
 export const secretWhere = (scope, machine, spaceName) =>
-  scope === "space" ? `Space ${spaceName}` : scope === "machine" ? machine || THIS_COMPUTER : EVERYWHERE;
+  scope === "space" ? `Only ${spaceName}` : scope === "machine" ? machine || THIS_COMPUTER : EVERYWHERE;
 
 // ---- Machines --------------------------------------------------------------------------------------------------
 export const MACHINES = {
-  heading: "When new tasks wait, on every machine",
+  // the one switch over every "busy" limit below (everywhere.machine.hold; on unless false): off, no new task waits for a busy
+  // machine. A plan that is used up still holds them (that is not the machine).
+  hold: { title: "Hold new tasks when a machine is busy", about: "They start by themselves once it calms down." },
   limits: [
-    { field: "start_memory", title: "Memory busy above", about: "New tasks there wait while more memory is in use." },
-    { field: "start_load", title: "Processor queue above", about: "For a short peak: how many programs want the processor, over 1 minute. Hold when overloaded, in Tasks, is for a long one (5 minutes)." },
+    { field: "start_memory", title: "Memory busy above", about: "New tasks wait while more memory is in use." },
     { field: "start_disk", title: "Disk busy above", about: "Its home or /tmp, whichever is fuller." },
+    { field: "start_load", title: "Processor queue above, for 1 minute", about: "A short peak: how many programs want the processor, for each core." },
   ],
-  low: { title: "Workers run at low priority", about: "Task agents start below the Assistant and your apps, and are ended first when memory runs out." },
-  cap: { title: "Memory cap per worker", about: "A worker over it is slowed down, not ended. Applies to tasks started after a change." },
-  own: { title: "Limits", about: "Same as all machines.", button: "Set its own" },
+  overload: { title: "Processor queue above, for 5 minutes", about: "A long overload: tasks then start again one at a time." },
+  low: { title: "Workers run at low priority", about: "Below the Assistant and your apps, and ended first when memory runs out." },
+  cap: { title: "Memory for one worker", about: "Over it, a worker is slowed down, not ended." },
+  own: { title: "Limits", about: "", same: "Same as every machine", some: (n) => `${n} of its own` },
   old: { title: "Set before for its spaces", about: (names) => `${names.join(", ")}. These still apply to its spaces unless a space sets its own.` },
   home: { title: "Home Assistant", make: "Make home space" },
 };
@@ -314,32 +355,36 @@ export function loadValue(word) {
 }
 // What the old machine scope could hold, as the person knows it.
 export const OLD_NAMES = { coordinator: "Assistant", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
-  automations: "Run automations", merge: "Merge", merge_rebase: "Merge check after a clean rebase", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
-  max_running: "Tasks at once", overload: "Hold when overloaded", archive_after: "Archive Done after", worktrees: "Worktrees",
-  setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
+  automations: "Scheduled tasks", merge: "Merge", merge_rebase: "Check again after a clean rebase", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
+  max_running: "Tasks at once", archive_after: "Archive done tasks after", worktrees: "A copy of the code for each task",
+  setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Emoji reactions" };
 // Home Assistant's line: on or off, and what herdr-task's home round last found there (~/.local/share/skepr/tasks/.home.json).
 export function homeAbout(on, st) {
-  return !on ? "Off: nobody watches its disk, load and processes."
-    : st?.assistant ? "Its home space's Assistant watches its disk, load and processes."
+  return !on ? "Off: nobody watches this machine."
+    : st?.assistant ? "Watches its disk, load and processes."
     : st?.space ? "Its home Assistant starts when you first write to it."
     : st?.error ? "Couldn't read it now. Trying again every minute."
     : "No home space there.";
 }
 
-// ---- Window ----------------------------------------------------------------------------------------------------
-// On/off switches kept in shared state (on unless false), then Add-ons (lib/addons.json's switches).
+// ---- General ---------------------------------------------------------------------------------------------------
+// On/off switches kept in shared state (on unless false): Name tabs by topic here, Assistant in new spaces on Agents.
 export const SWITCHES = [
   { id: "topics", title: "Name tabs by topic", about: "A tab you haven't named shows what its session is about.",
     key: "tabbar.topics" },
-  { id: "assistant", title: "Assistant in new spaces", about: "A new space opens with its Assistant's chat, else a terminal.",
+  { id: "assistant", title: "Assistant in new spaces", about: "Off: a new space opens with a terminal.",
     key: "coordinator.auto" },
 ];
-export const ADDONS = "Add-ons";
-// Usage insights' Delete, under its switch (the window's and the web's Settings > Window): every machine's log.
+// Strip of projects: a row of project chips above the spaces. Shared "projects.strip" (true or false); not set, the left
+// panel's own file says it (project_scope in herdr-projects/sidebar.json, off by default: mods/projects-sidebar/strip.js).
+export const STRIP = { title: "Strip of projects", about: "A row of projects above the spaces: pick one, the others fold.",
+  key: "projects.strip", off: "Needs Projects: turn it on first." };
+// Usage log's Delete…, in its row: every machine's log. It asks once more under the row.
 export const INSIGHTS = {
-  title: "Delete usage data",
-  about: "The log is usage.jsonl in ~/.local/state/skepr/service, plain lines you can read. Delete removes it on this computer and on your other machines; it starts again from now while the add-on is on.",
-  button: "Delete",
+  button: "Delete…",
+  ask: "Delete the usage log?",
+  about: "It is usage.jsonl in ~/.local/state/skepr/service, plain lines you can read. Delete removes it on this computer and on your other machines. While the log is on, it starts again from now.",
+  verb: "Delete", keep: "Keep",
   done: "Deleted.",
   missed: (names) => `Deleted here. Not reached: ${names}. Try again when they're online.`,
 };
@@ -353,14 +398,16 @@ export function addonAbout(about, now, stop, experiment = null) {
     : `${about} Needs ${names}: turn ${one ? "it" : "them"} on first.`;
 }
 
-// ---- Web -------------------------------------------------------------------------------------------------------
-export const WEB = { title: "Skepr on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
+// ---- Phone & web -----------------------------------------------------------------------------------------------
+export const WEB = { title: "Skepr on the web", link: "Link", copy: "Copy", copied: "Copied", qr: "QR code", phone: "Open it on your phone",
+  // the web app switching itself off
+  ask: "Turn the web app off?", askAbout: "This page stops working on every device. You can turn it on again only in the Herdr window.", verb: "Turn off", keep: "Keep it on" };
 // Remote access (docs/web.md): how this machine's web app is reached from outside. One setting on the machine that
 // serves it, kept in the service's remote-access.json (service/access.ts); the web app's and the window's rows read these.
 export const REMOTE = {
-  title: "Remote access",
-  about: "How this machine's web app is reached from outside. One way at a time.",
-  modes: [["tailscale", "Tailscale"], ["cloudflare", "Cloudflare"], ["off", "Off"]],
+  title: "Reach it through",
+  about: "",
+  modes: [["tailscale", "Tailscale"], ["cloudflare", "Cloudflare"], ["off", "Nothing"]],
   word: (mode) => REMOTE.modes.find(([m]) => m === mode)?.[1] ?? "Tailscale",
   offWhy: "Remote access is off: this web app is reachable from no other device.",
   confirm: "Access protects this hostname",
@@ -382,15 +429,15 @@ export const REMOTE = {
   command: "Set it up with: skepr web cloudflare on --host … --team … --aud … --email …",
 };
 
-// The Web page's state line: off (the Web add-on), not read yet, no service, or what the service last said (web.json).
+// Phone & web's state line: off (the Web add-on, its switch in the same row), not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
-export const webState = (off, loaded, w) => (off ? "Off. Turn it on under Window › Add-ons." : !loaded ? "Reading…"
+export const webState = (off, loaded, w) => (off ? "Off." : !loaded ? "Reading…"
   : !w ? "Skepr's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
   : w.serve?.host && !w.serve.reachable ? SERVE.unreachable(w.serve.host) : w.why ? w.why
   : w.serve?.host ? SERVE.elsewhere(w.serve.host) : w.remote?.mode === "cloudflare" ? REMOTE.served(w.remote.host) : "On, private to your tailnet.");
 
 // ---- the rows' choices -----------------------------------------------------------------------------------------
-export const MERGE = [["ask", "On Accept"], ["checks", "After checks pass"], ["auto", "Right away"]];
+export const MERGE = [["ask", "When I accept"], ["checks", "After checks"], ["auto", "Right away"]];
 export const MERGE_REBASE = [["light", "Light"], ["full", "Full"]];
 export const MUST_FIX = [["blocker", "Blockers"], ["major", "Major and up"], ["minor", "Everything"]];
 export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 rounds"]];
@@ -404,15 +451,14 @@ export const DEFAULTS = { tasks: { merge: "ask", merge_rebase: "light", review_r
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [
   ["tasks", "merge", "Merge", MERGE],
-  ["tasks", "merge_rebase", "Merge check after a clean rebase", MERGE_REBASE],
-  ["tasks", "review_rounds", "Review", ROUNDS],
+  ["tasks", "merge_rebase", "Check again after a clean rebase", MERGE_REBASE],
+  ["tasks", "review_rounds", "Rounds", ROUNDS],
   ["tasks", "must_fix", "Must fix", MUST_FIX],
   ["tasks", "proof", "Proof", ONOFF],
   ["tasks", "max_running", "Tasks at once", { min: 1, max: 10 }],
-  ["tasks", "overload", "Hold when overloaded", OVERLOAD],
-  ["tasks", "archive_after", "Archive Done after", ARCHIVE],
-  ["tasks", "worktrees", "Worktrees", ONOFF],
-  ["automations", "enabled", "Run automations", ONOFF],
+  ["tasks", "archive_after", "Archive done tasks after", ARCHIVE],
+  ["tasks", "worktrees", "A copy of the code for each task", ONOFF],
+  ["automations", "enabled", "Scheduled tasks", ONOFF],
 ];
 
 // A row's value now, Everywhere's (the file's "everywhere" layer, else the default).

@@ -13,8 +13,8 @@ import * as HC from "../core/host.js";
 import * as APc from "../core/autopilot.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
-  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, LOAD_STEPS, loadWord, loadValue } = C as any;
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, OVERLOAD, SECTIONS, reactionsNow,
+  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, STRIP, fromWord, LOADING_AGENTS, RESET, machineLabel, LOAD_STEPS, loadWord, loadValue } = C as any;
 const AP = APc as any;
 /** Autopilot as Everywhere has it now (herdr-task's view: what Settings keeps, else what it kept before, else the
  *  defaults): its schedule's words, events, heartbeat words and what wakes it in plain words */
@@ -26,7 +26,7 @@ const CLI_CHECK = where()["cli-check"];
 const HOME_ROUND = join(where().tasks, ".home.json");
 const LOCAL = "local";
 const { SERVE } = HC as any;
-/** Settings › Web's Serve from, as the service tells it (service/main.ts serveNow) */
+/** Settings › Phone & web's Served from, as the service tells it (service/main.ts serveNow) */
 export type Serve = { rows: { name: string; here: boolean; state: string; os: string | null; serves: boolean; label: string }[]; host: string | null; reachable: boolean; moving: string | null; error: string | null };
 const title = (id: string) => SECTIONS.find((s: any) => s.id === id).title as string;
 const readJson = (f: string) => { try { return JSON.parse(readFileSync(f, "utf8")) ?? {}; } catch { return {}; } };
@@ -48,9 +48,17 @@ const LIMITS = MACHINES.limits.map((l: any) => ({ ...l, label: l.title, ...LIMIT
 // a stepper's choices in words, low to high (the window's − and + step through them)
 const range = (lo: number, hi: number, by: number, word: (n: number) => string) => Array.from({ length: Math.floor((hi - lo) / by) + 1 }, (_, i) => word(lo + i * by));
 const CAPS = [0, 1, 2, 4, 8, 16, 32];
-const FIELDS = ["start_memory", "start_load", "start_disk", "low_priority", "worker_memory"];
-const MACHINE_DEFAULTS: Record<string, unknown> = { ...HOLD, low_priority: true, worker_memory: 0 };
+const FIELDS = ["start_memory", "start_disk", "start_load", "overload", "low_priority", "worker_memory"];
+const MACHINE_DEFAULTS: Record<string, unknown> = { ...HOLD, overload: DEFAULTS.tasks.overload, low_priority: true, worker_memory: 0 };
+// the overload limit is kept among a layer's tasks (tasks.overload, where it always was), the others in its "machine"
+const partOf = (f: string) => (f === "overload" ? "tasks" : "machine");
+const inLayer = (layer: any, f: string) => { const v = layer?.[partOf(f)]?.[f]; return f === "overload" ? v ?? undefined : v; };
+// what a machine's layer holds besides its own rows: what it set for all its spaces before (the old machine scope)
+const oldOf = (layer: any): string[] => Object.entries(layer ?? {}).filter(([k]) => !["machine", "home"].includes(k))
+  .flatMap(([k, v]: [string, any]) => (["tasks", "automations"].includes(k) && v && typeof v === "object" ? Object.keys(v).filter((f) => f !== "overload").map((f) => (k === "automations" ? k : f)) : [k]));
 const ON = (v: unknown) => (v ? "on" : "off");
+// a row whose value isn't the default: folded, it is named beside Advanced (service/settings-pages.ts)
+const differs = (yes: boolean): Partial<SettingRow> => (yes ? { changed: true } : {});
 
 // the window's push to other machines (mods/skepr-settings): each gets Everywhere, its machine's and its spaces'
 // (by their ids there), marked so it knows which machine it is; a file there without the mark is that machine's own
@@ -75,6 +83,8 @@ export function readSettings(): any {
   try { const f = JSON.parse(text); if (f && typeof f === "object" && !Array.isArray(f)) return upgradeReactions(f); } catch {}
   throw new Error(`The settings file can't be read now (${settingsFile()} isn't valid JSON).`);
 }
+/** The fields under a row that opens others (Review, Steps around a task, Extra CLI flags). */
+export const GROUPED: Record<string, string[]> = { "tasks.review": ["review_rounds", "must_fix"], "tasks.steps": NOTES.map((n) => n.field), "tasks.flags": FLAGS.rows.map(([cli]: string[]) => `${cli}_flags`) };
 const SAFE = (k: string) => !["__proto__", "constructor", "prototype"].includes(k);
 
 export function writeSettings(next: any) {
@@ -158,7 +168,8 @@ export class Settings {
   fetchBranch: ((s: Scope) => Promise<string>) | null = null;
   private asked = new Set<string>();
 
-  /** Every page at every level: Agents and Tasks (Everywhere and each space), Machines (all and each machine), Web.
+  /** The rows of every page at every level: Agents and Tasks (Everywhere and each space), Machines (all and each machine),
+   *  Phone & web. Rows only: service/settings-pages.ts puts them on the pages, in the window's order.
    *  web: what the service last said of the web app (web.json: on, link, why, its QR picture's SVG). */
   sections(web: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve; remote?: RemoteNow } | string | null, spaces: Scope[] = [], machines: string[] = [], host = LOCAL,
     pilot: { everywhere: PilotEverywhere; trigger?: (space: string) => string | undefined } | null = null): SettingSection[] {
@@ -182,10 +193,13 @@ export class Settings {
   private readAt = 0;
   private homes: Record<string, any> | null = null;
 
-  /** Web, as the window's page: the web app's state, then its link (Copy) and its QR code to open it on a phone. */
+  /** Phone & web, as the window's page: the web app's switch and state, its link (Copy, and its QR code to open it on a
+   *  phone), then where it is served from and how it is reached. */
   private web(w: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve; remote?: RemoteNow }): SettingSection {
-    const rows: SettingRow[] = [{ label: WEB.title, key: "", value: "", hint: webState(!w.on, true, w), fixed: true }];
-    // Serve from (core/host.js): the machine serving it now, and every connected one to move it to
+    const rows: SettingRow[] = [{ label: WEB.title, key: "addon.web", value: ON(w.on), options: ["on", "off"], hint: webState(!w.on, true, w),
+      sure: { title: WEB.ask, about: WEB.askAbout, verb: WEB.verb, keep: WEB.keep } }];
+    if (w.on && w.link && !w.why) rows.push({ label: WEB.link, key: "web.link", value: "", hint: w.link, copy: w.link, fixed: true, ...(w.qr ? { qr: w.qr } : {}) });
+    // Served from (core/host.js): the machine serving it now, and every connected one to move it to
     const sv = w.serve;
     if (w.on && sv?.rows.length) {
       const now = sv.rows.find((r) => r.serves) ?? sv.rows[0];
@@ -196,12 +210,10 @@ export class Settings {
     const r = w.remote;
     if (w.on && r && !sv?.host) rows.push({ label: REMOTE.title, key: "web.remote", value: REMOTE.word(r.mode), hint: REMOTE.about,
       options: REMOTE.modes.map(([, word]: string[]) => word), remote: { mode: r.mode, host: r.host ?? "", team: r.team ?? "", aud: r.aud ?? "", email: r.email ?? "" } });
-    const shown = w.on && w.link && !w.why;
-    if (shown) rows.push({ label: WEB.link, key: "web.link", value: "", hint: w.link!, copy: w.link!, fixed: true });
-    return { name: title("web"), global: true, rows, ...(shown && w.qr ? { qr: w.qr, qrTitle: WEB.phone } : {}) };
+    return { name: title("web"), global: true, rows };
   }
 
-  /** Under a row, as the window's: in a space "Changed here · Reset" or "Same as everywhere"; on Everywhere the spaces
+  /** Under a row, as the window's: in a space "Set for this space · Reset" where it is; on Everywhere the spaces
    *  that use their own (section, field: where the row's value is kept). */
   private follows(scope: Scope | null, p: { own: boolean; parent: unknown; level?: string; machine?: string | null }, word: (v: any) => string, section?: string, field?: string | null): Partial<SettingRow> {
     if (!scope) {
@@ -210,9 +222,8 @@ export class Settings {
         .map((sc) => ({ id: sc.id, name: sc.name }));
       return others.length ? { others } : {};
     }
-    // "Inherited from Everywhere", or the machine a value set before still comes from
-    const from = fromWord(p.level, p.machine);
-    return p.own ? { inherits: { value: word(p.parent), from } } : { from };
+    // where a reset goes back to: Everywhere's, or the machine's a value set before still comes from
+    return p.own ? { inherits: { value: word(p.parent), from: fromWord(p.level, p.machine) } } : {};
   }
   private scopes: Scope[] = [];
 
@@ -229,7 +240,7 @@ export class Settings {
         return unset && r.id === "reviewer" && sel ? otherCliWords(otherCli(worker)) : sel ? modelLabel(menus, sel) : LOADING_AGENTS;
       };
       const { sel, unset } = roleSel(r.id, p.value ?? null, this.choices, worker);
-      // on Everywhere its row has "Edit instructions" too (the same for every space), and a set Reviewer "Use other CLI"
+      // on Everywhere its row has "Instructions" too (the same for every space), and a set Reviewer "Use other CLI"
       return { label: r.title, key: `role.${r.id}`, value: button(p.value), hint: r.about,
         agent: { role: r.id, pick: p.value ?? null, sel, unset, other: !s && r.id === "reviewer" && !unset },
         ...(s ? {} : { file: r.file }), ...this.follows(s, p, button, r.id, null) } as SettingRow;
@@ -238,18 +249,21 @@ export class Settings {
     // machine where the other CLI can't is one more line under it
     const b = this.pick(scope, "backup", "agent");
     const on = b.value !== "off";
-    const problem = on ? backupProblem(this.checks, s ? b.machine : null, b.value && b.value !== "off" ? b.value : otherCli(worker)) : "";
-    rows.push({ label: BACKUP.title, key: "backup.agent", value: ON(on), options: ["on", "off"], hint: problem ? `${BACKUP.about}\n${problem}` : BACKUP.about,
+    const other = b.value && b.value !== "off" ? b.value : otherCli(worker), about = BACKUP.about(other, otherCli(other));
+    const problem = on ? backupProblem(this.checks, s ? b.machine : null, other) : "";
+    rows.push({ label: BACKUP.title, key: "backup.agent", value: ON(on), options: ["on", "off"], hint: problem ? `${about}\n${problem}` : about,
       ...this.follows(s, b, (v) => ON(v !== "off"), "backup", "agent") });
-    // Reactions, for every agent: each reacts to some of your messages with an emoji (herdr-task's reactions.py)
+    // Emoji reactions: the agents' (herdr-task's reactions.py) and, for every space, yours (the "reactions" add-on) in one row
+    // (service/main.ts sets both); set differently before, it reads as on and says who reacts. A space's own is its agents'
     const re = this.pick(scope, "agents", "reactions");
-    rows.push({ label: REACTIONS.title, key: "agents.reactions", value: ON(re.value !== false), options: ["on", "off"], hint: REACTIONS.about,
+    const off = this.file.everywhere?.off, now = reactionsNow(re.value !== false, !(Array.isArray(off) && off.includes("reactions")));
+    rows.push({ label: REACTIONS.title, key: "agents.reactions", value: ON(s ? re.value !== false : now.on), options: ["on", "off"], hint: s ? REACTIONS.space : now.about,
       ...this.follows(s, re, (v) => ON(v !== false), "agents", "reactions") });
-    // Suggested next message: the agent's guess at what you'd say next, greyed out in the box (SHEP-186; the agents' side is herdr-task's settings)
+    // Suggest my next message: the agent's guess at what you'd say next, greyed out in the box (SHEP-186; the agents' side is herdr-task's settings)
     const sg = this.pick(scope, "agents", "suggestions");
     rows.push({ label: SUGGESTIONS.title, key: "agents.suggestions", value: ON(sg.value !== false), options: ["on", "off"], hint: SUGGESTIONS.about,
       ...this.follows(s, sg, (v) => ON(v !== false), "agents", "suggestions") });
-    // Feedback offers: agents offer once to file a problem in Skepr itself, only on your yes (herdr-task's feedback.py)
+    // Report problems with Skepr: agents offer once to file a problem in Skepr itself, only on your yes (herdr-task's feedback.py)
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
       ...this.follows(s, fb, (v) => ON(v !== false), "agents", "feedback") });
@@ -270,7 +284,7 @@ export class Settings {
       const words = (v: any) => wordFor(choices, v);
       const key = `${section}.${field}`;
       return Array.isArray(choices)
-        ? { label, key, value: words(p.value), options: choices.map(([, w]: any) => w), hint: ABOUT[key], ...this.follows(s, p, words, section, field) }
+        ? { label, key, value: words(p.value), options: choices.map(([, w]: any) => w), hint: ABOUT[key], ...differs(p.value !== DEFAULTS[section]?.[field]), ...this.follows(s, p, words, section, field) }
         // a count: the window's − and + (Tasks at once)
         : { label, key, value: String(p.value), steps: range(choices.min, choices.max, 1, String), hint: ABOUT[key], ...this.follows(s, p, String, section, field) };
     });
@@ -290,7 +304,7 @@ export class Settings {
       const p = this.pick(scope, "tasks", "branch");
       const at = rows.findIndex((r) => r.key === "automations.enabled");
       rows.splice(at, 0, { label: BRANCH.title, key: "tasks.branch", value: String(p.value ?? "").trim(), text: true, hint: BRANCH.about,
-        placeholder: BRANCH.pattern, ...this.follows(s, p, (v) => v || BRANCH.pattern, "tasks", "branch") });
+        placeholder: BRANCH.pattern, ...differs(Boolean(String(p.value ?? "").trim())), ...this.follows(s, p, (v) => v || BRANCH.pattern, "tasks", "branch") });
     }
     // Extra flags (#1222), one box per CLI: Everywhere's or a space's own; a list (none: [] says "none")
     for (const [cli, label] of FLAGS.rows) {
@@ -298,7 +312,7 @@ export class Settings {
       const words = (v: any) => (Array.isArray(v) ? (v.length ? flagWords(v) : FLAGS.none) : "");
       const at = rows.findIndex((r) => r.key === "automations.enabled");
       rows.splice(at, 0, { label, key: `tasks.${cli}_flags`, value: words(p.value), text: true, hint: FLAGS.about(label.replace(/ flags$/, "")),
-        placeholder: FLAGS.example[cli], ...this.follows(s, p, (v) => words(v) || FLAGS.none, "tasks", `${cli}_flags`) });
+        placeholder: FLAGS.example[cli], ...differs(Array.isArray(p.value) && p.value.length > 0), ...this.follows(s, p, (v) => words(v) || FLAGS.none, "tasks", `${cli}_flags`) });
     }
     for (const n of NOTES) {
       const p = this.pick(scope, "tasks", n.field);
@@ -343,22 +357,22 @@ export class Settings {
     return { name: title("autopilot"), level: s?.id ?? "all", about: AP.ABOUT, rows } as SettingSection;
   }
 
-  /** Machines: when new tasks wait and how task agents run, for every machine (null) or one's own; a machine's page
-   *  has its Home Assistant too. */
+  /** Machines: what holds new tasks on a busy machine and how task agents run, for every machine (null); or one machine's
+   *  block: its Home Assistant, its Limits (the same rows, its own or as every machine), and what it set for its spaces before. */
   private machines(m: string | null): SettingRow[] {
-    const every = this.file.everywhere?.machine ?? {}, layer = m ? this.file.machines?.[m] ?? {} : {};
-    const own = m ? layer.machine ?? {} : every;
-    const base = (f: string) => (f in every ? every[f] : MACHINE_DEFAULTS[f]);
-    const val = (f: string) => (f in own ? own[f] : base(f));
-    // as the window's: on a machine "Changed here · Reset" or "Same as all machines"; for all machines how many use their own
-    const ownCount = (f: string) => Object.values(this.file.machines ?? {}).filter((x: any) => f in (x?.machine ?? {})).length;
-    const from = (f: string, word: (v: any) => string): Partial<SettingRow> => (!m ? (ownCount(f) ? { machinesOwn: ownCount(f) } : {}) : f in own ? { inherits: { value: word(base(f)), from: "all machines" } } : { from: "all machines" });
-    // a machine without limits of its own shows "Limits · Same as all machines" and Set its own, which opens its rows
-    const ownLimits = !!m && FIELDS.some((f) => f in own);
-    const hidden = m && !ownLimits ? { hidden: `limits@${m}` } : {};
-    // a machine's own rows say which machine (key@machine); the heading is its name, as the window's blocks
+    const every = this.file.everywhere ?? {}, layer = m ? this.file.machines?.[m] ?? {} : every;
+    const base = (f: string) => { const v = m ? inLayer(every, f) : undefined; return v === undefined ? MACHINE_DEFAULTS[f] : v; };
+    const mine = (f: string) => inLayer(layer, f) !== undefined;
+    const val = (f: string) => (mine(f) ? inLayer(layer, f) : base(f));
+    // as the window's: on a machine "Set for this machine · Reset" where it is; for all machines how many use their own
+    const ownCount = (f: string) => Object.values(this.file.machines ?? {}).filter((x: any) => inLayer(x, f) !== undefined).length;
+    const facts = (f: string, word: (v: any) => string): Partial<SettingRow> => ({ ...differs(JSON.stringify(val(f)) !== JSON.stringify(MACHINE_DEFAULTS[f])),
+      ...(!m ? (ownCount(f) ? { machinesOwn: ownCount(f) } : {}) : mine(f) ? { inherits: { value: word(base(f)), from: "every machine" } } : {}) });
+    // a machine's own rows say which machine (key@machine)
     const at = m ? `@${m}` : "";
-    const group = m ? machineLabel(m) : MACHINES.heading;
+    const hold = every.machine?.hold !== false;
+    // while nothing is held for a busy machine, what counts as busy holds nothing: greyed
+    const held = hold ? {} : { disabled: true };
     // the window's steppers: "Off", "80%" or "6× cores", − and + stepping through the choices (from the default when off)
     const rows: SettingRow[] = LIMITS.map((l) => {
       const load = l.field === "start_load", now = val(l.field);
@@ -366,29 +380,34 @@ export class Settings {
       // a kept queue limit between two steps is one of them, so − and + go on from it
       const steps = load ? [...new Set<number>([...LOAD_STEPS, ...(now == null ? [] : [Number(now)])])].sort((a, b) => a - b).map((n) => loadWord(n) as string) : range(l.min, l.max, l.step, (n) => `${n}%`);
       return { label: l.label, key: `machine.${l.field}${at}`, value: word(now), hint: l.about, steps,
-        stepFrom: word(HOLD[l.field]), group, ...hidden, ...from(l.field, word) };
+        stepFrom: word(HOLD[l.field]), ...held, ...facts(l.field, word) };
     });
+    const over = (v: any) => (Number(v) ? `${Number(v)}× cores` : "Off");
+    const levels = OVERLOAD.map(([, w]: any) => w as string), nowOver = over(val("overload"));
+    rows.push({ label: MACHINES.overload.title, key: `machine.overload${at}`, value: nowOver, options: levels.includes(nowOver) ? levels : [...levels, nowOver],
+      hint: MACHINES.overload.about, ...held, ...facts("overload", over) });
     rows.push({ label: MACHINES.low.title, key: `machine.low_priority${at}`, value: ON(val("low_priority") !== false), options: ["on", "off"],
-      hint: MACHINES.low.about, group, ...hidden, ...from("low_priority", (v) => ON(v !== false)) });
+      hint: MACHINES.low.about, ...facts("low_priority", (v) => ON(v !== false)) });
     const gb = (v: any) => (Number(v) ? `${Number(v)} GB` : "Off");
     rows.push({ label: MACHINES.cap.title, key: `machine.worker_memory${at}`, value: gb(val("worker_memory")), steps: CAPS.map(gb),
-      hint: MACHINES.cap.about, group, ...hidden, ...from("worker_memory", gb) });
-    if (m && !ownLimits) rows.push({ label: MACHINES.own.title, key: "", value: "", hint: MACHINES.own.about, reveals: `limits@${m}`, group } as SettingRow);
-    // what a machine set for all its spaces before (the old machine scope): it still applies there, until Reset
-    const old = m ? Object.entries(layer).filter(([k]) => !["machine", "home"].includes(k))
-      .flatMap(([k, v]: [string, any]) => (["tasks", "automations"].includes(k) && v && typeof v === "object" ? Object.keys(v).map((f) => (k === "automations" ? k : f)) : [k])) : [];
-    if (old.length) rows.push({ label: MACHINES.old.title, key: `machine.old${at}`, value: "", button: RESET, group,
-      hint: MACHINES.old.about([...new Set(old.map((x) => OLD_NAMES[x] ?? x))]) } as SettingRow);
-    if (m) {
-      // Home Assistant: its line says what herdr-task's home round last found; a machine without a home space has
-      // Make home space beside the switch
-      const home = typeof layer.home === "boolean" ? layer.home : m === LOCAL;
-      const st = this.homes?.[m];
-      const missing = home && !st?.space && !st?.error && this.homes !== null;
-      rows.unshift({ label: MACHINES.home.title, key: `machine.home${at}`, value: ON(home), options: ["on", "off"], group, details: m,
-        hint: homeAbout(home, st), ...(missing ? { extra: { label: MACHINES.home.make, key: `machine.makehome${at}` } } : {}) });
-    }
-    return rows;
+      hint: MACHINES.cap.about, ...facts("worker_memory", gb) });
+    if (!m) return [{ label: MACHINES.hold.title, key: "machine.hold", value: ON(hold), options: ["on", "off"], hint: MACHINES.hold.about }, ...rows];
+
+    // Home Assistant: its line says what herdr-task's home round last found; a machine without a home space has
+    // Make home space beside the switch
+    const group = machineLabel(m);
+    const home = typeof layer.home === "boolean" ? layer.home : m === LOCAL;
+    const st = this.homes?.[m];
+    const missing = home && !st?.space && !st?.error && this.homes !== null;
+    const own = FIELDS.filter(mine).length;
+    const old = [...new Set(oldOf(layer).map((x) => OLD_NAMES[x] ?? x))];
+    return [
+      { label: MACHINES.home.title, key: `machine.home${at}`, value: ON(home), options: ["on", "off"], group, details: m,
+        hint: homeAbout(home, st), ...(missing ? { extra: { label: MACHINES.home.make, key: `machine.makehome${at}` } } : {}) },
+      { label: MACHINES.own.title, key: `machine.limits${at}`, value: own ? MACHINES.own.some(own) : MACHINES.own.same, group, parts: rows },
+      // what a machine set for all its spaces before (the old machine scope): it still applies there, until Reset
+      ...(old.length ? [{ label: MACHINES.old.title, key: `machine.old${at}`, value: "", button: RESET, group, hint: MACHINES.old.about(old) } as SettingRow] : []),
+    ];
   }
 
   /** The instructions file every agent of a role is told first. */
@@ -433,6 +452,11 @@ export class Settings {
       t[section] = { ...(t[section] ?? {}), [field]: value };
     };
 
+    // the overload limit is the machines' (kept as tasks.overload); a page from before that still sends the old key
+    if (key === "tasks.overload") {
+      if (space) throw new Error("That limit is set for every space at once now, on Machines.");
+      key = "machine.overload";
+    }
     const [section, field] = key.split(".");
     const task = TASK_ROWS.find(([s, f]: any) => `${s}.${f}` === key);
     if (machine !== null || key.startsWith("machine.")) {
@@ -441,7 +465,16 @@ export class Settings {
       if (field === "old") {
         // Reset of what a machine set for all its spaces before: only its own rows and Home Assistant stay
         if (!machine) throw new Error("That is set per machine.");
+        const overload = layer.tasks?.overload;
         for (const k of Object.keys(layer)) if (!["machine", "home"].includes(k)) delete layer[k];
+        if (overload != null) layer.tasks = { overload };
+      } else if (field === "hold") {
+        // one switch for every machine; on is the default, so only off is kept
+        if (machine) throw new Error("That is set for every machine at once.");
+        if (word !== null && word !== "on" && word !== "off") throw new Error("Not one of its choices.");
+        const m = { ...(layer.machine ?? {}) };
+        if (word === "off") m.hold = false; else delete m.hold;
+        if (Object.keys(m).length) layer.machine = m; else delete layer.machine;
       } else if (field === "home") {
         if (!machine) throw new Error("Home Assistant is set per machine.");
         const on = word === "on";
@@ -452,13 +485,14 @@ export class Settings {
         if (word === null) v = undefined;
         else if (field === "start_load") v = loadValue(word);
         else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word)));
+        else if (field === "overload") v = /^off$/i.test(word) ? 0 : /^\d+(\.\d+)?× cores$/.test(word) ? Number.parseFloat(word) : NaN;
         else if (field === "low_priority") v = word === "on";
         else if (field === "worker_memory") { const n = word === "Off" ? 0 : parseInt(word, 10); v = CAPS.includes(n) ? n : NaN; }
         else throw new Error("That setting can't be changed here.");
         if (typeof v === "number" && !Number.isFinite(v)) throw new Error("Not one of its choices.");
-        const m = { ...(layer.machine ?? {}) };
+        const part = partOf(field), m = { ...(layer[part] ?? {}) };
         if (v === undefined) delete m[field]; else m[field] = v;
-        if (Object.keys(m).length) layer.machine = m; else delete layer.machine;
+        if (Object.keys(m).length) layer[part] = m; else delete layer[part];
       }
       if (machine && !Object.keys(layer).length) delete next.machines[machine];
     } else if (task) {
@@ -467,6 +501,9 @@ export class Settings {
       if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) throw new Error("Not one of its choices.");
       if (!Array.isArray(choices) && value !== null) value = Math.max(choices.min, Math.min(choices.max, Math.round(value)));
       put(section, field, value);
+    } else if (word === null && key in GROUPED) {
+      // Reset of a row that opens others: each goes back
+      for (const f of GROUPED[key]) put("tasks", f, null);
     } else if (key === "tasks.base") {
       // a space's own (the service checked the branch is there first); empty: back to the folder's branch
       if (!space) throw new Error("A base branch is set per space.");

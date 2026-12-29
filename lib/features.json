@@ -253,7 +253,7 @@
         ]
       },
       "forms": {
-        "herdr": "Dialog: Agents, Tasks, Autopilot, Notify, Secrets, Machines, Window, Web",
+        "herdr": "Dialog: General, Agents, Tasks, Autopilot (an experiment), Machines, Phone & web, Secrets; one picker for every space or one",
         "desktop": "Page with a side list",
         "tablet": "Same",
         "phone": "Grouped list, pages slide in"
@@ -282,7 +282,7 @@
         ]
       },
       "forms": {
-        "herdr": "Search, sidebar toggle, Settings and Skepr buttons, Add machine",
+        "herdr": "Search, sidebar toggle, Settings, Add machine",
         "desktop": "Header and sidebar footer",
         "tablet": "Header",
         "phone": "Top bar and the More sheet"
@@ -1209,8 +1209,8 @@
         ]
       },
       "forms": {
-        "herdr": "Settings › Web: on/off, link, QR code",
-        "desktop": "Settings › Web (this device)",
+        "herdr": "Settings › Phone & web: on/off, link, QR code",
+        "desktop": "Settings › Phone & web (this device)",
         "tablet": "Same",
         "phone": "Same; how to add it to the home screen"
       },
@@ -1239,8 +1239,8 @@
         ]
       },
       "forms": {
-        "herdr": "Settings \u203a Web: Serve from, a list of this computer and every linked machine, confirmed under it",
-        "desktop": "Settings \u203a Web: Serve from, a pick list, confirmed in a dialog",
+        "herdr": "Settings \u203a Phone & web: Served from, a list of this computer and every linked machine, confirmed under it",
+        "desktop": "Settings \u203a Phone & web: Served from, a pick list, confirmed in a dialog",
         "tablet": "Same",
         "phone": "Same, the dialog as a sheet"
       },
@@ -1254,7 +1254,7 @@
     {
       "id": "insights",
       "addon": "usage",
-      "title": "Usage insights: a private local log of how the person uses Skepr, for their own agents' tips",
+      "title": "Usage log: a private local log of how the person uses Skepr, for their own agents' tips",
       "core": [
         "usage",
         "settings"
@@ -1278,8 +1278,8 @@
         ]
       },
       "forms": {
-        "herdr": "Recorded in the background (views, switches, main buttons, features, errors); Settings \u203a Window: its switch and Delete",
-        "desktop": "Recorded in the background, sent to this app's own service; Settings \u203a Window: its switch and Delete",
+        "herdr": "Recorded in the background (views, switches, main buttons, features, errors); Settings \u203a General: its switch and Delete",
+        "desktop": "Recorded in the background, sent to this app's own service; Settings \u203a General: its switch and Delete",
         "tablet": "Same",
         "phone": "Same, recorded as the phone"
       },

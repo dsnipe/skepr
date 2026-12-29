@@ -131,12 +131,18 @@ export async function readSkepr() {
 }
 // A scope: null (Everywhere), "m:<machine>" (a machine), or a space id.
 export const machineOfSpace = (id) => (String(id).includes("/") ? String(id).split("/")[0] : LOCAL_MACHINE);
+// The overload limit is the machine's (Settings › Machines), no space's own any more: one a space set before is not read.
+function withoutOverload(layer) {
+  if (layer?.tasks?.overload === undefined) return layer || {};
+  const { overload: _gone, ...tasks } = layer.tasks;
+  return { ...layer, tasks };
+}
 // The layers a scope reads, most specific first: [{ level: "space"|"machine"|"everywhere", key, obj }].
 export function skeprLayers(cfg, scope = null) {
   const out = [];
   let machine = null;
   if (scope && scope.startsWith("m:")) machine = scope.slice(2);
-  else if (scope) { out.push({ level: "space", key: scope, obj: cfg?.spaces?.[scope] || {} }); machine = machineOfSpace(scope); }
+  else if (scope) { out.push({ level: "space", key: scope, obj: withoutOverload(cfg?.spaces?.[scope]) }); machine = machineOfSpace(scope); }
   if (machine) out.push({ level: "machine", key: machine, obj: cfg?.machines?.[machine] || {} });
   out.push({ level: "everywhere", key: null, obj: cfg?.everywhere || {} });
   return out;

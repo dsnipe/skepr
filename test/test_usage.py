@@ -1,4 +1,4 @@
-"""Usage insights (docs/insights.md) never calls the network: its files use no network API, import nothing that can,
+"""Usage log (docs/insights.md) never calls the network: its files use no network API, import nothing that can,
 and the web app's one call goes to its own service (a relative api/action). No analytics or telemetry package either."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import json, os, re, unittest
@@ -68,7 +68,10 @@ class UsageIsLocal(unittest.TestCase):
         a = next(x for x in json.load(open(J("lib", "addons.json")))["addons"] if x["id"] == "usage")
         self.assertTrue(a["switch"])
         self.assertNotIn("experiment", a, "on by default (SF-261)")
-        self.assertTrue(a["about"].startswith("Kept only on your own machines, never sent anywhere, never your words"), "said first")
+        self.assertIn("Stays on your machines", a["about"])
+        # the row is short; the whole promise is in the docs
+        with open(J("docs", "insights.md")) as f:
+            self.assertIn("**Never your words, names or paths.**", f.read())
 
     def test_every_place_that_writes_an_event_hands_over_only_this(self):
         """All the callers there are, with what they hand over. A new or changed one fails here: look at it with docs/insights.md's promise

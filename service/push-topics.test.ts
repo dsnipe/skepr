@@ -1,5 +1,5 @@
 // @ts-nocheck: fake subscriptions and a fake push service
-// Each device chooses what it is told about (Settings › Notify › Alerts on this device): the server sends an alert only
+// Each device chooses what it is told about (Settings › General › Alerts on this device): the server sends an alert only
 // to the devices that chose its topic and don't mute its space, never to one whose app is on screen; a device turned
 // off gets nothing more; a test goes to that one device only.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";

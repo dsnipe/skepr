@@ -99,7 +99,7 @@ def write_autopilot(space, values):
 
 
 def reactions_on(space=None, d=None):
-    """Settings › Agents › Reactions in a space, for every agent there (reactions.py): the space's
+    """Settings › Agents › Emoji reactions in a space, for every agent there (reactions.py): the space's
     own, else Everywhere's, else on. A layer's agents.reactions, else what SHEP-42 kept as
     assistant.reactions (when only the Assistant reacted): the window and the web app move it."""
     d = read_settings() if d is None else d
@@ -125,7 +125,11 @@ def settings_layers(s, space=None):
     mine = [v for k, v in spaces.items() if (v or {}).get("folder") == s.loc["folder"]]
     pick = (spaces.get(bare(space)) if space and (spaces.get(bare(space)) or {}).get("folder") == s.loc["folder"] else None) or (mine[0] if mine else None)
     machine = (d.get("machines") or {}).get(d.get("here") or LOCAL_MACHINE)
-    return d.get("everywhere") or {}, machine or {}, pick or {}
+    pick = dict(pick or {})
+    if isinstance(pick.get("tasks"), dict):
+        # the overload limit is the machine's (Settings > Machines), no space's own any more: one set before is not read
+        pick["tasks"] = {k: v for k, v in pick["tasks"].items() if k != "overload"}
+    return d.get("everywhere") or {}, machine or {}, pick
 
 
 def settings_for(s, space=None):
@@ -927,17 +931,30 @@ def bare(i):
     return i.split("/")[-1] if i else i
 
 
+def holds(d=None):
+    """Whether new tasks wait for a busy machine at all (Settings > Machines, one switch for every machine: "everywhere" ->
+    "machine" -> "hold", on unless false). d: the settings file when the caller has it."""
+    d = read_settings() if d is None else d
+    try:
+        return ((d.get("everywhere") or {}).get("machine") or {}).get("hold") is not False
+    except AttributeError:
+        return True
+
+
 def machine_limits(machine=None):
     """A machine's start limits (Settings > Machines; HERD-40): Everywhere's ("everywhere" ->
     "machine"), then that machine's own ("machines" -> its key -> "machine"; "local" is this
     computer, and a file Herdr pushed to another machine names it in "here"). Each is a number,
-    or null for off; one not set is Skepr's default (machine.HOLD)."""
-    from .machine import hold_limits
+    or null for off; one not set is Skepr's default (machine.HOLD). All off when nothing is held (holds()): so a tick
+    that passes them on (--hold) says it to an older herdr-task too."""
+    from .machine import HOLD, hold_limits
     try:
         with open(SETTINGS) as f:
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
+    if not holds(d):
+        return {k: None for k in HOLD}
     key = machine or d.get("here") or "local"
     out = dict((d.get("everywhere") or {}).get("machine") or {})
     out.update(((d.get("machines") or {}).get(key) or {}).get("machine") or {})

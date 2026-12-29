@@ -1,4 +1,4 @@
-// Settings › Notify › Alerts on this device: what this phone or browser really has (on, off, blocked in its settings,
+// Settings › General › Alerts on this device: what this phone or browser really has (on, off, blocked in its settings,
 // or an iPhone that must add the app to its Home Screen first), from the subscription the browser holds and the
 // server's list, so it never says Off for a device that is on; Turn on / Turn off / Send a test; and what this device
 // is told about (each topic, each space), or the same for every device.

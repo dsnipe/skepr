@@ -7,27 +7,27 @@ on a phone, a tablet or another computer's browser, on the same data.
 
 `https://<this machine's tailnet name>/skepr/`, shared only on your tailnet with `tailscale serve` (never funnel,
 never the open internet); or the always-on machine you serve it from (below). Instead of the tailnet you can reach it
-through your own Cloudflare Tunnel, always behind Cloudflare Access ([Cloudflare](#cloudflare)). Skepr settings → Web shows the link and a QR code for your phone. It needs Tailscale
+through your own Cloudflare Tunnel, always behind Cloudflare Access ([Cloudflare](#cloudflare)). Skepr settings → Phone & web shows the link and a QR code for your phone. It needs Tailscale
 running here; without it the service still runs, with no web app.
 
 Another HTTPS port: when something else on this machine already holds the tailnet's 443 (a reverse proxy, a container
 publishing 443, a `tailscale serve --tcp 443` forward), `skepr web https-port 8443` moves it to
 `https://<this machine's tailnet name>:8443/skepr/` within seconds, and every link Skepr gives follows
 (`./install.sh --https-port 8443` sets it at install; updates keep it; `skepr web https-port 443` goes back, and
-`skepr web https-port` alone says the one now). When sharing fails, Settings → Web and `skepr doctor` say
-tailscale's own reason, and name a free port when the one asked for is taken. A port is this machine's own: Serve from
+`skepr web https-port` alone says the one now). When sharing fails, Settings → Phone & web and `skepr doctor` say
+tailscale's own reason, and name a free port when the one asked for is taken. A port is this machine's own: serving from
 another machine uses that machine's.
 
 Who gets in (over Tailscale): only the tailnet login that owns this machine (Tailscale's own identity header, checked against the
 connection it came on). A page from anywhere else can't change anything: writes need the app's own origin.
 
-## Remote access: Tailscale, Cloudflare or Off
+## Remote access: Tailscale, Cloudflare or nothing
 
-One setting per machine that serves the web app: Skepr settings → Web → Remote access, or
+One setting per machine that serves the web app: Skepr settings → Phone & web → Reach it through, or
 `skepr web tailscale`, `skepr web cloudflare on`, `skepr web off`. Tailscale is the default and works as
 described above. One way at a time: the other stops being served and its open connections are cut, and both the screen and the
 command say so before or as it happens. This machine's own window and command line always work. `skepr web status` says which way is on and,
-for Cloudflare, the exact link. After Serve from moves the web app, the new machine's own setting applies.
+for Cloudflare, the exact link. After Served from moves the web app, the new machine's own setting applies.
 
 ## Cloudflare
 
@@ -89,7 +89,7 @@ taken from anything that came through Cloudflare. Open sockets are closed when t
 Each decision is one line in the service's log (`access: <email> <kind> ok|why`), without contents or tokens. Signed in
 through Cloudflare you can turn remote access off, but not change who gets in.
 
-**Turning it off.** `skepr web off` (or Settings → Web → Remote access → Off): the hostname is refused at once, even
+**Turning it off.** `skepr web off` (or Settings → Phone & web → Reach it through → Nothing): the hostname is refused at once, even
 with the tunnel still up, and open connections are cut. Then stop the tunnel too: `cloudflared service uninstall` (with
 `sudo` if you installed it with `sudo`). From anywhere else, set the Access policy to Block or delete the DNS record,
 and Revoke existing tokens in the dashboard; a connection already open may stay until the tunnel stops.
@@ -107,7 +107,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   that is only waiting its turn, or still getting CPU, is left alone. At most one such restart in 10 minutes and three
   an hour; each one is a line in `service.log`. With no window open (a web-only install) nobody does this.
 - It reads what the window reads, through herdr-core (`hc`): the spaces, Assistants, chats and task lists of every
-  connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
+  connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, what notifies you, the switches of General)
   live in its shared document, which the window keeps in step (`lib/bridge.js`). As the window does, it reads a task
   list again only once its file changed, one read for a bunch of changes.
 - Background work runs once: the scheduler's tick, serving secrets to other machines and the ask flags go to the
@@ -210,7 +210,7 @@ The pictures are kept in `data/chat-diagrams` in Herdr's app folder, at most 500
 
 `./install.sh` installs the window's layout and the web app. `./install.sh --web` installs the web app alone (no
 Herdr window): its spaces are the service's own. Either builds the web app from a fresh clone (with Bun, installed
-from bun.sh if it's missing), and `skepr update` updates the same kind. Skepr settings → Window → Add-ons → Web turns the web app off
+from bun.sh if it's missing), and `skepr update` updates the same kind. Skepr settings → Phone & web turns the web app off
 and on; the service keeps its background work either way.
 
 ## Serve from an always-on machine
@@ -218,22 +218,22 @@ and on; the service keeps its background work either way.
 A laptop sleeps, and its web app with it. Serve it from a machine that stays on instead: an always-on desktop, a cloud VM, any
 machine linked over herdr-core (`hc machine add`, or Add machine in the sidebar). The Herdr window stays where it is.
 
-- **Skepr settings → Web → Serve from**, in the window or the web app: this computer and every linked machine, with
+- **Skepr settings → Phone & web → Served from**, in the window or the web app: this computer and every linked machine, with
   its system and Offline when it is. Pick one and confirm; to move it back, pick This computer.
 - Or from a terminal: `skepr web serve-from <machine>` (`here` moves it back), `skepr web status`. Its
   `/skepr` already shared to something else there: `--take-link` sets that aside, and moving away puts it back.
 
 What a move does, in order: installs Skepr's web service on that machine over the link, or brings it up to date
 (`~/.local/share/skepr`, under launchd on macOS or a systemd user unit on Linux; Bun from bun.sh when it has
-none; what it replaces is backed up and `skepr uninstall` there puts it back), copies the pins, sidebar, Notify,
+none; what it replaces is backed up and `skepr uninstall` there puts it back), copies the pins, sidebar, what notifies you,
 settings and role instructions over, then tells every machine. The new one shares
 `https://<its tailnet name>/skepr/` (127.0.0.1 only, never Funnel), the old one stops sharing its link, and
-Settings → Web shows the new link and its QR code everywhere. It needs Python 3.8+, herdr-core and Tailscale there.
+Settings → Phone & web shows the new link and its QR code everywhere. It needs Python 3.8+, herdr-core and Tailscale there.
 
 ### One truth, wherever it is served
 
 - **The host** (the machine serving the web app) holds the shared data: the `skepr` document (pins, the sidebar's
-  sections and icons, Notify, the Window switches), `~/.config/skepr/settings.json` and the role instructions. Chosen
+  sections and icons, what notifies you, the switches of General), `~/.config/skepr/settings.json` and the role instructions. Chosen
   because it is the one that stays on: a pin made on the phone lands there with the window's machine asleep.
 - **Every other machine's service** reads and writes the shared document there, through herdr-core's link, and keeps
   its own settings file and role instructions merged with the host's every 5 s (each side's own changes go to the

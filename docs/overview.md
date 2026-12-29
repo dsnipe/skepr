@@ -30,7 +30,7 @@ list, so your time goes to decisions. This Skepr is separate from upstream; the 
 | **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
 
 Everything is an add-on you can list in [`lib/addons.json`](../lib/addons.json); some can be switched off in Skepr
-settings → Window → Add-ons ([which](addons.md)).
+settings → General ([which](addons.md)).
 
 ## A task, from idea to installed
 
@@ -40,7 +40,7 @@ settings → Window → Add-ons ([which](addons.md)).
   has to wait queues it. Or add one by hand in the **New task** form: from Tasks it is Next (it starts when it can), or
   For later (Plan keeps it); it can also ask the Assistant to write the brief.
 - **Queue.** A queued task waits for the tasks it comes after (`--after`), a free slot (10 tasks at once per folder by
-  default, "Tasks at once" in Settings) and room on the machine, which must not be overloaded ("Hold when overloaded"). A higher priority goes first.
+  default, "Tasks at once" in Settings) and room on the machine, which must not be busy ("Hold new tasks when a machine is busy", in Settings › Machines). A higher priority goes first.
 - **Work.** Each task has its own worktree, so your checkout is not touched while it works.
 - **Review.** Off until you turn it on in Settings. When on, a fresh agent reads the diff until nothing at the "must
   fix" level is left, or the rounds run out.
@@ -186,11 +186,11 @@ menu have Copy link too. A drawing of the project menu and settings:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
-Optional, off by default, in `~/.config/herdr-projects/sidebar.json`: `project_scope` (a strip of project chips, Ctrl+Alt+1..9)
+Optional, off by default, in `~/.config/herdr-projects/sidebar.json`: `project_scope` (a strip of project chips, Ctrl+Alt+1..9; also Settings › General › **Strip of projects**)
 and `machine_tags` (another machine's name beside its spaces instead of a row for each machine)
 ([the sidebar](../mods/projects-sidebar/README.md)).
 
-**On or off:** Projects is an add-on in Skepr settings → Window → Add-ons, on at first. The left panel follows it at once: with
+**On or off:** Projects is an add-on in Skepr settings → General, on at first. The left panel follows it at once: with
 projects as above, or plain spaces. Make the first project from the sidebar's "+" (New project…), or:
 
 ```bash
@@ -228,7 +228,7 @@ hp status
 | See a drawing | An agent's `mermaid` and `figure` blocks show as pictures ([which kinds](web.md#pictures-in-a-reply)). | the chat; **Source** in the block's bar, or click a diagram to enlarge it in the window |
 | Read reports | Open an agent's artifact and mark it up. | the Artifacts button |
 | Give a secret | Type a key into a masked card; the agent only learns its name. | the card in the chat |
-| Phone | Use the web app on your tailnet, or through Cloudflare Access. | Skepr settings → Web (QR code) |
+| Phone | Use the web app on your tailnet, or through Cloudflare Access. | Skepr settings → Phone & web (QR code) |
 | Other machines | Add one; its spaces and tasks appear. | **Add machine** in the sidebar |
 | Projects | See status, change members or the lead. | the project menu, `hp status` |
 | Update and check | Take the newest release (or, on channel `main`, what was merged: [which one](upgrading.md#releases-or-main)), then check it. | `skepr update`, `skepr doctor` |

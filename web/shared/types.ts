@@ -1042,7 +1042,7 @@ export interface SettingRow {
   trigger?: TriggerRow
   /** a whole file's words (a coordinator's HEARTBEAT.md), in a box as wide as the page */
   doc?: boolean
-  /** a command (Tasks › Before the agent starts, When a task is accepted): its box in monospace */
+  /** a command (Tasks › Steps around a task: Before the agent starts, When a task is accepted): its box in monospace */
   mono?: boolean
   /** Complete generated launch settings, plain text after the editable Heartbeat. */
   instructions?: string
@@ -1054,22 +1054,30 @@ export interface SettingRow {
   warn?: string
   /** pick list values */
   options?: string[]
-  /** Settings › Web's Remote access: what is kept now, for the dialog that asks before it changes */
+  /** Settings › Phone & web's Reach it through: what is kept now, for the dialog that asks before it changes */
   remote?: { mode: 'tailscale' | 'cloudflare' | 'off'; host: string; team: string; aud: string; email: string }
   /** a role's agent (Settings › Agents): its button opens the agent picker; pick: what is set, null for the default */
   agent?: RoleAgent
-  /** on Everywhere: the spaces that set their own (3.0's "2 spaces use their own", each opening its settings) */
+  /** for every space: the spaces that set their own ("2 spaces set their own", each opening its settings) */
   others?: { id: string; name: string }[]
   /** on all machines: how many machines set their own ("1 machine uses its own") */
   machinesOwn?: number
-  /** shown only once the row that reveals this opens it (a machine's own limits, behind Set its own) */
-  hidden?: string
+  /** a row that is a button with its value in short: pressed, it opens these under it (Review, a machine's Limits) */
+  parts?: SettingRow[]
+  /** a rare one, folded with the page's others under Advanced (SettingSection.folded) */
+  fold?: boolean
+  /** its value isn't the default: named beside Advanced while folded */
+  changed?: boolean
+  /** asked under the row before it is switched off (Skepr on the web, from the web app) */
+  sure?: { title: string; about: string; verb: string; keep: string }
+  /** a second button in its row that asks first, then sets its own key (Usage log's Delete…); done: said once it worked */
+  also?: { key: string; label: string; title: string; about: string; verb: string; keep: string; done: string }
+  /** its QR code (an SVG picture's data URL), shown under the row by a button (Phone & web's link) */
+  qr?: string
   /** a row that is one button (its words): pressing it sets the row's key back (null), as the window's Reset rows */
   button?: string
   /** its control can't be used now */
   disabled?: boolean
-  /** a "Set its own" row: it opens the rows hidden under this name */
-  reveals?: string
   /** a file edited in a sheet (an instructions template): its name */
   file?: string
   /** several picks at once, saved comma-joined (Autopilot's events) */
@@ -1079,8 +1087,6 @@ export interface SettingRow {
   num?: { min: number; max: number; step?: number; unit?: string; one?: string; off?: boolean; zero?: boolean }
   /** the small heading it sits under (Tasks, Coordinators) */
   group?: string
-  /** not set at this level: where its value comes from (All machines, a machine's name) */
-  from?: string
   /** set at this level: the value a reset goes back to, and where that comes from (Default at All machines) */
   inherits?: { value: string; from: string }
   /** the exact line it adds to every new brief's Settings block, as it is set now (What agents are told) */
@@ -1093,7 +1099,7 @@ export interface SettingRow {
   placeholder?: string
   /** a button beside its control (Home Assistant's Make home space): pressing it sets key to "on" */
   extra?: { label: string; key: string }
-  /** words a Copy button beside it copies (Web's link) */
+  /** words a Copy button beside it copies (Phone & web's link) */
   copy?: string
   /** a machine's block starts here (Settings › Machines): its health and plans first ("local": this computer) */
   details?: string
@@ -1149,9 +1155,8 @@ export interface SettingSection {
   asks?: { address: string; name: string; why: string; who: string; scope: string }[]
   /** Secrets: the machine that keeps them (name null: this one; "" not linked), and the machines they can move to */
   kept?: { here: boolean; set: boolean; auto?: boolean; serve?: string | null; name: string | null; reachable: boolean; choices: { name: string; here: boolean; state: string }[]; moving: string | null; error: string | null }
-  /** Web: its QR code (an SVG picture's data URL) and the words over it */
-  qr?: string
-  qrTitle?: string
+  /** its rare rows (SettingRow.fold) are folded under Advanced: the words beside it, and whether they name changed ones */
+  folded?: { words: string; changed: boolean }
 }
 
 export interface Alert {
@@ -1312,7 +1317,7 @@ export interface Snapshot {
   planGoals?: { view: any; via: string | null; done?: PlanData['done'] }
   /** Skepr 3: Herdr's side panels the tab bar offers beside Tasks (shared "workspace.panels": "files", "changes") */
   panels?: string[]
-  /** the web app's plugins left out (their add-on is off in Settings › Window): a page started with others reloads */
+  /** the web app's plugins left out (their add-on is off in Settings › General): a page started with others reloads */
   off?: string[]
   /** a source like demo marks its data as fictional */
   demo?: boolean

@@ -13,10 +13,10 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 
 - [Waits on you](waits.md): the one list of what needs an answer.
 - [How sessions talk to each other](messages.md): who may write to whom, what an order is worth, how your answer reaches a worker.
-- [Settings](settings.md): Everywhere, and a space's own.
+- [Settings](settings.md): the six pages, for every space or a space's own.
 - [Add-ons](addons.md): the parts you can switch on and off.
 - [The web app](web.md): the same work from a browser or a phone.
-- [Usage insights](insights.md): the log of how you use Skepr, kept only on your machines: what is in it, how to see, delete or switch it off.
+- [Usage log](insights.md): the log of how you use Skepr, kept only on your machines: what is in it, how to see, delete or switch it off.
 - [Experiments](experiments.md): features still being worked out, off until you turn one on.
 
 ## Connect other things

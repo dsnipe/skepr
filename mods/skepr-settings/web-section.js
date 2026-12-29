@@ -1,14 +1,15 @@
-// The Web page (Skepr 3.1): Skepr in a browser on phone, tablet and desktop, private to the tailnet. Its link
-// and a QR code to open it on a phone, as the service last wrote them (~/.local/state/skepr/service/web.json: the service shares
-// /skepr with tailscale serve and draws the QR picture under data/). On or off: the Web add-on, under Window.
-// Serve from (core/host.js): the machine that serves it, picked from this computer and every linked one (its line says
+// Phone & web: Skepr in a browser on phone, tablet and desktop, private to the tailnet. Its switch (the Web add-on) with what
+// it does now, its link with Copy and a QR code to open it on a phone, as the service last wrote them
+// (~/.local/state/skepr/service/web.json: the service shares /skepr with tailscale serve and draws the QR picture under data/).
+// Served from (core/host.js): the machine that serves it, picked from this computer and every linked one (its line says
 // its system, and Offline when it is), then confirmed under the list; the service moves it (skepr web serve-from)
-// and says how it goes in web.json. The web app's twin: its Settings › Web row and screens/ServeFrom.tsx.
+// and says how it goes in web.json. The web app's twin: its Settings › Phone & web and screens/ServeFrom.tsx.
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { home, appHome, readTextFile } from "herdr";
-import { button, menuRow, red, TEXT, RADIUS, H } from "./ui.js";
+import { button, menuRow, red, segmented, TEXT, RADIUS, H } from "./ui.js";
 import { on } from "./addons.js";
+import { addonRow } from "./layout.js";
 import { localService, localToken } from "./local.js";
 import { dirsReady } from "./dirs.js";
 // The page's words and its state line: core/settings.js and core/host.js, shared with the web app.
@@ -23,6 +24,7 @@ const inApp = (p) => (p.startsWith(`${appHome()}/`) ? p.slice(appHome().length +
 // the list open, the line picked (waiting for Move it), and what the service said to it
 let open = false, picked = null, said = "";
 // the link was copied a moment ago: its button says so
+let qrOpen = false;
 let copiedAt = 0; // (a closed window's timer never clears anything: the time says it)
 
 // What the service says now, read again at most every 5 s while the page shows (every second while it moves).
@@ -42,7 +44,7 @@ export function webDue() {
   return answers !== drawn;
 }
 
-// Asks this machine's service to move it (the same as the web app's Settings › Web).
+// Asks this machine's service to move it (the same as the web app's Settings › Phone & web).
 const move = (label) => ask({ type: "setting", key: "web.serve", value: label }, "It could not be moved.");
 
 async function ask(action, failed) {
@@ -97,11 +99,11 @@ function servePicker(view, t, sv) {
 // once they're kept, the confirm's button is the person's word that Access is on.
 let wanted = null, refused = "";
 function remoteRow(view, t, r) {
-  const chip = ([mode, word]) => button(`web-remote-${mode}`, word, { kind: r.mode === mode ? "primary" : "plain", onClick: (_e, cx) => {
+  const pick = (mode, _e, cx) => {
     wanted = mode === r.mode || (mode === "cloudflare" && !r.host) ? null : mode;
     refused = mode === "cloudflare" && !r.host ? REMOTE.command : "";
     cx.notify();
-  } });
+  };
   const stops = wanted ? REMOTE.stops(r.mode, wanted, r.host) : "";
   const text = (words, color) => div().text_size(TEXT.label).line_height("17px").text_color(color).child(words);
   const below = (wanted || refused) && v_flex().gap(10).p(12).rounded(RADIUS.card).bg(t.hover)
@@ -119,7 +121,7 @@ function remoteRow(view, t, r) {
           cx.notify();
         });
       } }))));
-  return view.row(t, REMOTE.title, REMOTE.about, h_flex().gap(4).children(REMOTE.modes.map(chip)), null, below || null);
+  return view.row(t, REMOTE.title, REMOTE.about, segmented("web-remote", REMOTE.modes, r.mode, pick), null, below || null);
 }
 
 export function webSection(view, t) {
@@ -127,19 +129,23 @@ export function webSection(view, t) {
   drawn = answers;
   const off = !on("web");
   const state = webState(off, loaded, w);
+  const shown = !off && w?.link && !w?.why;
+  // the add-on's switch, its line the web app's state now
   return v_flex()
     .child(view.title(t, SECTIONS.find((s) => s.id === "web").title))
-    .child(view.row(t, WEB.title, state, div()))
+    .child(addonRow(view, t, "web", { title: WEB.title, about: state }) ?? view.row(t, WEB.title, state, null))
+    .when(Boolean(shown), (el) => el
+      .child(view.row(t, WEB.link, w.link, h_flex().gap(6)
+        .child(button("web-copy", Date.now() - copiedAt < 1500 ? WEB.copied : WEB.copy, { onClick: (_e, cx) => {
+          cx.write_to_clipboard(w.link);
+          copiedAt = Date.now();
+          cx.timer.after(1500, (cx) => cx.notify());
+          cx.notify();
+        } }))
+        .when(Boolean(w.qr), (x) => x.child(button("web-qr", WEB.qr, { onClick: () => { qrOpen = !qrOpen; } }))),
+      null, qrOpen && w.qr ? v_flex().gap(8)
+        .child(div().text_size(TEXT.label).text_color(t.muted).child(WEB.phone))
+        .child(h_flex().child(image(inApp(w.qr)).size(168).rounded(8))) : null)))
     .when(Boolean(!off && w?.serve?.rows?.length), (el) => el.child(servePicker(view, t, w.serve)))
-    .when(Boolean(!off && w?.remote && !w?.serve?.host), (el) => el.child(remoteRow(view, t, w.remote)))
-    .when(Boolean(!off && w?.link && !w?.why), (el) => el
-      .child(view.row(t, WEB.link, w.link, button("web-copy", Date.now() - copiedAt < 1500 ? WEB.copied : WEB.copy, { onClick: (_e, cx) => {
-        cx.write_to_clipboard(w.link);
-        copiedAt = Date.now();
-        cx.timer.after(1500, (cx) => cx.notify());
-        cx.notify();
-      } })))
-      .when(Boolean(w.qr), (el) => el.child(v_flex().py(12).gap(8)
-        .child(div().text_size(13).text_color(t.muted).child(WEB.phone))
-        .child(h_flex().child(image(inApp(w.qr)).size(168).rounded(8))))));
+    .when(Boolean(!off && w?.remote && !w?.serve?.host), (el) => el.child(remoteRow(view, t, w.remote)));
 }

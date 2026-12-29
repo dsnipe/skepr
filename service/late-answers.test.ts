@@ -36,7 +36,7 @@ const draw = (view: any) => w.mount(view, () => { built.length = 0; });
 
 beforeEach(() => { w = redraws(); given = {}; spaces = []; terminals = []; machines = [{ name: null, layout: "ready" }]; answer = () => null; text = () => null; ran = []; built.length = 0; });
 
-test("Settings › Web shows its link once the service's file is read, and a change of it later", async () => {
+test("Settings › Phone & web shows its link once the service's file is read, and a change of it later", async () => {
   const file = gate();
   let now = file.p;
   text = (p) => (p.endsWith("/web.json") ? now : null);

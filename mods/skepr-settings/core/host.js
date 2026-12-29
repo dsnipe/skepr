@@ -1,4 +1,4 @@
-// Serve from (Skepr settings › Web, `skepr web serve-from <machine>`): which machine serves the web app, and
+// Serve from (Skepr settings › Phone & web, `skepr web serve-from <machine>`): which machine serves the web app, and
 // how every machine keeps one truth with it.
 // - The host serves the web app and holds the truth: the shared document ("shepherdr": pins, the sidebar, Notify, the
 //   Window switches) and the settings file (~/.config/skepr/settings.json, the role instructions). Another machine's service
@@ -190,10 +190,10 @@ export function merge3(base, mine, theirs) {
   return prune(out);
 }
 
-// ---- Settings › Web's Serve from ------------------------------------------------------------------------------
+// ---- Settings › Phone & web's Served from ------------------------------------------------------------------------------
 export const SERVE = {
-  title: "Serve from",
-  about: "The machine that serves the web app. An always-on one keeps it up while this computer sleeps.",
+  title: "Served from",
+  about: "An always-on machine is best.",
   here: "This computer",
   moving: (m) => `Moving the web app to ${m}…`,
   failed: (why) => `Couldn't move it: ${why}`,

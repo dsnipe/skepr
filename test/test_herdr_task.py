@@ -5180,6 +5180,31 @@ class OverloadHold(unittest.TestCase):
         self.load = 900.0
         self.assertEqual(self.add("go", queue=True)["state"], "running")
 
+    def test_the_switch_over_every_busy_limit(self):
+        """SF-263, Settings > Machines' "Hold new tasks when a machine is busy": off, neither the long overload nor the machine's
+        start limits hold a task; on again, both do, by the limits as they were."""
+        import herdr_task.settings as settings
+        limits = {"start_load": 2, "start_memory": 60}
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": {"overload": 20}, "machine": {**limits, "hold": False}},
+                       "machines": {"local": {"machine": {"start_disk": 50}, "tasks": {"overload": 15}}}}, f)
+        self.load = 900.0
+        self.assertEqual(self.add("go", queue=True)["state"], "running")
+        self.assertEqual({k: settings.machine_limits()[k] for k in ("start_load", "start_memory", "start_disk")},
+                         {"start_load": None, "start_memory": None, "start_disk": None})
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": {"overload": 20}, "machine": limits}}, f)
+        self.assertEqual({k: settings.machine_limits()[k] for k in ("start_load", "start_memory")}, limits)
+        self.assertEqual(self.add("next", queue=True)["state"], "queued")
+
+    def test_a_space_sets_no_limit_of_its_own_any_more(self):
+        """SF-263: the limit is about the machine. One a space set before is not read, every space's and the machine's are."""
+        from herdr_task import settings
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": {"overload": 40}}, "spaces": {"sp1": {"folder": "/work/shop-site", "tasks": {"overload": 5, "max_running": 3}}}}, f)
+        own = settings.settings_for(types.SimpleNamespace(loc={"folder": "/work/shop-site"}), space="sp1")["tasks"]
+        self.assertEqual((own["overload"], own["max_running"]), (40, 3))
+
     def test_the_level_is_a_setting(self):
         with open(self.settings, "w") as f:
             json.dump({"everywhere": {"tasks": {"overload": 40}}}, f)
@@ -7081,11 +7106,20 @@ class AssistantSettings(unittest.TestCase):
         self.assertTrue(self.settings.reactions_on("sp2"))
         self.assertFalse(self.settings.reactions_on("sp3"))
         self.assistant("t5", "sp2")
-        self.assertIn("- Reactions: on", self.aset.session_note("t5"))
+        self.assertIn("- Emoji reactions: on", self.aset.session_note("t5"))
         self.assistant("t6", "sp3")
-        self.assertIn("- Reactions: off (never react to the person's messages); set for this space", self.aset.session_note("t6"))
+        self.assertIn("- Emoji reactions: off (never react to the person's messages); set for this space", self.aset.session_note("t6"))
         self.write({"everywhere": {"assistant": {"reactions": False}, "agents": {"reactions": True}}})
         self.assertTrue(self.settings.reactions_on("sp1"))
+
+    def test_a_spaces_old_overload_limit_is_not_said(self):
+        """SF-263: a space sets no limit of its own any more; its Assistant hears every space's."""
+        self.write({"everywhere": {"tasks": {"overload": 40}}, "spaces": {"sp1": {"tasks": {"overload": 5, "max_running": 3}}}})
+        self.assistant()
+        note = self.aset.session_note("t5")
+        self.assertIn("over 40× its cores", self.line(note, "Hold when busy"))
+        self.assertNotIn("set for this space", self.line(note, "Hold when busy"))
+        self.assertIn("set for this space", self.line(note, "Tasks at once"))
 
     def test_the_block_by_default(self):
         self.assistant()
@@ -7093,9 +7127,9 @@ class AssistantSettings(unittest.TestCase):
         from herdr_task.tell import NOTE
         self.assertTrue(note.startswith(NOTE + "\nYour settings: "))
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
-                             ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Tasks at once", "10 per folder"),
-                             ("Hold when overloaded", "new tasks wait while the queue for the processor is over 25× its cores"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
-                             ("Feedback offers", "on (offer once to file a Skepr problem as an issue on dsnipe/skepr")]:
+                             ("Base branch", "the folder's checked-out branch"), ("A copy of the code for each task", "on"), ("Tasks at once", "10 per folder"),
+                             ("Hold when busy", "new tasks wait while the queue for the processor is over 25× its cores"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Emoji reactions", "on"),
+                             ("Report problems with Skepr", "on (offer once to file a Skepr problem as an issue on dsnipe/skepr")]:
             self.assertTrue(self.line(note, label).startswith(f"- {label}: {words}"), self.line(note, label))
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
@@ -7119,13 +7153,13 @@ class AssistantSettings(unittest.TestCase):
         self.assertEqual(self.line(note, "Proof"), "- Proof: on")
         self.assertEqual(self.line(note, "Task agent"), "- Task agent: codex, model gpt-5, effort high; set for this space")
         self.assertIn("- Base branch: dev ", note)
-        self.assertIn("- Worktrees: off (tasks work in the folder itself); set for this space", note)
+        self.assertIn("- A copy of the code for each task: off (tasks work in the folder itself); set for this space", note)
         self.assertIn("- Tasks at once: 3 per folder", note)
         self.assertIn("- Task notes: start notes set", note)
         self.assertIn("- Before the agent starts: ln -s ../node_modules . (runs in each new worktree first", note)
         self.assertEqual(self.line(note, "Autopilot"), "- Autopilot: on, every 30 minutes, direction: Ship the beta. Before you act on a <herdr-autopilot> message or answer about it, "
                          "run `herdr-task help autopilot`; set for this space")
-        self.assertIn("- Reactions: off", note)
+        self.assertIn("- Emoji reactions: off", note)
         self.assertIn("never react", note.split("\n")[-1])
         self.assertNotIn("👀", note)
         labels = self.terminals["t5"]["labels"]
@@ -7136,7 +7170,7 @@ class AssistantSettings(unittest.TestCase):
         self.assistant("t6", "sp2")
         other = self.aset.session_note("t6")
         self.assertIn("- Merge: on its own (Herdr merges a ready task); set for this space", other)
-        self.assertIn("- Reactions: on", other)
+        self.assertIn("- Emoji reactions: on", other)
         self.assertIn("👀", other)
 
     def test_only_assistants_get_the_block_other_agents_reactions_only(self):

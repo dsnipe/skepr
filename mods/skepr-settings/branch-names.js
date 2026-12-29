@@ -12,20 +12,21 @@ export function branchInit(view) {
   const b = { box: InputState.new({ placeholder: "" }), scope: null, shown: false, err: "", focus: false, setting: false };
   b.box.on("change", (_e, cx) => { if (!b.setting) { b.err = ""; cx.notify(); } });
   b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
-  b.box.on("blur", (_e, cx) => { b.focus = false; save(view, b, cx); });
-  b.box.on("submit", (_e, cx) => save(view, b, cx));
+  b.save = () => view.track(save(view, b));
+  const keep = (cx) => cx.spawn(async (cx) => { await b.save(); cx.notify(); });
+  b.box.on("blur", (_e, cx) => { b.focus = false; keep(cx); });
+  b.box.on("submit", (_e, cx) => keep(cx));
   return b;
 }
 
-const valueOf = (view) => String(skeprFor(view.cfg, view.scope).tasks?.branch ?? "").trim();
+const valueOf = (view, scope = view.scope) => String(skeprFor(view.cfg, scope).tasks?.branch ?? "").trim();
 
-function save(view, b, cx) {
-  const want = b.box.value().trim();
-  if (want === valueOf(view)) return cx.notify();
+// Into the scope it was typed for.
+async function save(view, b) {
+  const want = b.box.value().trim(), scope = b.scope;
+  if (!b.shown || want === valueOf(view, scope)) return;
   b.err = branchPattern(want);
-  if (b.err) return cx.notify();
-  if (!want) return view.reset("tasks", "branch", cx);
-  view.set("tasks", "branch", want, cx);
+  if (!b.err) await view.put("tasks", "branch", want || undefined, scope);
 }
 
 // The row, for Everywhere and a space (not a machine's page).
@@ -50,7 +51,7 @@ export function branchRow(view, t) {
   // A pattern that can't be used says why under the box, and isn't saved.
   const control = v_flex().items_end().gap(5).child(box)
     .when(Boolean(b.err), (el) => el.child(div().w(200).text_size(12).line_height("17px").text_color(t.blocked).child(b.err)));
-  // Reset: back to Everywhere's, shown in the box at once
+  // Reset: back to every space's, shown in the box at once
   const reset = (cx) => {
     b.err = "";
     b.setting = true;

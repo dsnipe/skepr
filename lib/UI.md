@@ -54,7 +54,7 @@ words. `onStatus()` is text on one of them
   needs an id).
 - `countBadge(need, ready, { red, green, whole })`: a red and a green count badge side by side (Tasks), in those shades or in `red()` and
   `green()`; `whole: true`: no "9+".
-- `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Skepr); with
+- `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Settings); with
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
   names who it is from. A toast is never green: a done one is the accent, red is an alert or error, amber a warning

@@ -26,7 +26,7 @@ loader = SourceFileLoader("skepr_installer_experiments", SKEPR)
 sh = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(sh)
 BLOCK = "skepr-insights"
-# (the usage log's add-on, "Usage insights", is an ordinary one: SF-261)
+# (the usage log's add-on, "Usage log", is an ordinary one: SF-261)
 NAMES = re.compile(r"autopilot|(?<!usage )insight|experiment|heartbeat", re.I)
 
 
@@ -119,30 +119,30 @@ class Command(unittest.TestCase):
 
     def test_the_usage_log_is_an_ordinary_addon_now(self):
         """On with nothing set, off by its switch, and `skepr experiments on usage` says so and changes nothing, whatever the settings hold."""
-        self.assertIn("Usage insights (usage): on", self.ran("addons").stdout)
+        self.assertIn("Usage log (usage): on", self.ran("addons").stdout)
         for e, on in (({}, True), ({"experiments": ["usage", "insights"]}, True), ({"off": ["usage"]}, False), ({"off": ["insights", "voice"]}, False),
                       ({"off": ["insights"], "experiments": ["usage"]}, True), ({"off": ["usage"], "experiments": ["usage"]}, False)):
             with self.subTest(e):
                 with open(self.settings, "w") as f:
                     json.dump({"everywhere": e}, f)
-                self.assertIn(f"Usage insights (usage): {'on' if on else 'off'}", self.ran("addons").stdout)
+                self.assertIn(f"Usage log (usage): {'on' if on else 'off'}", self.ran("addons").stdout)
                 for do in ("on", "off"):
                     r = self.ran("experiments", do, "usage", entry=SKEPR)
                     self.assertEqual(r.returncode, 0, r.stderr)
-                    self.assertIn("Usage insights is an ordinary add-on now, not an experiment: on for everybody unless switched off.", r.stdout)
+                    self.assertIn("Usage log is an ordinary add-on now, not an experiment: on for everybody unless switched off.", r.stdout)
                     self.assertIn(f"It is {'on' if on else 'off'} here", r.stdout)
                 self.assertEqual(self.kept(), e)
         r = self.ran("experiments", "on", "usage", "insights", entry=SKEPR)   # the other one is turned on all the same
         self.assertIn("Insights is on now.", r.stdout)
         with open(self.settings, "w") as f:
             json.dump({"everywhere": {"off": ["insights", "voice"]}}, f)
-        self.assertIn("Usage insights is on now", self.ran("addons", "on", "usage").stdout)
+        self.assertIn("Usage log is on now", self.ran("addons", "on", "usage").stdout)
         self.assertEqual(self.kept(), {"off": ["voice"]})
-        self.assertIn("Usage insights is off now", self.ran("addons", "off", "usage").stdout)
+        self.assertIn("Usage log is off now", self.ran("addons", "off", "usage").stdout)
         self.assertEqual(self.kept(), {"off": ["voice", "insights", "usage"]})   # both ids: an older linked machine knows the first
         r = self.ran("help", "usage")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("The Usage insights add-on is off on this machine", r.stderr)
+        self.assertIn("The Usage log add-on is off on this machine", r.stderr)
         self.assertIn("Don't bring it up", r.stderr)
 
     def test_its_command_still_works_and_says_it_is_off(self):
@@ -353,7 +353,7 @@ class Installed(unittest.TestCase):
         self.assertNotIn("nsights", re.sub(re.escape(ROOT) + r"|experiments-hide\S*", "", out))
         self.assertNotIn("skepr experiments on", out)
 
-    ON = "Usage insights is on: a log of the screens and buttons you use, kept only on your own machines, never your words. Turn it off in Skepr settings > Window > Add-ons"
+    ON = "The usage log is on: the screens and buttons you use, kept only on your own machines, never your words. Turn it off in Skepr settings > General"
 
     def usage(self, everywhere, *how):
         """An install or update over these settings. -> (what it said of the log, Everywhere's settings after, whether herdr-task has it on)"""

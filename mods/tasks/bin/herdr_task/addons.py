@@ -17,7 +17,9 @@ from .settings import read_settings, SETTINGS
 # The add-ons herdr-task itself obeys, by their titles in lib/addons.json (test_other_machines checks they agree), so a
 # machine with only herdr-task (no lib/addons.json) can still say which one is off.
 NAMES = {"machines": "Other machines", "autopilot": "Autopilot", "browser": "Task browser", "chat": "Chat",
-         "insights": "Insights", "usage": "Usage insights"}
+         "insights": "Insights", "usage": "Usage log"}
+# Whose page in Settings has an add-on's switch, where it isn't General (core/settings.js PAGES).
+PAGES = {"machines": "Machines", "web": "Phone & web", "reactions": "Agents"}
 
 
 def manifest():
@@ -43,7 +45,7 @@ def off_note(addon_id):
         return None
     if addon_id in EXPERIMENTS:
         return f"{title(addon_id)} is an experiment and is off on this machine: `skepr experiments on {addon_id}` turns it on."
-    return (f"The {title(addon_id)} add-on is off on this machine: turn it on in Settings › Window › Add-ons, "
+    return (f"The {title(addon_id)} add-on is off on this machine: turn it on in Settings › {PAGES.get(addon_id, 'General')}, "
             f"or run `herdr-task addons on {addon_id}`.")
 
 
@@ -167,7 +169,7 @@ def cmd_experiments(args):
         if want.casefold() in ("usage", title("usage").casefold()):  # one until SF-261
             here = is_on("usage")
             words.append(f"{title('usage')} is an ordinary add-on now, not an experiment: on for everybody unless switched off. It is {'on' if here else 'off'} here, and this changed nothing: "
-                         f"`herdr-task addons {'off' if here else 'on'} usage`, or Settings › Window › Add-ons, turns it {'off' if here else 'on'}.")
+                         f"`herdr-task addons {'off' if here else 'on'} usage`, or Settings › General, turns it {'off' if here else 'on'}.")
             continue
         x = next((x for x in EXPERIMENTS if want == x), None) or next((x for x in EXPERIMENTS if want.casefold() == title(x).casefold()), None)
         if not x:

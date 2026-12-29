@@ -5,6 +5,7 @@
 // here. An act changes nothing until the voice agent says the person confirmed it out loud (confirmed: true).
 import type { Snapshot, Task, Place } from "../web/shared/types.ts";
 import { navWords, REPLY_MAX, TABS } from "../core/voice.js";
+import { machineLabel } from "../core/settings.js";
 import { screenParams, screenWords } from "../core/screen.js";
 import { planRows, windowWords, whyWords, healthWords } from "../core/machines.js";
 import { SOURCES, scrub, render, at, search, segments, type SourceArgs } from "./voice-data.ts";
@@ -505,8 +506,21 @@ function lookAutomations(snap: Snapshot, where: Where, id: unknown) {
 
 /** Settings' rows at a level (all: Everywhere's; a space's id), what each is set to */
 function settingRows(snap: Snapshot, level: string) {
-  return (snap.settings ?? []).filter((s) => s.name !== "Secrets" && (s.global || (s.level ?? "all") === level))
-    .flatMap((s) => s.rows.filter((r) => r.key && !r.button && !(r as any).hidden).map((r) => ({ section: s.name, row: r, level: s.level ?? "all" })));
+  const rows = (snap.settings ?? []).filter((s) => s.name !== "Secrets" && (s.global || (s.level ?? "all") === level))
+    // a row that opens others stands for them: each is set by its own name
+    .flatMap((s) => s.rows.flatMap((r) => r.parts ?? [r]).filter((r) => r.key && !r.button).map((r) => ({ section: s.name, row: r, level: s.level ?? "all" })));
+  // General's row that the space has one of its own for (Messages from Assistants): the space's is meant
+  const own = new Set(rows.filter((x) => x.level === level).map((x) => x.row.key));
+  return rows.filter((x) => x.level === level || !own.has(x.row.key));
+}
+
+/** Whose a setting is, for the question: the space's, one machine's, or every space's where a space could have its own (or was named) */
+function settingFor(snap: Snapshot, r: ReturnType<typeof settingRows>[number], sp: { id: string; name: string } | null) {
+  if (sp && r.level === sp.id) return ` for ${sp.name}`;
+  const at = r.row.key!.indexOf("@");
+  if (at >= 0) return ` on ${machineLabel(r.row.key!.slice(at + 1) || null)}`;
+  const spaces = (snap.settings ?? []).some((s) => !s.global && s.level && s.level !== "all" && s.rows.some((x) => [x, ...(x.parts ?? [])].some((y) => y.key === r.row.key)));
+  return sp || spaces ? " for every space" : "";
 }
 
 function lookSettings(snap: Snapshot, where: Where, id: unknown, query: string) {
@@ -517,7 +531,7 @@ function lookSettings(snap: Snapshot, where: Where, id: unknown, query: string) 
   if (ws.length) rows = rows.filter((x) => ws.every((w) => `${x.section} ${x.row.label} ${x.row.key}`.toLowerCase().includes(w)));
   if (!rows.length) return done(`No settings${query ? ` about "${cut(query, 60)}"` : ""}${p ? ` for ${p.name}` : ""}.`);
   const say = (x: (typeof rows)[number]) => `${x.section} › ${x.row.label}: ${cut(x.row.value || "default", 80)}${x.row.options?.length && x.row.options.length <= 6 ? ` (choices: ${x.row.options.join(", ")})` : ""}`;
-  return done(`${p ? `${p.name}'s` : "Everywhere's"} settings${query ? ` about "${cut(query, 40)}"` : ""}:\n${list(rows.map(say), ws.length ? 15 : 25, "settings: ask about one")}`);
+  return done(`${p ? `${p.name}'s` : "Every space's"} settings${query ? ` about "${cut(query, 40)}"` : ""}:\n${list(rows.map(say), ws.length ? 15 : 25, "settings: ask about one")}`);
 }
 
 type Kept = { name: string; scope: string; machine?: string | null; space?: string | null; where?: string };
@@ -791,7 +805,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       if (!v) return fail(`${r.row.label} can be: ${r.row.options.join(", ")}.`);
     } else if (/^(default|reset|clear|none)$/i.test(value)) v = null;
     if (v === null && !r.row.text && !r.row.options?.length) return fail("What value?");
-    ask = `Set ${r.section} › ${r.row.label} to ${v ?? "its default"}${sp ? ` for ${sp.name}` : " everywhere"}?`;
+    ask = r.row.sure && v === "off" ? `${r.row.sure.title} ${r.row.sure.about}` : `Set ${r.section} › ${r.row.label} to ${v ?? "its default"}${settingFor(snap, r, sp)}?`;
     body = { type: "setting", key: r.row.key, value: v, place: r.level }; said = `${r.row.label} is now ${v ?? "its default"}.`;
   } else if (action === "forget_secret") {
     const all = vaultOf(snap).filter((e) => norm(e.name) === norm(key));

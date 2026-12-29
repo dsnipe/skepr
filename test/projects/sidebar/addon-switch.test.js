@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { open, CONF } from "./fake/window.js";
 
-// The Projects add-on's switch (SB-50): Settings > Window keeps the off ids in shared "addons.off" (lib/addons.js). While
+// The Projects add-on's switch (SB-50): Settings > General keeps the off ids in shared "addons.off" (lib/addons.js). While
 // "projects" is in it, the sidebar draws plain spaces: what it draws without a projects.json, and a "+" that makes a space at once.
 const fixture = (path) => JSON.parse(readFileSync(new URL("../fixtures/" + path + ".json", import.meta.url), "utf8"));
 const lead = () => {

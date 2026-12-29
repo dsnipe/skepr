@@ -486,7 +486,7 @@ export default class Chat extends View {
     // "Show thinking" is gone: so is its stored setting.
     if (shared("chat.showThinking") != null) cx.timer.after(0, () => setShared("chat.showThinking", null));
     this.uses = {};
-    // Settings › Agents › Suggested next message, as the web app reads it (Everywhere's): off shows none.
+    // Settings › Agents › Suggest my next message, as the web app reads it (Everywhere's): off shows none.
     const readSuggest = (cx) => !this.asleep && go(cx, async (cx) => {
       let on = true;
       try { on = JSON.parse(await readTextFile((await dirsReady()).settings))?.everywhere?.agents?.suggestions !== false; } catch {}
@@ -638,7 +638,7 @@ export default class Chat extends View {
         // a pane copy already does on focus (draw()), so again is harmless.
         if (c === "focus") { this.takeBox(cx); cx.notify(); continue; }
         if (focused()?.pane !== this.myPane()) continue;
-        // Voice off (Skepr settings > Window > Add-ons): its keys do nothing.
+        // Voice off (Skepr settings > General): its keys do nothing.
         if (c === "dictate" && addonOn("voice")) this.toggleDictation(cx);
         if (c === "call" && addonOn("voice")) this.toggleCall(cx);
         if (c === "mute") this.callMute(cx);

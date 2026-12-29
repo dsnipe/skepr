@@ -1,13 +1,11 @@
-// Settings: Skepr's settings window (the sidebar foot's Skepr; lib/ui.js openSettings). How
-// Assistants, workers and reviewers run, how tasks are reviewed, merged and queued, Autopilot,
-// Notify, Secrets, Machines and the Window's switches; Herdr's own settings are the sidebar foot's
-// other button, Settings. Props: { space?: that space's own settings, section? }.
-// Two levels (docs/settings.md): Everywhere, the default, and a space's own. Each page a space can
-// set its own of starts with the level switch ("Applies to: Everywhere ⌄", a picker of every space
-// by machine); "Space settings…" in a space's sidebar menu opens the window on that space. In a
-// space each row says "Inherited from Everywhere" or "Set for this space · Reset"; on Everywhere, a
-// row some spaces set their own of says so in one dim line that lists them. Pages that are one for
-// every space (Machines, Window, Web) say so. Machine-only settings are rows under Machines; values
+// Settings: Skepr's settings window (the sidebar foot's Settings; lib/ui.js openSettings): General, Agents, Tasks,
+// Autopilot (while its experiment is on), Machines, Phone & web and Secrets. Herdr's own settings are a link under the
+// pages. Props: { space?: that space's own settings, section? }.
+// Two levels (docs/settings.md): Every space, the default, and one space's own. A picker over the pages says whose these are
+// and changes it; "Space settings…" in a space's sidebar menu opens the window on that space, which has only the pages it can
+// set. There only a row set for it says so ("Set for this space · Reset"); for every space, a row some spaces set their own of
+// says so in one dim line that lists them. A page's rows, their order and what is folded under Advanced: core/settings.js PAGES.
+// Machine-only settings are rows under Machines; values
 // a machine set for everything before (the old machine scope) still apply and show there, with Reset.
 // Writes ~/.config/skepr/settings.json at once, no Save step (coordinator.js documents the shape;
 // herdr-task reads it too). Other machines get their share pushed (pushRemotes) for their
@@ -16,14 +14,13 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea, InputState, Input } from "gpui-base";
-import { props, theme, machines, home, exec, readTextFile, writeTextFile, closeOverlay, openOverlay, shared, setShared } from "herdr";
+import { props, theme, machines, home, exec, readTextFile, writeTextFile, closeOverlay, openOverlay, shared, setShared, run, updates } from "herdr";
 import { spaces, inRender } from "./live.js";
 import { SKEPR_FILE, SKEPR_DEFAULTS, LOCAL_MACHINE, skeprFor, skeprLayers, machineOfSpace } from "./coordinator.js";
 import * as models from "./settings.js";
-import { layoutSection } from "./layout.js";
-import { manifest, on as addonOn } from "./addons.js";
+import { addonRow, stripRow, switchRow, usageRow } from "./layout.js";
+import { flip, manifest, on as addonOn } from "./addons.js";
 import { note } from "./usage.js";
-import { over } from "./over.js";
 import { keptDue, secretsInit, secretsSection } from "./secrets-section.js";
 import { baseDue, baseInit, baseRow } from "./base-branch.js";
 import { branchInit, branchRow } from "./branch-names.js";
@@ -33,6 +30,7 @@ import { spaceName } from "./core/spaces.js";
 import { NOTIFY, NOTIFY_DEFAULT, notifyMachine, notifyMachineOwn, notifyOf, notifyOwn, notifyEverywhere,
   setNotifyEverywhere, setNotifyMachine, setNotify } from "./notify.js";
 import { machinesSection } from "./machines-section.js";
+import { flagsInit, flagsRows } from "./flags.js";
 import { TEXT, RADIUS, H, button, link, toggleSwitch, segmented, menuRow } from "./ui.js";
 import { webDue, webSection } from "./web-section.js";
 import { SH } from "./core/paths.js";
@@ -45,16 +43,14 @@ import { guardStart } from "./host-full-view.js";
 // terminal), then what a task's agent is told to do first and last (tasks.start_notes / finish_notes): herdr-task
 // puts those into its starting prompt; then the command Herdr runs once a task is done (tasks.accept_command,
 // after_accept.py).
-import { SECTIONS, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, COMEBACK, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
-  EVERYWHERE, CHANGED_HERE, RESET, EDIT_INSTRUCTIONS, USE_OTHER_CLI, LOADING_AGENTS, SAVED, sameAs as sameAsWords,
-  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL, OVERLOAD } from "./core/settings.js";
+import { SECTIONS, PAGES, groupKeys, pagesOf, pageId, ADVANCED, foldWords, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, reactionsNow, SUGGESTIONS, COMEBACK,
+  upgradeReactions, NOTIFY_TITLE, NOTIFY_ABOUT, TITLE, SPACE_TITLE, EVERYWHERE, PICKER, HERDR_SETTINGS, CHANGED_HERE, RESET, EDIT_INSTRUCTIONS, USE_OTHER_CLI, LOADING_AGENTS, SAVED,
+  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, REVIEW, STEPS, FLAGS, BRANCH, reviewWords, stepsWords, flagsWords, wordFor, DEFAULTS } from "./core/settings.js";
 
 const I = (name) => `mods/skepr-settings/${name}.svg`;
 // A page's title, and a Tasks row's (by its key, section.field).
 const page = (id) => SECTIONS.find((s) => s.id === id).title;
 const rowTitle = (key) => TASK_ROWS.find(([s, f]) => `${s}.${f}` === key)[2];
-// Pages that moved: older openers still name them.
-const MOVED = { layout: "window", instructions: "agents", automations: "tasks" };
 const TEMPLATES = () => dirs().templates;   // where herdr-core reads them ($XDG_CONFIG_HOME's when set: #1182)
 const CLI_CHECK = () => dirs()["cli-check"];
 const tilde = (p) => (p && p.startsWith(home() + "/") ? "~" + p.slice(home().length) : p ?? "");
@@ -77,14 +73,16 @@ export default class SkeprSettings extends View {
     const p = props() ?? {};
     // null: Everywhere; else the space whose own settings these are.
     this.scope = p.space && spaceById(p.space) ? p.space : null;
-    const want = MOVED[p.section] ?? p.section;
-    this.section = this.shows(want) ? want : "agents";
-    // Usage insights (lib/usage.js): Settings opened, and each page shown.
+    const want = pageId(p.section, this.scope); // older openers still name pages that moved
+    this.section = this.shows(want) ? want : this.first();
+    // Usage log (lib/usage.js): Settings opened, and each page shown.
     note("view", { view: "settings", section: this.section, ...(this.scope ? { space: this.scope } : {}) });
     this.listOpen = null; // the row whose "N spaces set their own" list is open
-    // The level switch's picker: open or not, and its Find box (shown once there are many spaces).
+    // What is open on the page: a row's own rows ("review", "steps", "flags"), Advanced ("fold-tasks").
+    this.opened = {};
+    // The picker over the pages: open or not, and its Find box (shown once there are many spaces).
     this.levelOpen = false;
-    this.levelFind = InputState.new({ placeholder: LEVEL.find });
+    this.levelFind = InputState.new({ placeholder: PICKER.find });
     this.levelFind.on("change", (_e, cx) => cx.notify());
     this.kept = {}; // machine -> true: it keeps its own settings file, so pushes skip it
     this.cfg = {};
@@ -98,6 +96,7 @@ export default class SkeprSettings extends View {
     this.sec = secretsInit(cx);
     this.secFor();
     // Tasks > Base branch, a space's (base-branch.js).
+    this.boxSaves = new Set();
     this.bb = baseInit(this);
     // Tasks > Branch names, Everywhere's or a space's (branch-names.js).
     this.bn = branchInit(this);
@@ -108,7 +107,9 @@ export default class SkeprSettings extends View {
     });
     // Autopilot: one setting for every space, kept by herdr-task (autopilot-section.js).
     this.ap = autopilotInit(this, cx);
-    // The add-ons Window's switches offer (lib/addons.json, layout.js).
+    // Tasks > Extra CLI flags (flags.js).
+    this.fl = flagsInit(this);
+    // The add-ons' words and what each needs (lib/addons.json, layout.js).
     this.addons = null;
     go(cx, async (cx) => { this.addons = await manifest(); cx.notify(); });
     // The notes' text boxes (and Before the agent starts' command): saved a moment after typing stops, on leaving the box, and on
@@ -138,14 +139,10 @@ export default class SkeprSettings extends View {
     });
   }
 
-  // Whether a page shows in this scope.
-  shows(id, scope = this.scope) {
-    const s = SECTIONS.find((x) => x.id === id);
-    // Autopilot is an experiment (docs/experiments.md): no page until it is turned on
-    if (!s || (id === "autopilot" && !addonOn(id))) return false;
-    if (!scope) return true;
-    return s.space === "local" ? !spaceById(scope)?.machine && !scope.includes("/") : Boolean(s.space);
-  }
+  // The pages this scope has, and whether one shows in it.
+  pages(scope = this.scope) { return pagesOf(scope, addonOn("autopilot")); }
+  shows(id, scope = this.scope) { return this.pages(scope).some((s) => s.id === id); }
+  first(scope = this.scope) { return this.pages(scope)[0].id; }
 
   async load() {
     this.raw = await readTextFile(SKEPR_FILE()).catch(() => null);
@@ -185,7 +182,14 @@ export default class SkeprSettings extends View {
     return this.pushing;
   }
 
-  async apply(edit) {
+  // One change at a time: two at once (boxes left together) would read the same file, and the later write lose the first.
+  apply(edit) {
+    const p = (this.applying ?? Promise.resolve()).then(() => this.applyNow(edit));
+    this.applying = p.catch(() => {});
+    return p;
+  }
+
+  async applyNow(edit) {
     for (let i = 0; i < 3; i++) {
       await this.load();
       const next = JSON.parse(JSON.stringify(this.cfg));
@@ -238,11 +242,35 @@ export default class SkeprSettings extends View {
     }, cx);
   }
 
+  // As set, for a value typed in a box, into the scope it was typed for (the window may show another by now); undefined
+  // resets it. Resolves once it is in the file.
+  put(key, field, value, scope) {
+    const follows = value === undefined || JSON.stringify(value) === JSON.stringify(this.chain(key, field, scope).slice(1).find((x) => x.value !== undefined)?.value);
+    return this.apply((next) => {
+      if (follows) return this.drop(this.layerOf(next, scope), key, field);
+      const tg = this.target(next, scope);
+      tg[key] = { ...(tg[key] ?? {}), [field]: value };
+    });
+  }
+
+  // The boxes still typed in (branch names, base branch, CLI flags), saved where each belongs as they are left.
+  saveBoxes() {
+    for (const b of [this.bn, this.bb, ...Object.values(this.fl)]) if (b.focus) { b.focus = false; b.save(); }
+  }
+
+  // A box's save under way: the window waits for it before it closes.
+  track(saving) {
+    const p = saving.catch(() => {}).finally(() => this.boxSaves.delete(p));
+    this.boxSaves.add(p);
+    return p;
+  }
+
   // Reset: this scope's own value goes, and what it inherits applies again.
   reset(key, field, cx) {
     cx.spawn(async (cx) => {
-      await this.apply((next) => this.drop(this.layerOf(next), key, field));
+      await this.apply((next) => { for (const f of Array.isArray(field) ? field : [field]) this.drop(this.layerOf(next), key, f); });
       if (!field) this.resetRoles();
+      if (key === "tasks" && Array.isArray(field)) this.resetNotes();
       cx.notify();
     });
   }
@@ -269,11 +297,6 @@ export default class SkeprSettings extends View {
     return this.chain(key, field).slice(1).find((x) => x.value !== undefined);
   }
 
-  // "Same as everywhere", or the machine a value set before still comes from.
-  sameAs(level, key) {
-    return sameAsWords(level, key);
-  }
-
   scopeName(scope = this.scope) {
     if (!scope) return EVERYWHERE;
     // As the sidebar calls it (core/spaces.js): never "~".
@@ -287,23 +310,31 @@ export default class SkeprSettings extends View {
       .map(([id, v]) => ({ id, name: spaceById(id) ? this.scopeName(id) : v?.name ?? id }));
   }
 
-  // A row's scope facts (scopeLine() draws them): in a space, whether it's changed there; on
-  // Everywhere, which spaces use their own.
+  // A row's scope facts (scopeLine() draws them): in a space, whether it's set there; for every space, which spaces set
+  // their own. field: one, or several (a row that opens the rows of each).
   scoped(key, field, reset = null) {
-    const id = `${key}-${field ?? "all"}`;
-    if (!this.scope) return { id, others: this.ownSpaces(key, field) };
-    const inh = this.inherited(key, field);
-    return { id, mine: this.valueIn(this.layerOf(this.cfg), key, field) !== undefined, from: this.sameAs(inh.level, inh.key),
-      reset: reset ?? ((cx) => this.reset(key, field, cx)) };
+    const fields = Array.isArray(field) ? field : [field];
+    const id = `${key}-${fields.join("-") || "all"}`;
+    if (!this.scope) {
+      const seen = new Map(fields.flatMap((f) => this.ownSpaces(key, f)).map((o) => [o.id, o]));
+      return { id, others: [...seen.values()] };
+    }
+    return { id, mine: fields.some((f) => this.isOwn(key, f)), reset: reset ?? ((cx) => this.reset(key, field, cx)) };
   }
 
-  // Into a space's own settings (null: Everywhere's). A page the space doesn't have goes to Agents.
+  isOwn(key, field) {
+    return Boolean(this.scope) && this.valueIn(this.layerOf(this.cfg), key, field) !== undefined;
+  }
+
+  // Into a space's own settings (null: every space's). A page it doesn't have goes to its first.
   pickScope(id, cx) {
     const saving = Promise.all([this.flushNotes(), autopilotFlush(this)]);
+    this.saveBoxes(); // on their own: checking one can take seconds, and the page doesn't wait for it
     this.scope = id;
     this.listOpen = null;
     this.levelOpen = false;
-    if (!this.shows(this.section)) this.section = "agents";
+    this.section = pageId(this.section, id);
+    if (!this.shows(this.section)) this.section = this.first();
     this.secFor();
     this.handle.focus();
     cx.spawn(async (cx) => { await saving; if (id) await this.folderOf(id); await this.load(); this.resetRoles(); this.resetNotes(); cx.notify(); });
@@ -396,13 +427,21 @@ export default class SkeprSettings extends View {
     });
   }
 
-  // Escape, a click beside the window, and Herdr's own close: a note typed a moment ago is
-  // still saved.
-  close() {
-    const saving = Promise.all([this.flushNotes(), autopilotFlush(this)]);
+  // Escape, a click beside the window, and Herdr's own close: a note or a box typed in a moment ago is still saved. The
+  // window goes once it is: a closed one's calls are never answered.
+  close() { return this.leave(); }
+
+  // then: what comes right after it has closed.
+  leave(then) {
+    if (this.leaving) return this.leaving;
+    const overlay = props().overlay;
     this.sec?.value.set_value("");
-    closeOverlay(props().overlay);
-    return saving;
+    this.saveBoxes();
+    const saved = async () => {
+      await Promise.all([this.flushNotes(), autopilotFlush(this)]);
+      while (this.boxSaves.size) await Promise.all(this.boxSaves);
+    };
+    return (this.leaving = saved().finally(() => { this.leaving = null; closeOverlay(overlay); then?.(); }));
   }
 
   // A text file in an editor over this window (mods/coordinator's instructions view); this
@@ -414,7 +453,7 @@ export default class SkeprSettings extends View {
   // Pieces --------------------------------------------------------------------
 
   title(t, text) {
-    return div().pb(6).text_size(TEXT.title).font_semibold().text_color(t.foreground).child(text);
+    return div().pb(6).pr(32).text_size(TEXT.title).font_semibold().text_color(t.foreground).child(text);
   }
 
   // A small dim heading over a group of rows, in sentence case.
@@ -437,15 +476,15 @@ export default class SkeprSettings extends View {
       .when(Boolean(below), (el) => el.child(below));
   }
 
-  // In a space: "Set for this space · Reset" or "Inherited from Everywhere". On Everywhere: "2
-  // spaces set their own", which opens the list of them (each opens its settings).
+  // In a space: "Set for this space · Reset" where it is. For every space: "2 spaces set their own", which opens the list of
+  // them (each opens its settings). Else nothing.
   scopeLine(t, sc) {
     const line = h_flex().gap(6).items_center().text_size(TEXT.label);
     if (this.scope) {
       return sc.mine
-        ? line.child(div().text_color(t.muted).child(CHANGED_HERE)).child(div().text_color(t.dim).child("·"))
+        ? line.child(div().text_color(t.accent).child(CHANGED_HERE)).child(div().text_color(t.dim).child("·"))
           .child(div().child(link(`reset-${sc.id}`, RESET, (_e, cx) => sc.reset(cx))))
-        : line.child(div().text_color(t.dim).child(sc.from));
+        : null;
     }
     if (!sc.others?.length) return null;
     const open = this.listOpen === sc.id;
@@ -456,6 +495,38 @@ export default class SkeprSettings extends View {
       .when(open, (el) => el.child(h_flex().flex_wrap().gap(12).children(sc.others.map((o) => spaceById(o.id)
         ? link(`own-${sc.id}-${o.id}`, o.name, (_e, cx) => this.pickScope(o.id, cx))
         : div().text_size(TEXT.label).text_color(t.dim).child(o.name)))));
+  }
+
+  // A row that is a button with its value in short; pressed, it opens its own rows under it.
+  opens(t, id, title, about, words, sc, rows) {
+    const open = Boolean(this.opened[id]);
+    const control = h_flex().id(`open-${id}`).h(H.sm).pl(8).pr(6).gap(6).items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
+      .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.opened[id] = !open; cx.notify(); })
+      .child(div().max_w(260).truncate().text_size(TEXT.label).text_color(t.foreground).child(words))
+      .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim));
+    return this.row(t, title, about, control, sc, open ? v_flex().w_full().pl(14).border_l(2).border_color(t.border).children(rows()) : null);
+  }
+
+  // A page: its title, its groups of rows (core/settings.js PAGES says which, in which order), and at the end the rare ones
+  // folded under Advanced. rows: each row's element (or several) by key; changed: the titles of the folded ones that aren't
+  // the default. between: what stands after the folded rows (Machines' own blocks).
+  grouped(t, id, rows, changed = [], between = []) {
+    const p = PAGES[id], of = (keys) => keys.flatMap((k) => rows[k] ?? []);
+    const el = v_flex().child(this.title(t, page(id)));
+    for (const g of p.groups) {
+      const list = of(groupKeys(g, this.scope));
+      if (list.length) el.when(Boolean(g.title), (x) => x.child(this.heading(t, g.title))).children(list);
+    }
+    if (p.advanced) {
+      const open = Boolean(this.opened[`fold-${id}`]);
+      el.child(h_flex().id(`fold-${id}`).w_full().mt(14).h(38).px(10).gap(8).items_center().rounded(RADIUS.card).bg(t.raised).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.opened[`fold-${id}`] = !open; cx.notify(); })
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))
+        .child(div().flex_none().text_size(TEXT.body).font_medium().text_color(t.foreground).child(ADVANCED))
+        .child(div().flex_1().min_w(0).flex().justify_end().child(div().truncate().text_size(TEXT.label).text_color(changed.length ? t.accent : t.dim).child(foldWords(id, changed)))));
+      if (open) el.children(of(p.advanced));
+    }
+    return el.children(between);
   }
 
   stepper(t, id, value, onMinus, onPlus) {
@@ -469,41 +540,39 @@ export default class SkeprSettings extends View {
 
   // Sections -------------------------------------------------------------
 
-  // Notify (notify.js), as Skepr's: what reaches you from a space's Assistant. A space's own
-  // is set in its settings or its sidebar menu.
-  notify(t) {
+  // General: what reaches you, the left panel and tabs, the features and what is kept (layout.js); one for every space.
+  general(t, cx) {
+    return this.grouped(t, "general", { ...this.notifyRows(t), "projects.strip": stripRow(this, t, cx), "window.topics": switchRow(this, t, "topics"),
+      ...Object.fromEntries(["projects", "artifacts", "voice", "browser", "autopilot", "insights"].map((id) => [`addon.${id}`, addonRow(this, t, id) ?? []])),
+      "addon.usage": usageRow(this, t) ?? [], "agents.feedback": feedbackRow(this, t) });
+  }
+
+  // Messages from Assistants (notify.js): what reaches you from a space's Assistant. A space's own is set in its settings or
+  // its sidebar menu.
+  notifyRows(t) {
     const sc = this.scope;
     const st = shared("notify") ?? {};
     const value = sc ? notifyOf(sc) : notifyEverywhere();
     const pick = (v) => (sc ? setNotify(sc, v) : setNotifyEverywhere(v));
-    const mk = sc ? machineOfSpace(sc) : null;
     const facts = sc
-      ? { id: "notify", mine: notifyOwn(sc), from: this.sameAs(notifyMachineOwn(mk) ? "machine" : "everywhere", mk),
-          reset: (cx) => { setNotify(sc, null); cx.notify(); } }
+      ? { id: "notify", mine: notifyOwn(sc), reset: (cx) => { setNotify(sc, null); cx.notify(); } }
       : { id: "notify", others: Object.entries(st.spaces ?? {}).filter(([, v]) => NOTIFY.includes(v))
           .map(([id]) => ({ id, name: spaceById(id)?.name ?? id })) };
     // Machines that set their own before machine scope went: still applied, shown with Reset.
     const ownMachines = sc ? [] : Object.entries(st.machines ?? {}).filter(([, v]) => NOTIFY.includes(v));
-    return v_flex()
-      .child(this.title(t, page("notify")))
-      .child(this.row(t, page("notify"), NOTIFY_ABOUT,
-        segmented("notify", NOTIFY.map((v) => [v, v]), value, (v) => pick(v)), facts))
-      .children(ownMachines.map(([key, v]) => this.row(t, machineLabel(key), notifyMachineAbout(v),
-        button(`notify-reset-${key}`, RESET, { kind: "plain", onClick: () => setNotifyMachine(key, null) }))));
+    return { notify: this.row(t, NOTIFY_TITLE, NOTIFY_ABOUT, segmented("notify", NOTIFY.map((v) => [v, v]), value, (v) => pick(v)), facts),
+      "notify.machine@": ownMachines.map(([key, v]) => this.row(t, machineLabel(key), notifyMachineAbout(v),
+        button(`notify-reset-${key}`, RESET, { kind: "plain", onClick: () => setNotifyMachine(key, null) }))) };
   }
 
   agents(t, cx) {
     this.saveRoles(cx);
-    return v_flex()
-      .child(this.title(t, page("agents")))
-      .children(ROLES.map((r) => this.roleRow(t, r, cx)))
-      .child(this.backupRow(t))
-      .child(this.reactionsRow(t))
-      .child(feedbackRow(this, t))
-      .children([this.comebackRow(t)].filter(Boolean));
+    return this.grouped(t, "agents", { ...Object.fromEntries(ROLES.map((r) => [`role.${r.id}`, this.roleRow(t, r, cx)])), "backup.agent": this.backupRow(t),
+      "window.assistant": this.scope ? [] : switchRow(this, t, "assistant"), "agents.reactions": this.reactionsRow(t),
+      "agents.suggestions": this.suggestionsRow(t), "agents.comeback": this.comebackRow(t) ?? [], "agents.feedback": feedbackRow(this, t) });
   }
 
-  // A role: its model button and, on Everywhere, "Edit instructions" (the same for every space).
+  // A role: its model button and, for every space, "Instructions" (the same for all of them).
   // An unset Reviewer's button says what runs: "Other CLI (Codex)".
   roleRow(t, r, cx) {
     const c = this.roles[r.id];
@@ -517,12 +586,32 @@ export default class SkeprSettings extends View {
     return this.row(t, r.title, r.about, control, this.scoped(r.id, null));
   }
 
-  // Reactions, for every agent (herdr-task's reactions.py): Assistants, task workers,
-  // automation runs and agent tabs react to some of your messages with an emoji; off, none does.
+  // Emoji reactions, one row over the agents' (herdr-task's reactions.py) and yours (the "reactions" add-on: the smiley
+  // button): both are set at once; the two set differently before read as on, and the line says who reacts. A space's own is
+  // its agents' alone.
   reactionsRow(t) {
-    const on = skeprFor(this.cfg, this.scope).agents.reactions !== false;
-    return this.row(t, REACTIONS.title, REACTIONS.about,
-      toggleSwitch("reactions", on, (next, _e, cx) => this.set("agents", "reactions", next, cx)), this.scoped("agents", "reactions"));
+    const agents = skeprFor(this.cfg, this.scope).agents.reactions !== false;
+    if (this.scope) {
+      return this.row(t, REACTIONS.title, REACTIONS.space,
+        toggleSwitch("reactions", agents, (next, _e, cx) => this.set("agents", "reactions", next, cx)), this.scoped("agents", "reactions"));
+    }
+    const now = reactionsNow(agents, addonOn("reactions"));
+    return this.row(t, REACTIONS.title, now.about, toggleSwitch("reactions", now.on, (next, _e, cx) => {
+      const keep = flip("reactions", next);
+      this.change((cfg) => {
+        const all = (cfg.everywhere ??= {});
+        keep(all);
+        if (next) this.drop(all, "agents", "reactions"); // on is the default
+        else all.agents = { ...(all.agents ?? {}), reactions: false };
+      }, cx);
+    }), this.scoped("agents", "reactions"));
+  }
+
+  // Suggest my next message (SHEP-186): an agent's guess at what you'd say next, greyed out in the box.
+  suggestionsRow(t) {
+    const on = skeprFor(this.cfg, this.scope).agents.suggestions !== false;
+    return this.row(t, SUGGESTIONS.title, SUGGESTIONS.about,
+      toggleSwitch("suggestions", on, (next, _e, cx) => this.set("agents", "suggestions", next, cx)), this.scoped("agents", "suggestions"));
   }
 
   // Your own sessions after a restart (herdr-task's comeback.py): one for every space, so on Everywhere only.
@@ -544,7 +633,7 @@ export default class SkeprSettings extends View {
     // The machines this scope reaches (the check names this computer ""): all of them for Everywhere.
     const m = this.scope ? machineOfSpace(this.scope) : null;
     const problem = on ? backupProblem(this.clis, m, other) : "";
-    const about = BACKUP.about;
+    const about = BACKUP.about(other, other === "codex" ? "claude" : "codex");
     // Turning it on follows what it would get anyway when that is on, else names the other CLI.
     const flip = (_next, _e, cx) => {
       if (on) return this.set("backup", "agent", "off", cx);
@@ -561,49 +650,46 @@ export default class SkeprSettings extends View {
     const k = skeprFor(this.cfg, this.scope).tasks;
     const step = (field, d, lo, hi) => (_e, cx) => this.set("tasks", field, Math.max(lo, Math.min(hi, (k[field] ?? 0) + d)), cx);
     const rounds = Math.max(0, parseInt(k.review_rounds, 10) || 0);
-    // Archive Done after, in days ("off" and 0: never).
+    // Archive done tasks after, in days ("off" and 0: never).
     const days = Math.max(0, parseInt(k.archive_after, 10) || 0);
     const autoOn = skeprFor(this.cfg, this.scope).automations.enabled !== false;
-    const base = baseRow(this, t);
-    const branch = branchRow(this, t);
-    return v_flex()
-      .child(this.title(t, page("tasks")))
-      .child(this.row(t, rowTitle("tasks.merge"), ABOUT["tasks.merge"],
-        segmented("merge", MERGE, k.merge, (v, _e, cx) => this.set("tasks", "merge", v, cx)), this.scoped("tasks", "merge")))
-      .child(this.row(t, rowTitle("tasks.merge_rebase"), ABOUT["tasks.merge_rebase"],
-        segmented("mergerebase", MERGE_REBASE, k.merge_rebase ?? "light", (v, _e, cx) => this.set("tasks", "merge_rebase", v, cx)), this.scoped("tasks", "merge_rebase")))
-      .child(this.row(t, rowTitle("tasks.review_rounds"), ABOUT["tasks.review_rounds"],
-        segmented("rounds", withValue(ROUNDS, rounds, roundsWord), rounds, (v, _e, cx) => this.set("tasks", "review_rounds", v, cx)),
-        this.scoped("tasks", "review_rounds")))
-      .when(rounds > 0, (el) => el.child(this.row(t, rowTitle("tasks.must_fix"), ABOUT["tasks.must_fix"],
-        segmented("mustfix", MUST_FIX, k.must_fix, (v, _e, cx) => this.set("tasks", "must_fix", v, cx)), this.scoped("tasks", "must_fix"))))
+    const line = (key, control) => this.row(t, rowTitle(key), ABOUT[key], control, this.scoped(...key.split(".")));
+    const flags = flagsRows(this, t);
+    const rows = {
+      // Review: how many times, and what of the findings is fixed; the second only while there is a review
+      "tasks.review": this.opens(t, "review", REVIEW, ABOUT["tasks.review"], reviewWords(wordFor(withValue(ROUNDS, rounds, roundsWord), rounds), wordFor(MUST_FIX, k.must_fix)),
+        this.scoped("tasks", ["review_rounds", "must_fix"]), () => [
+          line("tasks.review_rounds", segmented("rounds", withValue(ROUNDS, rounds, roundsWord), rounds, (v, _e, cx) => this.set("tasks", "review_rounds", v, cx))),
+          ...(rounds > 0 ? [line("tasks.must_fix", segmented("mustfix", MUST_FIX, k.must_fix, (v, _e, cx) => this.set("tasks", "must_fix", v, cx)))] : []),
+        ]),
       // As Skepr's task agents: one artifact of real proof the Accept card links to. Only a
       // line in each brief's Settings block (herdr-task's Proof line); a task may turn it off.
-      .child(this.row(t, rowTitle("tasks.proof"), ABOUT["tasks.proof"],
-        toggleSwitch("proof", k.proof !== false, (next, _e, cx) => this.set("tasks", "proof", next, cx)), this.scoped("tasks", "proof")))
-      .child(this.row(t, rowTitle("tasks.max_running"), ABOUT["tasks.max_running"],
-        this.stepper(t, "running", k.max_running, step("max_running", -1, 1, 10), step("max_running", 1, 1, 10)),
-        this.scoped("tasks", "max_running")))
-      // Beside it (SF-137): new tasks wait while the machine the folder is on is overloaded (herdr_task/overload.py).
-      .child(this.row(t, rowTitle("tasks.overload"), ABOUT["tasks.overload"],
-        segmented("overload", withValue(OVERLOAD, k.overload ?? 25, (v) => `${v}× cores`), k.overload ?? 25, (v, _e, cx) => this.set("tasks", "overload", v, cx)),
-        this.scoped("tasks", "overload")))
-      // Done tasks archive themselves after this many days (herdr-task's tick): out of every list
-      // and count, still kept. 0 is Off.
-      .child(this.row(t, rowTitle("tasks.archive_after"), ABOUT["tasks.archive_after"],
-        segmented("archive", withValue(ARCHIVE, days, daysWord), days, (v, _e, cx) => this.set("tasks", "archive_after", v, cx)),
-        this.scoped("tasks", "archive_after")))
+      "tasks.proof": line("tasks.proof", toggleSwitch("proof", k.proof !== false, (next, _e, cx) => this.set("tasks", "proof", next, cx))),
+      "tasks.merge": line("tasks.merge", segmented("merge", MERGE, k.merge, (v, _e, cx) => this.set("tasks", "merge", v, cx))),
+      "tasks.max_running": line("tasks.max_running", this.stepper(t, "running", k.max_running, step("max_running", -1, 1, 10), step("max_running", 1, 1, 10))),
       // Per repo (a space's scope is its repo): off, its tasks work in the folder itself, as in a
       // folder without git, and the Assistant queues tasks that touch the same files.
-      .child(this.row(t, rowTitle("tasks.worktrees"), ABOUT["tasks.worktrees"],
-        toggleSwitch("worktrees", k.worktrees !== false, (next, _e, cx) => this.set("tasks", "worktrees", next, cx)),
-        this.scoped("tasks", "worktrees")))
-      .when(Boolean(base), (el) => el.child(base))
-      .when(Boolean(branch), (el) => el.child(branch))
-      .child(this.row(t, rowTitle("automations.enabled"), ABOUT["automations.enabled"],
-        toggleSwitch("auto", autoOn, (next, _e, cx) => this.set("automations", "enabled", next, cx)),
-        this.scoped("automations", "enabled")))
-      .children(NOTES.map((n) => this.noteRow(t, n)));
+      "tasks.worktrees": line("tasks.worktrees", toggleSwitch("worktrees", k.worktrees !== false, (next, _e, cx) => this.set("tasks", "worktrees", next, cx))),
+      "automations.enabled": line("automations.enabled", toggleSwitch("auto", autoOn, (next, _e, cx) => this.set("automations", "enabled", next, cx))),
+      "tasks.steps": this.opens(t, "steps", STEPS, ABOUT["tasks.steps"], stepsWords(NOTES.map((n) => k[n.field])),
+        this.scoped("tasks", NOTES.map((n) => n.field)), () => NOTES.map((n) => this.noteRow(t, n))),
+      "tasks.base": baseRow(this, t) ?? [],
+      "tasks.merge_rebase": line("tasks.merge_rebase", segmented("mergerebase", MERGE_REBASE, k.merge_rebase ?? "light", (v, _e, cx) => this.set("tasks", "merge_rebase", v, cx))),
+      "tasks.branch": branchRow(this, t) ?? [],
+      // Done tasks archive themselves after this many days (herdr-task's tick): out of every list
+      // and count, still kept. 0 is Off.
+      "tasks.archive_after": line("tasks.archive_after", segmented("archive", withValue(ARCHIVE, days, daysWord), days, (v, _e, cx) => this.set("tasks", "archive_after", v, cx))),
+      "tasks.flags": this.opens(t, "flags", FLAGS.title, ABOUT["tasks.flags"], flagsWords(flags.claude.words, flags.codex.words),
+        this.scoped("tasks", ["claude_flags", "codex_flags"]), () => [flags.claude.row(), flags.codex.row()]),
+    };
+    const D = DEFAULTS.tasks, differs = (field, on) => on || this.isOwn("tasks", field);
+    const changed = [
+      differs("merge_rebase", (k.merge_rebase ?? D.merge_rebase) !== D.merge_rebase) && rowTitle("tasks.merge_rebase"),
+      differs("branch", Boolean(String(k.branch ?? "").trim())) && BRANCH.title,
+      differs("archive_after", days !== D.archive_after) && rowTitle("tasks.archive_after"),
+      (differs("claude_flags", Boolean(k.claude_flags?.length)) || differs("codex_flags", Boolean(k.codex_flags?.length))) && FLAGS.title,
+    ].filter(Boolean);
+    return this.grouped(t, "tasks", rows, changed);
   }
 
   // A note: its title and what it's for, then the text box under them, as wide as the page.
@@ -622,43 +708,29 @@ export default class SkeprSettings extends View {
     return this.row(t, n.title, n.about, saved ? div().text_size(TEXT.label).text_color(t.dim).child(SAVED) : null, sc, box);
   }
 
-  // The level switch, at the top of a page a space can set its own of: "Applies to" and a picker
-  // (Everywhere, then every space by machine), and under it what that level means (a space's
-  // machine and folder). A page that is one for every space says so instead.
-  levelBar(t) {
-    if (!SECTIONS.find((s) => s.id === this.section)?.space) {
-      return div().pb(14).text_size(TEXT.label).line_height("17px").text_color(t.dim).child(LEVEL.global);
-    }
-    const sp = this.scope ? spaceById(this.scope) : null;
-    const where = machineLabel(machineOfSpace(this.scope ?? ""));
-    const folder = sp ? tilde(this.folders[this.scope] ?? sp.folder) : "";
-    const picker = h_flex().id("level-pick").h(H.lg).max_w(280).pl(10).pr(8).gap(8).items_center().rounded(RADIUS.control)
-      .border_1().border_color(this.levelOpen ? t.accent : t.input).bg(t.background).cursor_pointer().hover((st) => st.bg(t.hover))
+  // Over the pages: whose settings these are. Pressed, it opens the list (levelMenu).
+  levelPicker(t) {
+    return v_flex().id("level-pick").w_full().px(10).py(8).gap(2).rounded(RADIUS.card).border_1().border_color(this.levelOpen ? t.accent : t.input).bg(t.background)
+      .cursor_pointer().hover((st) => st.bg(t.hover))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.levelOpen = !this.levelOpen;
         if (this.levelOpen) { this.levelFind.set_value(""); if (this.levelSpaces().length > 8) this.levelFind.focus(); }
         cx.notify();
       })
-      .child(svg(I(this.scope ? "hash" : "globe")).size(14).flex_none().text_color(this.scope ? t.accent : t.dim))
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).font_medium().text_color(t.foreground).child(this.scopeName()))
-      .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.dim));
-    return v_flex().relative().w_full().mb(18).px(12).py(10).gap(6).rounded(RADIUS.card).bg(t.raised)
-      .child(h_flex().gap(10).items_center()
-        .child(div().flex_none().text_size(TEXT.label).text_color(t.muted).child(LEVEL.label))
-        .child(picker))
-      .child(div().text_size(TEXT.label).line_height("17px").text_color(t.dim)
-        .child(this.scope ? LEVEL.space(where) : LEVEL.everywhere))
-      .when(Boolean(folder), (el) => el.child(div().truncate().font_family("JetBrains Mono").text_size(TEXT.id).text_color(t.dim).child(folder)));
+      .child(div().text_size(TEXT.id).text_color(t.dim).child(this.scope ? SPACE_TITLE : TITLE))
+      .child(h_flex().gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(this.scopeName()))
+        .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.dim)));
   }
 
   // Every space the picker offers, by machine (this computer's first): [{ id, name, machine }].
   levelSpaces() {
     return spaces().map((s) => ({ id: s.id, name: this.scopeName(s.id), machine: machineOfSpace(s.id) }))
-      .sort((a, b) => (a.machine === LOCAL_MACHINE ? -1 : b.machine === LOCAL_MACHINE ? 1 : a.machine.localeCompare(b.machine)));
+      .sort((a, b) => (b.machine === LOCAL_MACHINE) - (a.machine === LOCAL_MACHINE) || a.machine.localeCompare(b.machine));
   }
 
-  // The level switch's menu: Everywhere, then the spaces under their machine's name (a Find box
+  // The picker's list: Every space, then the spaces under their machine's name (a Find box
   // over them once there are many); each says how many settings it sets its own of.
   levelMenu(t) {
     const all = this.levelSpaces();
@@ -666,12 +738,12 @@ export default class SkeprSettings extends View {
     const shown = q ? all.filter((s) => s.name.toLowerCase().includes(q)) : all;
     const own = (id) => {
       const l = this.cfg.spaces?.[id] ?? {};
-      return ["coordinator", "worker", "reviewer"].filter((k) => l[k] != null).length
+      return ["coordinator", "worker", "reviewer"].filter((k) => l[k] != null).length + (notifyOwn(id) ? 1 : 0) - (l.tasks?.overload != null ? 1 : 0)
         + ["tasks", "automations", "backup", ...(addonOn("autopilot") ? ["autopilot"] : []), "agents"].reduce((n, k) => n + Object.keys(l[k] ?? {}).length, 0);
     };
     const pick = (id) => (_e, cx) => this.pickScope(id, cx);
     const machinesHere = [...new Set(shown.map((s) => s.machine))];
-    return v_flex().id("level-menu").absolute().top(46).left(12).w(300).max_h(340).overflow_y_scroll().p(5).gap(1)
+    return v_flex().id("level-menu").absolute().top(66).left(10).w(280).max_h(400).overflow_y_scroll().p(5).gap(1)
       .rounded(RADIUS.card).bg(t.popover).border_1().border_color(t.border).shadow_md()
       .on_click((_e, cx) => cx.stop_propagation())
       .when(all.length > 8, (el) => el.child(div().mb(4).h(H.lg).px(9).flex().items_center().rounded(RADIUS.control)
@@ -682,10 +754,10 @@ export default class SkeprSettings extends View {
         div().px(8).pt(8).pb(3).text_size(TEXT.id).font_medium().text_color(t.dim).child(machineLabel(m)),
         ...shown.filter((s) => s.machine === m).map((s) => {
           const n = own(s.id);
-          return menuRow(`level-${s.id}`, s.name, { icon: I("hash"), hint: n ? `${n} own` : null, check: this.scope === s.id, onClick: pick(s.id) });
+          return menuRow(`level-${s.id}`, s.name, { icon: I("hash"), hint: n ? PICKER.own(n) : null, check: this.scope === s.id, onClick: pick(s.id) });
         }),
       ]))
-      .when(!shown.length, (el) => el.child(div().px(8).py(8).text_size(TEXT.label).text_color(t.dim).child(LEVEL.none)));
+      .when(!shown.length, (el) => el.child(div().px(8).py(8).text_size(TEXT.label).text_color(t.dim).child(PICKER.none)));
   }
 
   // One copy of Herdr's live lists for the whole render (live.js): past ~50 ms Herdr stops it.
@@ -695,33 +767,41 @@ export default class SkeprSettings extends View {
 
   draw(cx) {
     const t = theme();
-    if (!this.shows(this.section)) this.section = "agents"; // its experiment was turned off while it was open
+    if (!this.shows(this.section)) this.section = this.first(); // its experiment was turned off while it was open
     const navRow = (id, title, icon, on, onClick) => h_flex().id(`sh-s-${id}`).h(30).gap(10).px(10).flex_none()
       .items_center().rounded(RADIUS.card).bg(on ? t.raised : "#00000000")
       .when(!on, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
       .on_click(onClick)
       .child(svg(icon).size(15).text_color(on ? t.accent : t.dim))
       .child(div().flex_1().text_size(TEXT.body).text_color(on ? t.foreground : t.muted).child(title));
-    const nav = v_flex().flex_none().w(190).h_full().p(10).gap(2).border_r(1).border_color(t.border)
-      .child(div().px(10).pt(6).pb(12).text_size(TEXT.title).font_semibold().text_color(t.foreground)
-        .child(this.scope ? SPACE_TITLE : TITLE))
-      .children(SECTIONS.filter((s) => this.shows(s.id)).map((s) => navRow(s.id, s.title, I(s.icon), s.id === this.section, (_e, cx) => {
+    // Herdr's own settings, with its update dot (as the sidebar foot's Settings): this window closes for them.
+    const app = updates()?.app ?? {};
+    const herdr = h_flex().id("herdr-settings").h(30).gap(10).px(10).flex_none().items_center().rounded(RADIUS.card).cursor_pointer().hover((st) => st.bg(t.hover))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.leave(() => run("app.settings")); })
+      .child(svg(I("external-link")).size(15).flex_none().text_color(t.dim))
+      .child(div().text_size(TEXT.body).text_color(t.muted).child(HERDR_SETTINGS))
+      .when(Boolean(app.ready || app.available), (el) => el.child(div().id("herdr-update-dot").size(6).flex_none().rounded_full().bg(t.accent)));
+    const nav = v_flex().flex_none().w(200).h_full().p(10).gap(2).border_r(1).border_color(t.border)
+      .child(div().pb(8).child(this.levelPicker(t)))
+      .children(this.pages().map((s) => navRow(s.id, s.title, I(s.icon), s.id === this.section, (_e, cx) => {
         this.section = s.id;
         note("view", { view: "settings", section: s.id });
         this.listOpen = null;
         this.levelOpen = false;
         this.handle.focus();
         cx.notify();
-      })));
-    const body = this.section === "agents" ? this.agents(t, cx)
+      })))
+      .child(div().flex_1())
+      .child(herdr);
+    const body = this.section === "general" ? this.general(t, cx)
+      : this.section === "agents" ? this.agents(t, cx)
       : this.section === "tasks" ? this.tasks(t)
       : this.section === "secrets" ? secretsSection(this, t)
-      : this.section === "window" ? layoutSection(this, t)
       : this.section === "web" ? webSection(this, t)
-      : this.section === "notify" ? this.notify(t)
+      : this.section === "notify" ? this.grouped(t, "notify", this.notifyRows(t))
       : this.section === "autopilot" ? autopilotSection(this, t, cx)
       : machinesSection(this, t, cx);
-    const card = h_flex().id("skepr-settings").track_focus(this.handle).w_full().h_full().max_h(900).min_h(0).items_start()
+    const card = h_flex().id("skepr-settings").relative().track_focus(this.handle).w_full().h_full().max_h(900).min_h(0).items_start()
       .rounded(12).border_1().border_color(t.border).bg(t.popover).shadow_lg().overflow_hidden()
       // A click inside stays inside: only one beside the window closes it.
       .on_click((_e, cx) => { cx.stop_propagation(); if (this.levelOpen) { this.levelOpen = false; cx.notify(); } })
@@ -734,9 +814,12 @@ export default class SkeprSettings extends View {
       .child(nav)
       .child(div().relative().flex_1().min_w(0).h_full()
         .child(div().id("sh-body").size_full().overflow_y_scroll()
-          .child(div().px(28).py(22)
-            .child(over(this.levelBar(t), [body], this.levelOpen && SECTIONS.find((sc) => sc.id === this.section)?.space ? this.levelMenu(t) : null))))
-        .child(Scrollbar.vertical("sh-body").absolute().inset_0()));
+          .child(div().px(28).py(22).child(body)))
+        .child(Scrollbar.vertical("sh-body").absolute().inset_0())
+        .child(div().id("sh-close").absolute().top(14).right(16).size(26).flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().bg(t.popover).hover((st) => st.bg(t.hover))
+          .accessibility_label("Close").on_click((_e, cx) => { cx.stop_propagation(); this.close(); }).child(svg("mods/workspace-chrome/x.svg").size(14).text_color(t.muted))))
+      // The picker's list is drawn last, over the pages and the page (over.js says why).
+      .when(this.levelOpen, (el) => el.child(this.levelMenu(t)));
     return div().id("sh-root").size_full().flex().items_center().justify_center().on_click(() => this.close()).child(card);
   }
 }

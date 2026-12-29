@@ -1,4 +1,4 @@
-"""Reactions (Settings › Agents › Reactions, on unless turned off): every agent in Herdr reacts to
+"""Reactions (Settings › Agents › Emoji reactions, on unless turned off): every agent in Herdr reacts to
 some of the person's messages with an emoji: Assistants, task workers, automation runs and plain
 agent tabs. Each learns how at the start of each session (the chat's SessionStart hook,
 mods/chat/session-note.sh, asks `herdr-task _session-note`): an Assistant with its settings block

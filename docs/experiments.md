@@ -14,7 +14,7 @@ skepr experiments off insights        # what it kept stays
 It works at once, in an open window and web app too, and holds everywhere, as an add-on's switch does: it is kept in
 Everywhere's settings, so updates leave it alone and your other machines get it the same way (each needs a Skepr that knows
 experiments). Without a running Skepr service an open window shows it after Herdr's next start, and the command says so. While one
-is on, it has a switch in Settings › Window › Add-ons like any add-on; switched off there, it leaves the list.
+is on, it has a switch in Settings › General like any add-on; switched off there, it leaves the list.
 
 **Off means off.** Nothing of it runs in the background, wakes an agent or records anything. What you wrote or gathered with
 it stays (heartbeats, schedules, logs, the tab's place) and is there when it is on again.
@@ -24,7 +24,7 @@ it stays (heartbeats, schedules, logs, the tab's place) and is there when it is 
 | `autopilot` | Autopilot | An Assistant works on its own between your messages |
 | `insights` | Insights | A tab beside Tasks: how the work goes |
 
-[Usage insights](insights.md), the log of how you use Skepr, is not one: it is an ordinary add-on, on by default, and
+[Usage log](insights.md), the log of how you use Skepr, is not one: it is an ordinary add-on, on by default, and
 `skepr experiments on usage` says so. The Insights tab counts what the task lists already hold and never reads that log.
 
 Coming from a version where these were on, they are off after the update. The installer names once what was on or
@@ -35,8 +35,8 @@ in your layout, and the command that brings it back.
 A space's Assistant works on its own between your messages, toward what you wrote in its heartbeat. While it is on:
 
 - **The Autopilot switch in the Assistant's header** turns it on or off in that space; *Write a heartbeat* opens the space's Autopilot
-  page in Settings. Everywhere never turns a space on.
-- **Settings › Autopilot** has Heartbeat, Schedule and Events, for Everywhere or a space's own: each space works toward its own
+  page in Settings. The settings for every space never turn one on.
+- **Settings › Autopilot** has Heartbeat, Schedule and Events, for every space or a space's own: each space works toward its own
   goal, at its own pace.
 - Its Assistant answers a worker's question or choice itself, and accepts or merges only if the heartbeat you wrote says so. An
   answer it picks itself never goes as your word ([how sessions talk](messages.md)).

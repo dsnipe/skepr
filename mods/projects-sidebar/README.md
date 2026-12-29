@@ -5,7 +5,7 @@ Skepr's Projects sidebar (add-on `projects`). Started as a copy of Better Sideba
 ## Install, switch on, switch off
 
 - **Install:** Skepr's installer (`skepr install`, or `update`) copies this folder to `~/.config/herdr-app/mods/projects-sidebar/` with every other mod, writes the hook entries into the agents' configs and links `hp` into `~/.local/bin`. It lists every file with its sha in `.config/herdr-app/data/skepr/installed.json`. `skepr uninstall` removes exactly those files.
-- **Switch on and off:** Skepr's layout (`skepr`) has this mod as its left panel (`"view": "lists"`) while the Projects add-on is on, and plain spaces (`mods/spaces-chat`) while it is off: Skepr settings > Window > Add-ons. It takes effect in the open window at once; what each panel keeps (sections, pins, tags) stays for when it is back.
+- **Switch on and off:** Skepr's layout (`skepr`) has this mod as its left panel (`"view": "lists"`) while the Projects add-on is on, and plain spaces (`mods/spaces-chat`) while it is off: Skepr settings > General. It takes effect in the open window at once; what each panel keeps (sections, pins, tags) stays for when it is back.
 
 ## What it is
 
@@ -42,7 +42,7 @@ The pure code is `project-groups.js` (`projectGroups`, `leadTabs`, the folding h
 
 ## The add-on switched off
 
-With **Projects** off in Settings › Window › Add-ons the list is plain spaces: no project groups, pin tag or waits number, and the "+" makes a space at once (SB-50, contract section 19). A flip shows at once.
+With **Projects** off in Settings › General the list is plain spaces: no project groups, pin tag or waits number, and the "+" makes a space at once (SB-50, contract section 19). A flip shows at once.
 
 ## Closed and reopened spaces
 
@@ -98,7 +98,7 @@ The menu changes projects **only by running `hp project`** (by the project's tit
 }
 ```
 
-These are the defaults. `combined`: Spaces and Agents under tabs (`false`: one list above the other). `machine_tags`: with two or more machines, no header row per machine; a space of another machine gets a small dim tag with the machine's name after its name (an asleep machine's names are dim, the tag says why); a machine with no open space is one dim line at the end. `project_scope`: a strip of project chips under the Spaces and Agents tabs; a chip picks one project, the others fold to their label and the spaces of no project into one dashed line, and anything that waits for you keeps its dot; "All" or Ctrl+Alt+0 goes back, Ctrl+Alt+1..9 pick a project; the narrow rail shows the projects as avatars. `flat_projects` and `show_lead_tab_in_space` are settings of an older look: a file that still has them is fine, and they do nothing. A missing or broken file is the defaults; `hp doctor` (`DOC-SIDEBAR-SETTINGS`) says what is wrong with it. Contract: `docs/projects/sidebar-contract.md` section 10.
+These are the defaults. `combined`: Spaces and Agents under tabs (`false`: one list above the other). `machine_tags`: with two or more machines, no header row per machine; a space of another machine gets a small dim tag with the machine's name after its name (an asleep machine's names are dim, the tag says why); a machine with no open space is one dim line at the end. `project_scope` (or Settings › General › **Strip of projects**; the one changed last counts): a strip of project chips under the Spaces and Agents tabs; a chip picks one project, the others fold to their label and the spaces of no project into one dashed line, and anything that waits for you keeps its dot; "All" or Ctrl+Alt+0 goes back, Ctrl+Alt+1..9 pick a project; the narrow rail shows the projects as avatars. `flat_projects` and `show_lead_tab_in_space` are settings of an older look: a file that still has them is fine, and they do nothing. A missing or broken file is the defaults; `hp doctor` (`DOC-SIDEBAR-SETTINGS`) says what is wrong with it. Contract: `docs/projects/sidebar-contract.md` section 10.
 
 ## Project lead icon
 

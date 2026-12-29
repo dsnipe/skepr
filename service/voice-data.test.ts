@@ -50,7 +50,7 @@ const snap: any = {
   tasks: [{ id: "DEMO-7", name: "Make the widget blue", status: "ready", place: "sp1", summary: "The widget is blue", at: now, age: "", state: "", on: "", created: "" }],
   needs: [], automations: {}, artifacts: [{ id: "a9", title: "DEMO-7 · Proof", place: "sp1", v: 1, at: now }], asks: {},
   settings: [
-    { name: "Window", level: "all", rows: [{ label: "Usage insights", key: "addon.insights", value: "on", options: ["on", "off"] }] },
+    { name: "Window", level: "all", rows: [{ label: "Usage log", key: "addon.insights", value: "on", options: ["on", "off"] }] },
     { name: "Secrets", level: "all", rows: [], vault: [{ name: "DEMO_API_KEY", scope: "everywhere", where: "Everywhere" }] },
     { name: "Voice", level: "all", rows: [{ label: "Token", key: "voice.token", value: "sk-demo0000000000000000fake", token: "abc123fake" }] },
   ],

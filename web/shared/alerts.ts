@@ -177,7 +177,7 @@ export const alreadyHandled = (error: string) => /isn't ready|answered already|i
 
 /* ---------- Notify: what buzzes from a place, as in Slack's channel settings ---------- */
 
-/** the setting (Settings → Notify, and each machine's and project's row menu), set at All machines (the default for
+/** the setting (Settings › General, and each machine's and project's row menu), set at All machines (the default for
  *  every place), a machine or a project; the most specific one set wins. It is for the place's coordinator's chat
  *  only: tasks' alerts buzz as they always have */
 export const NOTIFY_KEY = 'notify'

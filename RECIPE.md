@@ -48,10 +48,10 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   shown.
 - Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
-- Skepr settings (the sidebar foot): Agents, Tasks, Notify, Secrets, Machines, Window and Web. Window
-  holds Name tabs by topic, Assistant in new spaces and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser,
-  Other machines, Projects, Usage insights and Web can be turned off; the rest is always on. Web shows the web app's link and Serve
-  from, the machine that serves it.
+- Settings (the sidebar foot): General, Agents, Tasks, Machines, Phone & web and Secrets, for every space or, picked over the
+  pages, one space's own. Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
+  machines is on Machines, Reactions on Agents and the web app on Phone & web, with its link and Served from, the machine that
+  serves it. Herdr's own settings are the link under the pages.
 - The web app (`https://<this machine>/skepr/`, your tailnet only): the same spaces, Assistants, tasks, cards,
   artifacts and settings on a phone, a tablet or another browser, on the same data.
 
@@ -97,4 +97,4 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
   and the task's Ready row has Accept.
 - An agent's permission prompt shows as a card in its chat.
-- Turning Reactions off in Skepr settings › Window hides the smiley on messages; turning it on brings it back.
+- Turning Emoji reactions off in Settings › Agents hides the smiley on messages; turning it on brings it back.

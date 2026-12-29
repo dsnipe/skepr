@@ -2,11 +2,11 @@
 a time, once it calms down. Only starts are held: nothing running is touched.
 
 The measure is the 5-minute load average per processor core (os.getloadavg: no program run, and already smoothed by the
-system). Two levels keep it from flapping: held above the folder's "overload" setting (25 by default, 0 is off), let go
+system). Two levels keep it from flapping: held above the machine's "overload" setting (25 by default, 0 is off), let go
 only below LET_GO of it. SF-130 on 8 cores: an ordinary working morning ran at 33-157 (median 74, up to 20 a core),
 waits grew past 120 (15 a core), and at 260-370 (32-46 a core) no processor was free. Memory pressure and swap do not
 tell them apart on macOS (pressure "warn" and 11 GB swapped at load 32), so they are not used here; Settings >
-Machines has its own memory limit."""
+Machines has its own memory limit, and one switch that turns this and those off (settings.holds)."""
 
 import json
 import os
@@ -14,7 +14,7 @@ import sys
 
 from .base import now
 from .machine import queue_words
-from .settings import machine_name, settings_for
+from .settings import holds, machine_name, settings_for
 
 LET_GO = 0.6                 # let go below this share of the level (25 a core: below 15)
 PAUSE_MS = 3 * 60000         # between starts after a hold
@@ -80,12 +80,12 @@ def held_words(reason):
 
 def hold(s, waits=False):
     """Why a new start of this folder waits for the machine to calm down, or None. waits: a queued task is asking
-    (it keeps the one-at-a-time spacing up). The level is the folder's, so two folders can differ."""
+    (it keeps the one-at-a-time spacing up). The level is this machine's, else every machine's."""
     try:
         # Kept on the store: a list asks once a task, and each settings read parses the file again.
         level = getattr(s, "overload_level", None)
         if level is None:
-            level = s.overload_level = float(settings_for(s)["tasks"].get("overload") or 0)
+            level = s.overload_level = float(settings_for(s)["tasks"].get("overload") or 0) if holds() else 0.0
         if level <= 0:
             return None
         load, cores = measure()

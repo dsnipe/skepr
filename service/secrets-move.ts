@@ -69,7 +69,7 @@ const connected = list.filter((m) => m.state === "connected").map((m) => m.name 
 const nameOf = (id: string): string | null | undefined => (id === me.id ? null : list.find((m) => m.id === id)?.name);
 const record = secretsRecord((await getDoc(SECRETS_DOC, null).catch(() => null))?.value);
 const amMain = record ? record.id === me.id : !existsSync(MARK);
-// the machine serving the web app: secrets kept there follow it (auto: Settings says "Same as Serve from"), elsewhere
+// the machine serving the web app: secrets kept there follow it (auto: Settings says "They follow the machine that serves the web app"), elsewhere
 // they stay where the person put them
 const hostId: string | null = newestHost([(await getDoc(HOST_DOC, null).catch(() => null))?.value])?.id ?? null;
 const follows = (id: string) => (id === hostId ? { auto: true } : {});

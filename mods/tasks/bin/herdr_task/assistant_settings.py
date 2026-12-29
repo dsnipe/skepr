@@ -14,7 +14,7 @@ import os
 import sys
 
 from .base import addon_off, hc_json, MAX_RUNNING, now, run, STORE
-from .settings import DEFAULTS, LOCAL_MACHINE, MUST_WORDS, SETTINGS, agent_key, bare, read_settings
+from .settings import DEFAULTS, LOCAL_MACHINE, MUST_WORDS, SETTINGS, agent_key, bare, holds, read_settings
 from .launch import coordinators, is_coordinator
 from . import reactions
 
@@ -52,6 +52,9 @@ def layers(d, space):
         return x
     machine = obj(obj(d.get("machines")).get(d.get("here") or LOCAL_MACHINE))
     own = obj(obj(d.get("spaces")).get(bare(space))) if space else {}
+    if isinstance(own.get("tasks"), dict):
+        # no space sets its own overload limit any more (settings.settings_layers): one set before is not said either
+        own = {**own, "tasks": {k: v for k, v in own["tasks"].items() if k != "overload"}}
     return [("everywhere", obj(d.get("everywhere"))), ("machine", machine), ("space", own)]
 
 
@@ -122,12 +125,12 @@ def rows(space, d=None, auto=None):
              pick_words(cfg.get("worker"), "claude").replace(", model ", "/").replace(", effort ", "/"), [("worker", None)]),
             ("base", "Base branch", f"{t['base']} (new tasks branch from it and merge into it)" if str(t.get("base") or "").strip()
              else "the folder's checked-out branch", str(t.get("base") or "").strip(), [("tasks", "base")]),
-            ("worktrees", "Worktrees", "on (in a git repo, a worktree and branch per task)" if t.get("worktrees") is not False
+            ("worktrees", "A copy of the code for each task", "on (in a git repo, a worktree and branch per task)" if t.get("worktrees") is not False
              else "off (tasks work in the folder itself)", "off" if t.get("worktrees") is False else "on", [("tasks", "worktrees")]),
             ("max_running", "Tasks at once", f"{t.get('max_running') or MAX_RUNNING} per folder (more wait and start by themselves)",
              str(t.get("max_running") or MAX_RUNNING), [("tasks", "max_running")]),
-            ("overload", "Hold when overloaded", f"new tasks wait while the queue for the processor is over {t['overload']:g}× its cores" if t.get("overload")
-             else "off", "%g" % (t.get("overload") or 0), [("tasks", "overload")]),
+            ("overload", "Hold when busy", f"new tasks wait while the queue for the processor is over {t['overload']:g}× its cores" if t.get("overload") and holds()
+             else "off", "%g" % ((t.get("overload") or 0) if holds() else 0), [("tasks", "overload")]),
             ("notes", "Task notes", (" and ".join(notes) + " notes set (every brief includes them)") if notes else "none",
              ",".join(notes) or "none", [("tasks", "start_notes"), ("tasks", "finish_notes")]),
             ("setup", "Before the agent starts", (f"{setup} (runs in each new worktree first; if it fails the task waits "
@@ -139,11 +142,11 @@ def rows(space, d=None, auto=None):
               if not addon_off("autopilot") else []),
             *([("insights", "Insights", insights + ": before anything else run `herdr-task help insights` and do what it says", "on", [])]
               if insights else []),
-            ("reactions", "Reactions", "on (react to some of the person's messages with one emoji)" if reacting
+            ("reactions", "Emoji reactions", "on (react to some of the person's messages with one emoji)" if reacting
              else "off (never react to the person's messages)", "on" if reacting else "off", [("agents", "reactions")]),
             ("suggestions", "Suggested next message", "on (end each reply with the message you'd likely send next, greyed out in the box)"
              if suggesting else "off (no suggested next message)", "on" if suggesting else "off", [("agents", "suggestions")]),
-            ("feedback", "Feedback offers", f"on (offer once to file a Skepr problem as an issue on {repo}, only on the person's yes)"
+            ("feedback", "Report problems with Skepr", f"on (offer once to file a Skepr problem as an issue on {repo}, only on the person's yes)"
              if offering else "off (never offer feedback for Skepr; file nothing)", "on" if offering else "off",
              [("agents", "feedback")]),
         ]
