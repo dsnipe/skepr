@@ -222,6 +222,7 @@ hp status
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
 | Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Ctrl+K · Ctrl+Shift+? |
 | Do something by name | Tasks, search, the filters and Group by, Plan, a new task or space, the Assistant, Skepr settings, the keys list. Artifacts, Projects and the other add-ons you can switch off are not listed. | Herdr's command palette, Cmd+Shift+P on a Mac |
+| Walk the left list | Down or up the leads and Assistants; with Shift, every session. | Alt+Up/Down · Alt+Shift+Up/Down |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
