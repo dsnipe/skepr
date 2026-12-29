@@ -301,7 +301,8 @@ export class Spaces {
       const lead = head && !away(head.home.machine) ? this.leadStop(head, data) : null;
       return {
         project: o.project,
-        folded: Boolean(o.project) && (scope ? this.moment.flipped : this.projectFolded).includes(o.project),
+        // the narrow rail lists every space, whatever is folded in the wide panel
+        folded: Boolean(o.project) && !this.collapsed() && (scope ? this.moment.flipped : this.projectFolded).includes(o.project),
         lead,
         spaces: o.spaces.filter((w) => !away(w.machine)).map((w) =>
           spaceStops(w, data, { leadTab: lead?.space === w.id ? lead.tab : null, before: this.before.get(w.id), views })),

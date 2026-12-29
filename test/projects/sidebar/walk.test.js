@@ -144,3 +144,21 @@ test("nowhere else to go: null", () => {
   assert.equal(stepStop(undefined, { space: "a", tab: "1" }, 1), null);
   assert.equal(stepStop([{ space: "a", tab: "1" }], { space: "a", tab: "1" }, 1), null);
 });
+
+test("a session put beside the lead's view counts from itself, not from the lead", async () => {
+  const view = await show({ sessions: [...SESSIONS, ["shop-api", "t11", "beside", {}]] });
+  // t11 is in the view's tab, as Move to tab puts it
+  fake.agents.find((a) => a.address === "t11").tab = "view-api";
+  fake.panes.find((p) => p.pane === "p-t11").tab = "view-api";
+  fake.spaces.find((s) => s.id === "shop-api").tabs = fake.spaces.find((s) => s.id === "shop-api").tabs.filter((t) => t.id !== "tab-t11");
+  tell(view);
+  assert.equal(press("all", 1, ["shop-api", "view-api"], "p-t11"), "t6", "on to the next session");
+  assert.equal(press("all", 1, ["shop-api", "view-api"], "p-view-api"), "t1", "with the view focused, from the lead");
+});
+
+test("in the narrow rail a fold hides nothing, so it folds no stop", async () => {
+  const view = await show({ stored: { "projects.folded": '["shop","blog"]' }, more: { layout: { id: "sidebar", size: { px: 76 } } } });
+  view.lists.spaces.collapsed = () => true;
+  tell(view);
+  assert.deepEqual(said("main"), ["t2", "t1", "t4", "tab-t6", "t8", "t9"]);
+});

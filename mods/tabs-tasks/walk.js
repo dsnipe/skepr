@@ -17,15 +17,28 @@ export const STOPS = "sidebar.stops";
 const isAssistant = (k) =>
   k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
 
+// What every space of one `data` is read by, made once for it.
+const indexes = new WeakMap();
+function indexed(data) {
+  let at = indexes.get(data);
+  if (!at) {
+    const agents = data.agents ?? [], terminals = data.terminals ?? [], panes = data.panes ?? [];
+    indexes.set(data, (at = {
+      agents, panes,
+      terms: new Map(terminals.map((k) => [k.address, k])),
+      detached: detachedByTab(terminals, panes),
+      paneAt: new Map(panes.map((p, i) => [p.pane, i])),
+      slots: Object.values(data.slots ?? {}),
+    }));
+  }
+  return at;
+}
+
 // One space's sessions as the left list has them (the Assistant's tab first, then the tabs' own order), tab by tab:
 // { tab, a } or { tab, term, pane }, as tabSessions gives them, with `assistant`: the tab is the Assistant's.
 // data: { agents, terminals, panes, slots }.
 export function spaceSessions(space, data) {
-  const agents = data.agents ?? [], terminals = data.terminals ?? [], panes = data.panes ?? [];
-  const terms = new Map(terminals.map((k) => [k.address, k]));
-  const detached = detachedByTab(terminals, panes);
-  const paneAt = new Map(panes.map((p, i) => [p.pane, i]));
-  const slots = Object.values(data.slots ?? {});
+  const { agents, panes, terms, detached, paneAt, slots } = indexed(data);
   const assistantTab = (tab) =>
     Boolean(detached.get(tab.id)?.some(isAssistant) || agents.some((a) => a.tab === tab.id && isAssistant(terms.get(a.address)))
       || slots.some((s) => s?.tab === tab.id && panes.some((p) => p.pane === s.pane && p.tab === tab.id)));
