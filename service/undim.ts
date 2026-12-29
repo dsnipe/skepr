@@ -21,7 +21,7 @@ export async function repaint(addr: string, hc = process.env.SKEPR_HC || "hc"): 
 }
 
 export function undimmed(raw: string): string {
-  let rows: { ch: string; dim: boolean }[][] = [], row = 0, col = 0, dim = false;
+  let rows: { ch: string; dim: boolean; inv: boolean }[][] = [], row = 0, col = 0, dim = false, inv = false;
   for (const m of raw.matchAll(PIECES)) {
     const s = m[0], args = m[1] ?? "", op = m[2];
     if (s[0] === "\x1b") {
@@ -32,6 +32,8 @@ export function undimmed(raw: string): string {
           if (p === "38" || p === "48" || p === "58") { i += ps[i + 1] === "5" ? 2 : 4; continue; } // a colour
           if (p === "2") dim = true;
           else if (p === "" || p === "0" || p === "22") dim = false;
+          if (p === "7") inv = true;
+          else if (p === "" || p === "0" || p === "27") inv = false;
         }
       } else if ((op === "H" || op === "f") && !args.startsWith("?")) {
         const [r, c] = args.split(";");
@@ -40,10 +42,14 @@ export function undimmed(raw: string): string {
       else if (op === "J" && (args === "2" || args === "3")) rows = [];
     } else if (s === "\r") col = 0;
     else if (s === "\n") { row++; col = 0; }
-    else if (s >= " ") for (const ch of s) (rows[row] ??= [])[col++] = { ch, dim };
+    else if (s >= " ") for (const ch of s) (rows[row] ??= [])[col++] = { ch, dim, inv };
   }
   return Array.from(rows, (line = []) => {
-    const cells = Array.from(line, (c) => c ?? { ch: " ", dim: false });
+    const cells = Array.from(line, (c) => c ?? { ch: " ", dim: false, inv: false });
+    // An empty prompt's placeholder has the cursor on its first letter, which so isn't dim ("Send a message to try
+    // again" read as a typed "S"): that letter goes too.
+    const [first, ...rest] = cells.filter((c) => c.ch.trim() && c.ch !== "❯" && c.ch !== "›");
+    if (first?.inv && rest.length && rest.every((c) => c.dim)) first.dim = true;
     const edge = cells.find((c) => c.ch !== " ")?.ch === "─";
     return cells.map((c) => (c.dim && !edge ? " " : c.ch)).join("").trimEnd();
   }).join("\n");

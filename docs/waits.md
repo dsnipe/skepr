@@ -279,6 +279,19 @@ herdr-task ask "One Major left, small." --want review-more --suggest "…"      
 - Where the task list is read-only (Claude Code's sandbox), `ask` and `status` leave `.herdr/ask.json` in the worktree; the
   scheduler reads it within seconds and deletes it. `.herdr/` is in the worktree's `info/exclude`.
 
+## A turn that was cut off
+
+A turn that its provider cut off (overloaded, rate limited, a dropped connection) is no question for you: the scheduler
+tells the agent to carry on after 1, 2, 4 and 8 minutes, for a task's workers and for Assistants. A fifth cut, or an
+error that waiting can't fix (signed out, out of allowance), needs you.
+
+A turn cut off by **the computer going to sleep** is carried on a minute after it wakes, however long it slept. It says
+so ("The computer went to sleep"), and it uses up none of those tries. Waits count only while the computer is awake, and
+so do the 30 minutes before a quiet task counts as stalled.
+
+Nothing is typed while you are writing to that agent: it goes once you have sent or cleared your words. The grey hint in
+an empty prompt is not your words.
+
 ## How long a card waits
 
 - The hook (`mods/chat/ask-hook.sh`) waits `HERDR_ASK_WAIT` seconds (8 hours by default); the hook's `timeout` in `~/.claude/settings.json` and `~/.codex/hooks.json`

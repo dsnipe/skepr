@@ -569,8 +569,8 @@ def screen_raw(address):
 
 def screen_rows(raw):
     """A repaint's rows: {row: {col: (char, dim)}}. Only what a repaint uses: text, line ends,
-    cursor moves, clears and SGR's dim."""
-    rows, row, col, dim = {}, 0, 0, False
+    cursor moves, clears and SGR's dim and inverse (the drawn cursor). A cell is (char, dim, inverse)."""
+    rows, row, col, dim, inv = {}, 0, 0, False, False
     for m in ESCAPES.finditer(raw):
         s, op = m.group(0), m.group(2)
         if s[0] == "\x1b":
@@ -581,6 +581,7 @@ def screen_rows(raw):
                         i += 3 if ps[i + 1:i + 2] == ["5"] else 5
                         continue
                     dim = True if ps[i] == "2" else False if ps[i] in ("", "0", "22") else dim
+                    inv = True if ps[i] == "7" else False if ps[i] in ("", "0", "27") else inv
                     i += 1
             elif op in ("H", "f") and not (m.group(1) or "").startswith("?"):
                 a = (m.group(1) or "").split(";")
@@ -596,7 +597,7 @@ def screen_rows(raw):
         elif s[0] >= " ":
             line = rows.setdefault(row, {})
             for ch in s:
-                line[col] = (ch, dim)
+                line[col] = (ch, dim, inv)
                 col += 1
     return rows
 
@@ -606,7 +607,7 @@ def typed_input(raw):
     Codex's ›): the bottom-most prompt line and the lines under it, without the CLI's dim
     placeholder or suggestion. '' when it's empty or there's none."""
     rows = screen_rows(raw)
-    text = {r: "".join(ch for _, (ch, _) in sorted(line.items())).replace("\xa0", " ") for r, line in rows.items()}
+    text = {r: "".join(c[0] for _, c in sorted(line.items())).replace("\xa0", " ") for r, line in rows.items()}
     marks = [r for r in sorted(rows) if PROMPT.match(text[r])]
     if not marks:
         return ""
@@ -617,8 +618,13 @@ def typed_input(raw):
         cs = sorted(rows.get(r, {}).items())
         if r == top:
             cs = cs[PROMPT.match(text[r]).end():]
-        out.append("".join(ch for _, (ch, dim) in cs if not dim))
-    return "\n".join(out).strip()
+        out.append([c for _, c in cs])
+    # An empty box's placeholder has the cursor on its first letter, so that letter alone isn't dim: "Send a message to
+    # try again", after a failed turn, read as a typed "S" and held every retry and reply (SF-285).
+    said = [c for line in out for c in line if c[0].strip()]
+    if len(said) > 1 and said[0][2] and all(c[1] for c in said[1:]):
+        return ""
+    return "\n".join("".join(ch for ch, dim, _ in line if not dim) for line in out).strip()
 
 
 def typing(address, k=None):

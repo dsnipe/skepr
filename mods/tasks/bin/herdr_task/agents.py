@@ -397,7 +397,7 @@ def status_word(k):
 
 def retry_line(r):
     """A provider retry's status line: "Provider overloaded · retry in 2m"."""
-    if r.get("due"):
+    if (r.get("due") or 0) > now():  # one due already (held for the person's draft) is being tried, not "in 1m"
         return f"{r['reason']} · retry in {max(1, -(-(r['due'] - now()) // 60000))}m"
     return f"{r['reason']} · retrying"
 

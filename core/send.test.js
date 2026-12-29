@@ -319,6 +319,8 @@ test("an empty prompt, a placeholder, a menu and a picture marker are no draft t
   expect(draftOf(claudeScreen("", 80), "claude")).toBe("");
   expect(draftOf(claudeScreen('Try "how does auth work?"', 80), "claude")).toBe("");
   expect(draftOf(codexScreen("Ask Codex to do anything", 80), "codex")).toBe("");
+  expect(draftOf(claudeScreen("Send a message to try again", 80), "claude")).toBe("");
+  expect(draftOf(claudeScreen("Press up to edit queued messages", 80), "claude")).toBe("");
   expect(draftOf("Pick one\n› 1. Red\n  2. Blue", "codex")).toBe(null);
   expect(draftOf("❯ an old message\n● reply\nno box", "claude")).toBe(null);
   expect(draftOf(claudeScreen("a typed\nnew line", 80), "claude")).toBe("a typed\nnew line");

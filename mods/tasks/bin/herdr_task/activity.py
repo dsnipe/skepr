@@ -70,6 +70,37 @@ def slept_since_last_pass(state, wall=None, mono=None):
     return int(gap * 1000) if gap > 2 else 0  # under 2 s is clock noise, not a sleep
 
 
+# When the machine slept, for every clock that counts waiting: a retry's (tick.retry_one) and a task's quiet spell
+# before "stalled" (automations.diff_events). {wall, mono, naps: [[ended ms, ms asleep]]}.
+NAPS = os.path.join(STORE, ".naps.json")
+NAPS_KEPT = 200
+
+
+def load_naps(path=None):
+    try:
+        with open(path or NAPS) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = None
+    d = d if isinstance(d, dict) else {}
+    return {"wall": d.get("wall"), "mono": d.get("mono"), "naps": d.get("naps") if isinstance(d.get("naps"), list) else []}
+
+
+def note_naps(wall=None, mono=None, path=None):
+    """Notes the sleep since the last call, if any."""
+    d = load_naps(path)
+    wall = time.time() if wall is None else wall
+    slept = slept_since_last_pass(d, wall, mono)
+    if slept:
+        d["naps"] = [*d["naps"], [int(wall * 1000), slept]][-NAPS_KEPT:]
+    save_state(d, path or NAPS)
+
+
+def slept_since(at, path=None):
+    """The ms the machine has slept since the time at (ms), as far as note_naps() saw."""
+    return sum(min(slept, end - at) for end, slept in load_naps(path)["naps"] if end > at)
+
+
 def stamp(d):
     """A log line's time in ms, 0 when it has none."""
     s = d.get("timestamp")

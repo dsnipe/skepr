@@ -14,7 +14,7 @@ from .agents import (
     status_word,
     task_status,
 )
-from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
+from .provider import nudge, provider_cut, provider_error, PROVIDER_WAITS, REASON_SLEPT
 from .sessions import find_lost_logs, refresh_sessions, session_of
 from .github import (CHECKS_STUCK, checks_stuck, stuck_words, already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
                      pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
@@ -32,7 +32,7 @@ from .commands import back_to_work, begin, merge_now, MERGE_FAILED
 from .news import news_pass, typing
 from .sent import done, send, settle
 from .planner.passes import planner_pass
-from .activity import activity_pass, load_state, wants, save_state, slept_since_last_pass
+from .activity import activity_pass, load_state, wants, save_state, slept_since_last_pass, note_naps, slept_since
 from .takeover import cant_go_on, takeover
 from .ghnews import held_by_base, main_pass, pr_deliver, pr_news
 from . import nomachine
@@ -753,19 +753,26 @@ def retry_one(row, k, log, report):
         return None
     if not row or row.get("cut") != cut["id"]:
         # One that ended long before Herdr first saw it is left to the person (old news).
-        if (not row or not row.get("cut")) and cut.get("at") and now() - cut["at"] > STALE_CUT_MS:
+        # Time the machine slept since doesn't count: nobody could have seen it then.
+        if (not row or not row.get("cut")) and cut.get("at") and now() - cut["at"] - slept_since(cut["at"]) > STALE_CUT_MS:
             return {**(row or {}), "address": addr, "log": log, "cut": cut["id"], "stale": True}
         f = provider_error(cut["text"], cut["code"], cut["status"])
-        wait = f["passing"] and cut["tries"] <= len(PROVIDER_WAITS) and PROVIDER_WAITS[cut["tries"] - 1]
+        slept = f["reason"] == REASON_SLEPT  # no try of the provider's: always a minute after waking
+        wait = PROVIDER_WAITS[0] if slept else f["passing"] and cut["tries"] <= len(PROVIDER_WAITS) and PROVIDER_WAITS[cut["tries"] - 1]
         labels = k.get("labels") or {}
         row = {"address": addr, "role": labels.get("herdr.role") or "worker", "space": labels.get("herdr.space"),
                "log": log, "cut": cut["id"], "tries": cut["tries"],
                "reason": f"{f['reason']}, still after {cut['tries']} tries" if f["passing"] and not wait else f["reason"],
                "at": now(), **({"due": now() + wait * 60000} if wait else {"over": True})}
         report["retries"].append({"address": addr, "reason": row["reason"], "tries": row["tries"], "over": bool(row.get("over"))})
+    # A wait counts only while the machine is awake: what it slept meanwhile is added back.
+    if row.get("due"):
+        nap = slept_since(row["at"])
+        if nap > row.get("slept", 0):
+            row = {**row, "due": row["due"] + nap - row.get("slept", 0), "slept": nap}
     # Not into words the person is writing to it (HERD-71): the next round tries again.
     if row.get("due") and row["due"] <= now() and status_word(k) != "working" and not typing(addr, k):
-        if send(addr, NUDGE.format(row["reason"].lower()), run=run):
+        if send(addr, nudge(row["reason"]), run=run):
             row = {**row, "nudged": now()}
             row.pop("due")
             keep_nudge(row)
@@ -928,6 +935,10 @@ def cmd_tick(args):
             set_hold(args.machine, json.loads(args.hold) if args.hold else None)
         except ValueError:
             pass
+    try:
+        note_naps()  # before anything that counts a wait or a quiet spell
+    except Exception as e:  # never stops the queue
+        report["naps_error"] = str(e)
     try:
         unfinished_pass(report, args.folder)
     except Exception as e:  # never stops the queue
