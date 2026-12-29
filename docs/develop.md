@@ -549,24 +549,14 @@ Example: `1.2.0` is out, `main` has unfinished work, and `1.2.0` needs a fix.
 5. Wait for the run of the merged commit on `release/1.2` (Linux and macOS), then tag **that** commit `v1.2.1` and push the tag.
 6. Bring the `1.2.1` part of `CHANGELOG.md` to `main` in a pull request, and remove the fix's file from `changes/` there.
 
-**What the Check workflow needs for this.** Today `check.yml` starts by itself only for `main`, so step 4's pull request would show no check.
-Both `branches:` lines need the release branches:
+**What the Check workflow does for this.** `check.yml` starts by itself for `main` and `release/**`, on a pull request into them and on
+a push to them. So step 4's pull request runs the Linux jobs and skips macOS, the push after the merge runs macOS too, and `check` expects
+just that. Making the release's branch (step 2) is a push as well, so it starts a run of its own.
 
-```yaml
-on:
-  pull_request:
-    branches: [main, 'release/**']
-  push:
-    branches: [main, 'release/**']
-```
-
-- GitHub reads the workflow from the branch itself, so this has to be on `main` **before** the first release is tagged; a branch from an older tag
-  gets it as its first commit. `test/test_ci.py` holds today's lines and changes with it.
-- The jobs need nothing else: macOS is skipped on the pull request and runs on the push, and `check` expects just that.
-- Rulesets on GitHub: `release/**` like `main` (a pull request, the check `check`, no force push, no deletion), and one for tags `v*`: only the maintainer makes
-  them, nobody moves or deletes them.
-- Until then: `gh workflow run check.yml --ref <branch>` runs every job, macOS too, on any branch. Read its result by hand before the merge and
-  again before the tag.
+- GitHub reads the workflow from the branch itself: a release's branch has these lines only when `main` had them at its tag. A branch from an
+  older tag gets them as its first commit. `test/test_ci.py` holds them.
+- Still the maintainer's step, on GitHub: rulesets for `release/**` like `main` (a pull request, the check `check`, no force push, no
+  deletion), and one for tags `v*`: only the maintainer makes them, nobody moves or deletes them.
 
 ### Version numbers
 
@@ -648,7 +638,7 @@ python3 test/tools/run_fork.py --times   # also print the slowest tests (all of 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-`.github/workflows/check.yml` is the same check on GitHub's runners, with macOS only on `main` and by hand
+`.github/workflows/check.yml` is the same check on GitHub's runners, with macOS only on a push (to `main` or a release branch) and by hand
 ([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
 person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
@@ -694,7 +684,7 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request and each push of `main`
+all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request into, and each push of, `main` or a release branch
 ([CI on GitHub](#ci-on-github)); these commands run them here, the check before a merge made without a pull request. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
@@ -723,8 +713,8 @@ pays by the minute, and its Linux runner has 2 cores):
 
 | When | Runs | `check` passes when |
 | --- | --- | --- |
-| a pull request to `main` | the Linux jobs | they all succeed and `macos` is skipped |
-| a push to `main` (each merge) | the Linux jobs and `macos` | they all succeed |
+| a pull request to `main` or `release/**` | the Linux jobs | they all succeed and `macos` is skipped |
+| a push to `main` or `release/**` (each merge) | the Linux jobs and `macos` | they all succeed |
 | started by hand (`workflow_dispatch`), on any branch | the Linux jobs and `macos` | they all succeed |
 
 A task with a pull request waits for the first of these; macOS is checked after the merge
@@ -755,7 +745,7 @@ Push the branch (a task's `herdr-task ready` does), then `gh workflow run check.
 project's, not only the branch's. Read the result on the run's page (`gh run watch <run id>`) before you press Accept:
 don't count on the pull request to wait for it.
 
-**Runs on `main` are never dropped.** A pull request's newer push cancels its older run; each run on `main` or by hand
+**Runs of a push are never dropped.** A pull request's newer push cancels its older run; each run of a push or by hand
 has a concurrency group of its own (`github.run_id`), so none is cancelled or replaced. (With one group for `main`,
 GitHub kept one run waiting and cancelled it when the next merge came: that commit was never checked.) Five merges in
 ten minutes are five whole runs side by side, each with its own result. A public repository on the free plan runs at
