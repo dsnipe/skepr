@@ -61,7 +61,7 @@ export const WRITES = ["plugin", "limits-check", "send", "react", "secret", "sec
   "reopen", "task-resume", "review-more", "plan-answer", "schedule", "plan-start", "plan-add", "task-add", "stop", "stop-job", "steer", "pin", "rename", "order", "move", "section", "space-remove", "space-commit",
   "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "codex-here", "model-pin", "rewind", "fork", "handback", "held-drop",
   "held-now", "read", "keys", "text", "dictation", "call", "machine-add", "machine-mac-open", "secrets-move", "serve-from", "remote-access", "pause", "usage",
-  "automation", "effort", "model"];
+  "automation", "effort", "model", "release"];
 
 // ---- keeping secrets out ------------------------------------------------------------------
 
