@@ -533,6 +533,9 @@ export default class Tasks extends View {
       if (mq.key === "search") this.openSearch();
       else if (mq.key === "new") cx.timer.after(0, () => this.newTask());
       else if (mq.key === "group") cx.timer.after(0, () => this.groupMenu(groupNow(shared)));
+      // a row menu's Watch its browser: the task's dialog on it
+      else if (mq.key === "browser" && mq.watch) cx.timer.after(0, () => void openTaskDialog({ terminal: mq.watch.terminal, task: mq.ref, title: mq.watch.title,
+        key: { machine: null, folder: mq.folder, slug: mq.watch.slug, id: mq.watch.id } }, "browser"));
     }
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
@@ -2588,6 +2591,8 @@ export default class Tasks extends View {
       .child(h_flex().gap(12).items_center()
         .when(review, (el) => el.child(ctlEl(t, { id: `tk-round-${key}`, label: "One more round", look: "primary", hint: main === "round" ? mainText() : null, disabled: !r || r.busy, fn: (cx) => this.moreRound(key, spec, cx) }, "", press)))
         .child(ctlEl(t, { id: `tk-send-${key}`, label: r?.busy ? "Sending…" : "Send", look: review ? "secondary" : "primary", hint: main === "send" ? mainText() : null, disabled: !r || r.busy || !r.box.value().trim(), fn: (cx) => this.sendReply(key, spec, cx) }, "", press))
+        .when(Boolean(read?.wait?.browser) && !spec.machine && addonOn("browser"), (el) => el.child(ctlEl(t, { id: `tk-browser-${key}`, label: "Open browser", look: "secondary",
+          fn: () => void openTaskDialog({ terminal: spec.terminal, task: spec.ref, title: null }, "browser") }, "", press)))
         .child(ctlEl(t, { id: `tk-chat-${key}`, label: "Open chat", look: "secondary", fn: () => this.toWorker(spec.terminal) }, "", press)));
   }
 
@@ -2642,7 +2647,9 @@ export default class Tasks extends View {
       unblocks: wait ? this.unblocked.get(`${list.machine ?? ""}:${refOf(list, task)}`) : null,
       priority: priorityOf(task.priority),
       pin: this.shelved(p) ? null : { key, on: this.pins().has(key), status: section, machine: list.machine ?? null, folder: list.folder,
-        ref: refOf(list, task), sub: section === "scheduled" ? sub : null },
+        ref: refOf(list, task), sub: section === "scheduled" ? sub : null,
+        // its browser can be watched: on this machine, its agent running (SF-291: the menu asks whether it runs)
+        watch: !list.machine && live.length ? { label: `${list.slug}#${task.id}`, terminal: this.sessionOf(live), title: task.title, slug: list.slug, id: task.id } : null },
     }, t);
   }
 
@@ -2713,7 +2720,14 @@ export default class Tasks extends View {
   // A task not started yet also starts later (SHEP-38): a few times, and a scheduled one Start now and Unschedule
   // (core/menus.js taskMenu; the web's Other time… types any time, here the Assistant does).
   rowMenu(pin) {
-    const items = taskMenu({ pinned: pin.on, status: pin.status }).filter((x) => !x.typed && !x.web);
+    if (!pin.watch || !addonOn("browser")) return this.openRowMenu(pin, false);
+    exec(`${appHome()}/bin/herdr-browser`, ["--own", "--task", pin.watch.label, "--running"])
+      .then((r) => this.openRowMenu(pin, r.code === 0))
+      .catch(() => this.openRowMenu(pin, false));
+  }
+
+  openRowMenu(pin, browser) {
+    const items = taskMenu({ pinned: pin.on, status: pin.status, browser }).filter((x) => !x.typed && !x.web);
     // As tasks-menu draws it: a section per line or heading, 4 apart; a heading 28, a row 32.
     let height = 8, first = true;
     for (const x of items) {
@@ -2722,7 +2736,7 @@ export default class Tasks extends View {
       first = false;
     }
     openOverlay({ mod: "tasks-menu", kind: "popup", at: "pointer", width: 220, height, props: { menu: "row", key: pin.key, on: pin.on,
-      status: pin.status, machine: pin.machine, folder: pin.folder, ref: pin.ref, sub: pin.sub } });
+      status: pin.status, machine: pin.machine, folder: pin.folder, ref: pin.ref, sub: pin.sub, ...(browser ? { watch: pin.watch } : {}) } });
   }
 
   // Ready = "looks done, your call": Review (opens the Accept card) is the person's one action here, at the row's end. It merges first when there is something to merge (herdr-task accept follows the merge

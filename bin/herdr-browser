@@ -17,6 +17,7 @@
 #                 it is fresh (the panel touches it every 30 s), so the agent holds off
 # --own: Herdr's own commands (the panel); they don't count as the agent using it, nor get refused.
 # --name: prints the session and profile it would use, as JSON, and runs nothing.
+# --running: exit 0 when the task's browser runs now (its background process), else 1; runs nothing.
 #
 # A task's agent (SF-68: $HERDR_BROWSER_TASK, which herdr-task sets, else its terminal's herdr.task label, as a helper
 # it starts has; it runs this outside Claude Code's sandbox) gets
@@ -339,11 +340,13 @@ esac
 
 task=${HERDR_BROWSER_TASK-}
 own=
+running=
 while :; do
   case "${1-}" in
     --task) task=${2-}; shift 2 || exit 2 ;;
     --own) own=1; shift ;;
     --name) show=1; shift ;;
+    --running) running=1; shift ;;
     *) break ;;
   esac
 done
@@ -368,6 +371,13 @@ if [ ${#name} -gt 32 ]; then
   h=$(printf %s "$task" | sha256sum 2>/dev/null | cut -c1-8)
   [ -n "$h" ] || h=$(printf %s "$task" | shasum -a 256 2>/dev/null | cut -c1-8)
   session="herdr-$(printf %s "$name" | tail -c 20 | sed 's/^-*//')-$h"
+fi
+if [ -n "$running" ]; then   # asked often (a task's menu), so: before anything that checks or installs
+  _dir=${AGENT_BROWSER_SOCKET_DIR:-${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/agent-browser}}
+  _p=$(cat "${_dir:-$HOME/.agent-browser}/$session.pid" 2>/dev/null)
+  case "$_p" in ''|*[!0-9]*) exit 1 ;; esac
+  ps -o command= -p "$_p" 2>/dev/null | grep -q agent-browser
+  exit
 fi
 profile="$root/$name"
 # A browser made before the data moved keeps the path it was started with (~/.herdr/browser/<name>, a link to the

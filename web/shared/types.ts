@@ -428,7 +428,7 @@ export interface Task {
   /** when it was pinned (ms): it shows in the Pinned group at the top of its lists */
   pinned?: number
   /** the shared browser (the browser plugin), for a task not merged: whether it works on its machine, and if not why */
-  browser?: { ready: boolean; hint?: string }
+  browser?: { ready: boolean; hint?: string; /** its browser runs now: it can be watched */ open?: boolean }
   /** what its row says it is in (3.0's Tasks): the space working in its list's folder, else the list's name */
   listName?: string
 }
@@ -623,6 +623,8 @@ export interface Message {
   who: 'you' | 'agent'
   /** the agent's suggested next message (its reply's last line): greyed out in the box until something is typed (SHEP-186) */
   suggest?: string
+  /** it asks the person into its task's browser (<hc open="browser"/>): an "Open browser" button under it */
+  browser?: boolean
   /** a live row: when it last changed; at keeps its place in the chat */
   updated?: number
   /** plain text (yours) or markdown (the agent's) */

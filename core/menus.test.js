@@ -27,6 +27,8 @@ test("the sidebar's other menus and a task row's", () => {
   expect(words(sectionMenu())).toEqual(["Rename…", "Delete"]);
   expect(words(taskMenu())).toEqual(["Pin"]);
   expect(words(taskMenu({ pinned: true }))).toEqual(["Unpin"]);
+  // SF-291: its browser can be watched from the menu only while it runs
+  expect(words(taskMenu({ browser: true }))).toEqual(["Pin", "Watch its browser"]);
   // SHEP-38: a task not started yet starts later; a scheduled one is rescheduled, started now or unscheduled
   const later = (m) => m.map((x) => x.sep ? "—" : x.heading ? `# ${x.heading}` : x.label);
   expect(later(taskMenu({ status: "todo" }))).toEqual(["# Start later", "In 1 hour", "In 3 hours", "Tomorrow 9:00", "Monday 9:00", "Other time…", "—", "Pin", "Mark done…"]);

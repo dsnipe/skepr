@@ -218,14 +218,34 @@ def waiting_words(task, address=None):
     return "", None
 
 
+# SF-291: the line that asks the person into the task's browser (core/chat-log.js reads the same one in the chat)
+BROWSER_ASK = re.compile(r'^\s*<hc\s+open="browser"\s*/>\s*$', re.M)
+
+
+def asks_browser(task, address=None):
+    """Whether its last words (since the person wrote) ask them to open its browser; a code block's line is just words."""
+    for d in reversed(log_tail(agent_log(task, address), 65536)):
+        if from_person(d) is not None:
+            break
+        text = said(d) or narration(d)
+        if text:
+            return bool(BROWSER_ASK.search(re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)))
+    return False
+
+
 def card(task, address, rounds=None, findings=None):
     """The reply, question and review cards' own words (show's waits[0]): {text?, source?, suggest?, want?,
-    rounds?, findings?}. rounds: (used, of) for a review card."""
+    rounds?, findings?, browser?}. rounds: (used, of) for a review card."""
     a, out = task.get("ask"), {}
     if a:
         text, source = a.get("text") or "", "to the Assistant" if a.get("to") == "assistant" else None
+        browser = bool(BROWSER_ASK.search(text))
+        text = BROWSER_ASK.sub("", text).strip()
     else:
         text, source = waiting_words(task, address)
+        browser = asks_browser(task, address)
+    if browser:
+        out["browser"] = True
     if text:
         out["text"] = text
         if source:

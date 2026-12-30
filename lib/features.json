@@ -1121,7 +1121,7 @@
         ]
       },
       "forms": {
-        "herdr": "In the task's terminal viewer (Kitty), take over with mouse and keys",
+        "herdr": "Opened by the agent's Open browser button or the task's menu: the terminal viewer (Kitty), take over with mouse and keys",
         "desktop": "Live stream in the page; click, scroll, type",
         "tablet": "Same with touch",
         "phone": "Full-screen stream, pinch zoom, keyboard button"

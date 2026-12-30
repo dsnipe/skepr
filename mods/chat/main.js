@@ -80,7 +80,7 @@ import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
 const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
 const DICT_SLOW = 5000;
-import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
+import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, openTaskBrowser, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
 import { markRead, onScreen, unread } from "./unread.js";
 import { notifies } from "./notify.js";
 import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from "./screens.js";
@@ -4012,6 +4012,8 @@ export default class Chat extends View {
           else out.push(...this.codeRows(x.id, n, p, clip(n)));
         });
         if (fold) out.push({ kind: "fold", id: `fold:${x.id}`, of: x.id, open: fold.open });
+        // it asked for the person in its task's browser (a sign-in, a captcha): the button under its words
+        if (x.browser && (this.thread || this.t?.labels?.["herdr.task"]) && !this.machine && addonOn("browser")) out.push({ kind: "openbrowser", id: `br:${x.id}` });
         const pics = md.media.filter((m) => m.kind === "image").map((m) => m.path);
         // (another machine's pictures aren't here to draw: a line saying how many, as a person's the chat can't show)
         if (pics.length && !this.machine) out.push({ kind: "imgs", id: `i:${x.id}`, paths: pics, left: true });
@@ -4228,6 +4230,7 @@ export default class Chat extends View {
       case "code": return 16 + (x.clip ?? String(x.code).split("\n").length * 19);
       case "figure": return 24 + (x.clip ?? (figure(x.code)?.lines.length ?? 1) * FIGURE_LINE);
       case "diagram": return 24 + (x.clip ?? x.pic.h);
+      case "openbrowser": return 36;
       case "fold": case "queued": return 26;
       case "day": return 18;
       case "user": case "pending": return 30 + lines(x.text, w * 0.8 - 24) * 20 + (x.from ? 17 : 0) + ((x.images || x.files?.length) ? 20 : 0);
@@ -4436,6 +4439,9 @@ export default class Chat extends View {
           .when(this.kind === "claude", (el) => el.child("·").child(this.steering
             ? div().flex_none().child(this.steering === true ? "Sending…" : this.steering)
             : div().flex_none().cursor_pointer().font_medium().text_color(t.muted).hover((st) => st.text_color(t.foreground)).child(WORDS.sendNow))), 18, 2);
+      case "openbrowser":
+        return col(h_flex().w_full().h(32).child(h_flex().h(28).px(12).items_center().rounded(14).cursor_pointer().bg(t.hover)
+          .text_size(12.5).font_medium().text_color(t.foreground).hover((s) => s.bg(t.selected)).child("Open browser")), 18, 4);
       case "fold":
         // Show more / Show less, under the reply's bubble, in line with its words (clickRow()).
         return col(h_flex().w_full().h(22).pl(12).child(h_flex().h(22).gap(4).items_center().cursor_pointer()
@@ -4599,6 +4605,11 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
+    else if (row.kind === "openbrowser") {
+      // only on the pill (the column's edge, then its width)
+      const off = (this.press?.x ?? -1) - this.edges().left;
+      if (off >= -4 && off <= 130) openTaskBrowser(this.addr, this.taskRef ?? null, null);
+    }
     else if (row.kind === "fold") {
       // Only on its words (as rowBare() draws them: the column's edge, the bubble's padding in).
       const off = (this.press?.x ?? -1) - this.edges().left - 12;

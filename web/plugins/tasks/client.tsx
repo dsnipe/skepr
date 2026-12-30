@@ -25,6 +25,7 @@ import {
   getState,
   listView,
   openPlan,
+  openBrowser,
   openTask,
   openSplit,
   panesHere,
@@ -394,7 +395,8 @@ function TaskActions({ task: t, close }: { task: Task; close: () => void }) {
     if (r?.ok === false) setError(r.error ?? "Couldn't schedule it.")
     else close()
   }
-  const items = (MN.taskMenu as (o: object) => MenuEntry[])({ pinned: !!t.pinned, status: t.archived ? null : t.status })
+  const watch = !!t.browser?.open && registry.taskPanel.some((i) => i.id === 'browser')
+  const items = (MN.taskMenu as (o: object) => MenuEntry[])({ pinned: !!t.pinned, status: t.archived ? null : t.status, browser: watch })
   return (
     <>
       {items.map((it, i) => {
@@ -419,6 +421,7 @@ function TaskActions({ task: t, close }: { task: Task; close: () => void }) {
           )
         if (it.id === 'start-now') return <MenuItem key="now" disabled={busy} icon={<PlayIcon className={ic} />} onClick={() => void go({ now: true })}>{it.label}</MenuItem>
         if (it.id === 'unschedule') return <MenuItem key="off" disabled={busy} icon={<XIcon className={ic} />} onClick={() => void go({ off: true })}>{it.label}</MenuItem>
+        if (it.id === 'browser') return <MenuItem key="browser" icon={<MonitorIcon className={ic} />} onClick={() => { close(); openBrowser(t.id) }}>{it.label}</MenuItem>
         if (it.id === 'done') return <MenuItem key="done" icon={<CheckIcon className={ic} />} onClick={() => { close(); setMarking(t) }}>{it.label}</MenuItem>
         return (
           <MenuItem key={it.label} icon={t.pinned ? <UnpinIcon className={ic} /> : <PinTaskIcon className={ic} />} onClick={() => { close(); void pinTask(t, !t.pinned).catch(() => undefined) }}>

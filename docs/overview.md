@@ -73,8 +73,8 @@ A task may have a **goal**, the theme of work it serves ("Chat improvements"): a
 --goal`. Plan then groups later work by goal (every live goal a row with "N of M" and a bar of done, working and
 queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: they show once a task has one.
 
-Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request,
-artifacts and browser. ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
+Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request
+and artifacts (its browser shows when its agent asks you in, or from the task's menu). ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
 If the dialog can't open, the task opens inside the Tasks panel, so a click always shows it.
 
 In the window, Tasks has two views, switched at its header's right ([waits](waits.md#the-windows-two-views)). **Waits on
@@ -219,7 +219,7 @@ hp status
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
-| Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
+| Watch | See each task's state, chat, terminal, files, diff, artifacts. | the Tasks button, then a task |
 | Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Cmd+K on a Mac, Ctrl+Shift+K on Linux · Ctrl+Shift+? |
 | Go to what waits for you | The first question, permission, plan or finished task in Waits on you opens, from any space, and has the keyboard; the key again goes to the next ([more](waits.md#from-the-keyboard)). | Cmd+Y on a Mac, Ctrl+Shift+Y on Linux |
 | Press the main button | Accept, Allow, Approve or Send, on the card or dialog you are in; the button shows its key. | Cmd+Enter on a Mac, Ctrl+Enter on Linux |

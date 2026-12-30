@@ -2635,6 +2635,15 @@ class WaitsOnYou(unittest.TestCase):
         self.assertEqual((w["kind"], w["since"]), ("ready", self.clock - 5000))
         self.assertEqual(self.view([dict(self.idle[0], status={"state": "working"})])["waits"], [])
 
+    def test_a_question_that_asks_into_the_browser_says_so_on_its_card(self):
+        """SF-291: the line under its question is a button on the card, never words; inside a code block it is words."""
+        self.say(-300_000, 'Can you sign in to the shop?\n<hc open="browser"/>')
+        (w,) = self.view()["waits"]
+        self.assertEqual((w["text"], w.get("browser")), ("Can you sign in to the shop?", True))
+        self.say(-200_000, 'The line is:\n```\n<hc open="browser"/>\n```\nWhich one?')
+        (w,) = self.view()["waits"]
+        self.assertNotIn("browser", w)
+
     def test_the_stored_words_stay_a_string_in_the_file(self):
         """news_pass keeps task["waits"] as words for the Tasks panel (core/tasks.js place()); only the view lists waits."""
         t = dict(self.task, waits="Pick a colour")

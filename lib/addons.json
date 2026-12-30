@@ -59,7 +59,7 @@
       "about": "React to an agent's message with an emoji. Off: no smiley button (agents' own reactions still show).",
       "mods": ["chat-react"], "web": ["reactions"] },
     { "id": "browser", "title": "Task browser", "switch": true, "needs": ["tasks"],
-      "about": "Each task gets a browser you can watch and take over.",
+      "about": "Each task's agent gets its own browser. It asks you in when it needs you (a sign-in).",
       "mods": ["task-browser"], "blocks": ["tasks-thread-browser"], "helpers": ["herdr-browser"], "web": ["browser"] },
     { "id": "autopilot", "title": "Autopilot", "switch": true, "experiment": true, "needs": ["assistants"],
       "about": "An Assistant works on its own between your messages.",

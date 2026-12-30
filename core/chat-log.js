@@ -278,6 +278,8 @@ const CODEX_INJECTED = /^\s*(# AGENTS\.md instructions|<(environment_context|use
 //               wake <hc no-reply why="Waiting on your Accept of TG-2"/> puts its why on the wake's line
 //   the agent   <hc suggest="yes, merge it"/>   last on its reply: the person's likely next message, shown as ghost
 //               text in the box (suggest on the agent item; only the newest reply's counts, none when it has none)
+//   the agent   <hc open="browser"/>   under a question it needs the person in its task's browser for (a sign-in, a
+//               captcha): browser: true on that reply's item, drawn as an "Open browser" button (SF-291)
 // Task news Herdr sends an Assistant (herdr-task's news_pass) is one <herdr-news> tag per line:
 // each is a news item of its own ({ kind: "news", ref, event, text }), shown as a slim line in
 // an Assistant's chat (mods/chat newsLines()); the tags themselves never show.
@@ -970,9 +972,10 @@ export class Conversation {
 
   // The suggested next message a reply ends with: { suggest } for its item, else nothing. Taken once.
   takeSuggest() {
-    const s = this.suggestion;
+    const s = this.suggestion, b = this.browserAsk;
     this.suggestion = null;
-    return s ? { suggest: s } : {};
+    this.browserAsk = false;
+    return { ...(s ? { suggest: s } : {}), ...(b ? { browser: true } : {}) };
   }
 
   // What the agent wrote, without its reaction and no-reply lines (those act instead).
@@ -980,6 +983,7 @@ export class Conversation {
     const out = [];
     // the newest words decide: a suggestion belongs to the reply it ends, never to an earlier block's words
     this.suggestion = null;
+    this.browserAsk = false;
     let fenced = false;
     for (const line of String(text).split("\n")) {
       // The suggestion line: kept for the reply (takeSuggest), never shown. An empty one counts as none; in a code
@@ -987,6 +991,7 @@ export class Conversation {
       if (line.trim().startsWith("```")) fenced = !fenced;
       const sug = !fenced ? tagOf(line) : null;
       if (sug && "suggest" in sug) { this.suggestion = unattr(sug.suggest).trim() || null; continue; }
+      if (sug && sug.open === "browser") { this.browserAsk = true; continue; }
       // A react tag also counts at the start of a paragraph, its words after it on the same line;
       // one that still doesn't read (a broken tag) never shows as text either, only what follows it.
       const t = /^\s*<hc\s/.test(line) ? tagAt(line) : null;
