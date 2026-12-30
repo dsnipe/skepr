@@ -18,17 +18,23 @@ function notice(message, path) {
   });
 }
 
-export function clickLink(url, cx, { folder, machine } = {}) {
+export function clickLink(url, cx, source) {
   cx.stop_propagation();
   const link = readLink(url);
   if (!link) return;
   if (link.kind === "web") { cx.open_url(link.url); return; }
-  const path = namedPath(link.path, folder);
+  openFilePath(link.path, cx, source);
+}
+
+// Media previews already resolved their paths. Do not decode or strip a filename a second time.
+export function openFilePath(file, cx, { folder, machine } = {}) {
+  cx.stop_propagation();
+  const path = namedPath(file, folder);
   if (machine) { notice(`This file is on ${machine}.`, path); return; }
   cx.spawn(async () => {
     let result;
     try {
-      const args = [`${appHome()}/mods/chat/open-file-link.py`, link.path, folder || ""];
+      const args = [`${appHome()}/mods/chat/open-file-link.py`, file, folder || ""];
       const r = await exec("python3", args, { timeout: 20000 });
       if (r.code === 0) result = JSON.parse(r.stdout);
     } catch {}

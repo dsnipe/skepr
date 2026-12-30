@@ -10,6 +10,8 @@ test("file destinations decode once and drop editor line references", () => {
     ["README.md:12", "README.md"],
     ["docs/develop.md#changelog", "docs/develop.md"],
     ["path:12", "path"],
+    ["/repo/a.py:12-20", "/repo/a.py"],
+    ["a.py:12-20", "a.py"],
     ["file:///repo/a%20b.pdf#L12-L14", "/repo/a b.pdf"],
     ["file://localhost/repo/a%20b.pdf", "/repo/a b.pdf"],
     ["/repo/a b.pdf", "/repo/a b.pdf"],

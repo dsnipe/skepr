@@ -9,7 +9,7 @@ export function readLink(value) {
   const file = /^file:\/\/(?:localhost)?(\/[^\n]*)$/i.exec(path);
   if (file) path = file[1];
   // Strip editor line references before decoding, so an escaped # or : can be part of a name.
-  path = path.replace(/#.*$/, "").replace(/:\d+(?::\d+)?$/, "");
+  path = path.replace(/#.*$/, "").replace(/:\d+(?:-\d+|:\d+)?$/, "");
   if (/^[a-z][a-z\d+.-]*:/i.test(path)) return null;
   try { path = decodeURIComponent(path); } catch { if (file) return null; }
   if (!path || /[\x00-\x1f\x7f]/.test(path) || path.startsWith("//")) return null;

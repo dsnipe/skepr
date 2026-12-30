@@ -1976,7 +1976,7 @@ export default class Tasks extends View {
     const list = x ? this.index().listOfTask.get(task) : p.list;
     const key = `t:${taskKey(list, task)}`;
     return { key: x?.key ?? key, spec: { type: "board", ask, terminal: x?.terminal ?? p?.live.find((a) => a.role !== "reviewer")?.address ?? null,
-      of: ask.at, since: task.needs_since, taskKey: taskKey(list, task), machine: list.machine ?? null, folder: list.folder, ref: refOf(list, task) } };
+      of: ask.at, since: task.needs_since, taskKey: taskKey(list, task), machine: list.machine ?? null, folder: list.folder, worktree: task.worktree, ref: refOf(list, task) } };
   }
 
   sinceOf(key) {
@@ -2335,11 +2335,13 @@ export default class Tasks extends View {
     const on = Boolean(r && (r.on || this.cardFocus.is_focused?.())), hint = on ? mainText() : null;
     if (r) r.spec = spec;  // Enter answers the question now shown, as the buttons do
     const says = boardSays(spec.ask);
+    const terminal = terminals().find((x) => x.address === spec.terminal);
+    const source = { machine: spec.machine ?? machineOf(spec.terminal), folder: terminal?.foreground?.cwd ?? terminal?.cwd ?? spec.worktree ?? spec.folder };
     const press = (fn, cx) => { fn(cx); cx.notify(); };
     const button = (id, label, look, disabled, fn) => ctlEl(t, { id: `tk-board-${id}-${key}`, label, look, disabled, fn, hint: look === "primary" ? hint : null }, "", press);
     return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
       .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
-      .child(div().text_size(TEXT.label).text_color(t.foreground).child(says.text))
+      .child(div().text_size(TEXT.label).text_color(t.foreground).child(linkedWords(`board-${key}`, says.text, source)))
       .when(says.note && Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
       .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
@@ -2508,12 +2510,12 @@ export default class Tasks extends View {
     return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
       .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
       .when(Boolean(says.head), (el) => el.child(line(says.head, t.foreground)))
-      .when(Boolean(says.findings), (el) => el.child(line(says.findings, t.muted)))
+      .when(Boolean(says.findings), (el) => el.child(div().text_size(TEXT.label).text_color(t.muted).child(linkedWords(`findings-${key}`, says.findings, source))))
       .when(Boolean(says.rule), (el) => el.child(line(says.rule, t.muted)))
       .when(Boolean(text), (el) => el.child(div().id(`said-${key}`).max_h(180).overflow_y_scrollbar().px(8).py(6).rounded(RADIUS.control).bg(t.background)
         .text_size(TEXT.label).text_color(t.muted).children(text.split("\n").map((l, i) => div().min_w(0).child(linkedWords(`reply-${key}-${i}`, l, source))))))
       .when(Boolean(says.from), (el) => el.child(line(says.from, t.muted)))
-      .when(Boolean(says.whole), (el) => el.child(line(says.whole, t.foreground)))
+      .when(Boolean(says.whole), (el) => el.child(div().text_size(TEXT.label).text_color(t.foreground).child(linkedWords(`whole-${key}`, says.whole, source))))
       .when(Boolean(says.chip), (el) => el.child(h_flex().child(ctlEl(t, { id: `tk-suggest-${key}`, label: says.chip, look: "secondary", disabled: !r || r.busy, fn: (cx) => this.sendReply(key, spec, cx, says.suggest) }, "", press))))
       .when(Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))

@@ -14,7 +14,7 @@ mock.module('herdr', () => fakeHerdr({
 }))
 mock.module('gpui-kit', () => fakeGpuiKit())
 mock.module('gpui-base', () => fakeGpuiBase())
-const { clickLink, linkedMarkdown } = await import('../mods/chat/file-links.js')
+const { clickLink, linkedMarkdown, openFilePath } = await import('../mods/chat/file-links.js')
 const { Compat } = await import('./compat.ts')
 const { AskCards } = await import('../mods/chat/cards.js')
 const { strip } = await import('../mods/chat/strips.js')
@@ -43,6 +43,13 @@ test('native TextView sets its link callback and forwards only HTTP(S) or a path
   click('javascript:alert(1)', cx)
   expect(opened).toEqual(['https://example.com'])
   expect(commands.length).toBe(1)
+})
+
+test('a resolved media path is forwarded verbatim, including # and %', async () => {
+  const path = '/repo/C#/a%20b.mp4'
+  openFilePath(path, cx, { folder: '/repo' })
+  await Promise.all(spawned)
+  expect(commands).toEqual([['python3', ['/app/mods/chat/open-file-link.py', path, '/repo']]])
 })
 
 test('remote or missing paths present Copy path, and remote links never invoke the opener', async () => {
@@ -95,4 +102,10 @@ test('permission commands and diffs stay literal, even if they look like links',
   const rendered = strip({}, detail, false, false)
   expect(built.filter((e) => e.kind === 'TextView' && handler(e, 'on_link_click')).length).toBe(1)
   expect(rendered.kids[0].kids[2].kids).toEqual([cmd])
+  const question = words({ tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Choose', options: [{ label: 'One', preview: 'handlers[key](arg)' }] }] } })
+  const preview = cards.strips({ id: 'preview', words: question }, { source: { folder: '/repo' }, terminal: false }).find((s: any) => s.kind === 'detail')!
+  built.length = 0
+  const shown = strip({}, preview, false, false)
+  expect(shown.kids[0].kids[0].kids).toEqual(['handlers[key](arg)'])
+  expect(built.some((e) => e.kind === 'TextView')).toBe(false)
 })

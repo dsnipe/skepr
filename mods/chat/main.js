@@ -58,7 +58,7 @@ import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
-import { linkedMarkdown, linkedWords, clickLink } from "./file-links.js";
+import { linkedMarkdown, linkedWords, openFilePath } from "./file-links.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
@@ -5044,7 +5044,7 @@ export default class Chat extends View {
   // here: the web app plays it.
   openVideo(path, cx) {
     if (!path) { toast({ title: "It's on another machine", body: "Open this chat in the web app to see it.", level: "info" }); return; }
-    clickLink(path, cx, this.linkSource());
+    openFilePath(path, cx, this.linkSource());
   }
 
   // What an artifact's card shows of it: its key pictures (linked for image(): needViews) and its first lines, from its

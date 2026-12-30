@@ -210,6 +210,11 @@ describe('the words card', () => {
     find(WordsCard(p), (x) => x['data-suggest'])!.onClick()
     expect(sent).toEqual(['Yes, keep it'])
   })
+  test('a wait card passes links and the originating chat to the common renderer', () => {
+    const message = '[Guide](docs/guide.md)'
+    const props = find(WordsCard(card({ chat: 'vm-demo:SHOP-1/worker', wait: { text: message } })), (x) => x['data-ask-text'] !== undefined)!
+    expect(props.children.props).toMatchObject({ text: message, chat: 'vm-demo:SHOP-1/worker' })
+  })
   test('the words fall back: the waiting text, the row\'s words, the generic line only when nothing is known', () => {
     expect(words(card({ wait: { text: 'Which form?' }, said: 'row words' }))).toContain('Which form?')
     expect(words(card({ wait: {}, said: 'Needs one more review round' }))).toContain('Needs one more review round')
@@ -224,6 +229,12 @@ describe('the board card', () => {
   const card = (over: Partial<Props> = {}): Props => ({ taskRef: 'SF-7', ask: { kind: 'accept', text: 'Accept from the planner?' }, text: '', onText: noop, onYes: noop, onNo: noop, onOpen: noop, ...over })
   const words = (p: Props) => renderToStaticMarkup(<BoardCard {...p} />).replace(/<[^>]*>/g, ' ')
 
+  test('the board card passes a linked question and its chat to the renderer', () => {
+    const message = '[Guide](docs/guide.md)'
+    const el = BoardCard(card({ chat: 'vm-demo:SHOP-1/worker', ask: { kind: 'accept', text: message } }))
+    const content = el.props.children[0].props.children.props
+    expect(content).toMatchObject({ text: message, chat: 'vm-demo:SHOP-1/worker' })
+  })
   test('an accept offers Accept and Keep in review; a send-back a box and Send back', () => {
     for (const part of ['Accept from the planner?', 'Accept', 'Keep in review']) expect(words(card())).toContain(part)
     const back = renderToStaticMarkup(<BoardCard {...card({ ask: { kind: 'sendback', text: 'Say what to change.' } })} />)

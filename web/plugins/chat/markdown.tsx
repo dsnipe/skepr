@@ -16,21 +16,26 @@ const shortTitle = (MNs as any).short as (t: string) => string
 
 marked.setOptions({ gfm: true, breaks: false })
 
-// Local paths are encoded as safe fragments before sanitization (file: would be stripped),
-// then become buttons. Only HTTP(S) links reach the browser's normal navigation.
-DOMPurify.addHook('uponSanitizeAttribute', (node, attr) => {
-  if (node.tagName === 'A' && attr.attrName === 'href') {
-    attr.attrValue = linkHref(attr.attrValue)
-    if (!attr.attrValue) attr.keepAttr = false
-  }
-})
+let hooked = false
+function linkHooks() {
+  if (hooked) return
+  hooked = true
+  // Local paths are encoded as safe fragments before sanitization (file: would be stripped),
+  // then become buttons. Only HTTP(S) links reach the browser's normal navigation.
+  DOMPurify.addHook('uponSanitizeAttribute', (node, attr) => {
+    if (node.tagName === 'A' && attr.attrName === 'href') {
+      attr.attrValue = linkHref(attr.attrValue)
+      if (!attr.attrValue) attr.keepAttr = false
+    }
+  })
 
-// a web link goes to a new tab, never in place of the app
-DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-  if (node.tagName !== 'A' || !node.getAttribute('href')) return
-  node.setAttribute('target', '_blank')
-  node.setAttribute('rel', 'noopener noreferrer')
-})
+  // a web link goes to a new tab, never in place of the app
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName !== 'A' || !node.getAttribute('href')) return
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  })
+}
 
 const svg = (d: string[], cls: string) => `<svg viewBox="0 0 16 16" aria-hidden="true" class="${cls}">${d.map((x) => `<path d="${x}"/>`).join('')}</svg>`
 const COPY = svg(
@@ -46,6 +51,7 @@ const DONE = svg(['M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.15
     go onto the sanitized elements themselves, never into the HTML as text, so nothing in the reply can turn into them.
     A link's or picture's title goes: nothing pops up on hover */
 export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: string, target: string, kind: 'space' | 'task' | 'session') => void) {
+  linkHooks()
   const root = DOMPurify.sanitize(marked.parse(text, { async: false, walkTokens: markDrawn }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title', 'data-file-link'] }) as HTMLElement
   for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#session="]')) {
     if (!mention) { a.removeAttribute('href'); continue }

@@ -43,6 +43,22 @@ class FileLink(unittest.TestCase):
             run.return_value.stdout = "text/x-java\n"
             self.assertEqual(self.action(readme), "open")
 
+    @unittest.skipUnless(shutil.which("file"), "file is required for content classification")
+    def test_source_and_extensionless_text_use_editor(self):
+        for name, body in [("main.rs", b"fn main() {}\n"), ("main.ts", b"const n: number = 1;\n"),
+                           ("main.py", b"def main():\n    return 1\n"), ("LICENSE", b"Permission granted.\n"),
+                           ("Makefile", b"all:\n\techo hello\n"), ("style.css", b"body { color: red; }\n"),
+                           ("change.patch", b"A patch\n"), ("settings.ini", b"[app]\nname=demo\n")]:
+            with self.subTest(name=name):
+                self.assertEqual(self.action(self.file(name, body)), "text")
+        self.assertEqual(self.action(self.file("run.py", b"#!/usr/bin/env python3\nprint(1)\n")), "reveal")
+        self.assertEqual(self.action(self.file("run.js", mode=0o755)), "reveal")
+        self.assertEqual(self.action(self.file("unknown.rs", b"\x00\x01\x02\xff")), "reveal")
+        with patch.object(link, "launch", return_value=True) as launch:
+            path = self.file("file with spaces.ts", b"const n = 1;\n")
+            self.assertEqual(link.open_link(path, "")["status"], "ok")
+            launch.assert_called_with(os.path.realpath(path), "text")
+
     def test_programs_unknowns_and_symlinks_only_reveal(self):
         for suffix in (".command", ".sh", ".scpt", ".jar", ".pkg", ".dmg", ".desktop", ".zip", ".unknown"):
             with self.subTest(suffix=suffix):
@@ -95,6 +111,8 @@ class FileLink(unittest.TestCase):
             self.assertEqual(run.call_args.args[0], ["open", "-R", executable])
             self.assertTrue(link.launch(path, "open"))
             self.assertEqual(run.call_args.args[0], ["open", path])
+            self.assertTrue(link.launch(path, "text"))
+            self.assertEqual(run.call_args.args[0], ["open", "-t", path])
         with patch.object(link.sys, "platform", "linux"), patch.object(link.subprocess, "run") as run, patch.object(link.subprocess, "Popen") as popen:
             run.return_value.returncode = 1
             popen.return_value.wait.return_value = 0
@@ -103,3 +121,16 @@ class FileLink(unittest.TestCase):
             self.assertEqual(popen.call_args.args[0], ["xdg-open", str(self.folder)])
             self.assertTrue(link.launch(path, "open"))
             self.assertEqual(popen.call_args.args[0], ["xdg-open", path])
+
+    def test_linux_source_launches_configured_text_editor_or_reveals(self):
+        path = self.file("script.js")
+        with patch.object(link.sys, "platform", "linux"), patch.object(link.subprocess, "run") as run, patch.object(link.subprocess, "Popen") as popen:
+            run.return_value.stdout = "editor.desktop\n"
+            popen.return_value.wait.return_value = 0
+            self.assertTrue(link.launch(path, "text"))
+            self.assertEqual(run.call_args.args[0], ["xdg-mime", "query", "default", "text/plain"])
+            self.assertEqual(popen.call_args.args[0], ["gtk-launch", "editor.desktop", path])
+            run.return_value.stdout = ""
+            run.return_value.returncode = 1
+            self.assertTrue(link.launch(path, "text"))
+            self.assertEqual(popen.call_args.args[0], ["xdg-open", str(self.folder)])
