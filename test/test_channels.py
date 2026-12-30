@@ -172,6 +172,17 @@ class Channels(unittest.TestCase):
         self.skepr("update")
         self.is_at("0.1.0", new)
 
+    def test_a_commit_from_before_the_first_release_moves_to_it_though_its_number_is_higher(self):
+        """What people had before 0.1.0: a commit whose installer says 3.1.46, on channel releases."""
+        self.commit("from before", version="3.1.46")
+        self.user()
+        self.install()
+        self.assertEqual((self.rec()["channel"], self.rec()["release"], self.rec()["version"]), ("releases", None, "3.1.46"))
+        new = self.release("0.1.0")
+        self.assertIn("channel: releases, behind", self.skepr("doctor"))
+        self.skepr("update")
+        self.is_at("0.1.0", new)
+
     def test_a_working_checkout_is_installed_as_it_is(self):
         self.release("0.1.0")
         self.commit("half done")

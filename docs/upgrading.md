@@ -49,7 +49,7 @@ skepr channel main        # the newest main from now on (then the commands it pr
 Changing it moves nothing yet: the next `skepr update` does.
 
 - **An install from before there were channels** stays on `main`, and its checkout isn't touched.
-- **No release yet:** `skepr update` says so, and puts in again what you have. The first release is your next update.
+- **Installed before the first release** (0.1.0), on channel `releases`: that release is your next update, also from a 3.1.46.
 - **From `main` to `releases`** with newer work than the newest release: nothing goes back, since your data may already be in
   the newer form. You stay where you are until a release has what you have; the update also prints how to go to the release anyway. An
   install from a branch of your own counts from where the branch left `main`. If you pulled the checkout further than what is
