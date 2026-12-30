@@ -978,6 +978,16 @@ export class Conversation {
     return { ...(s ? { suggest: s } : {}), ...(b ? { browser: true } : {}) };
   }
 
+  // SF-291: a reply that is only the ask for the browser still needs its button: on the words just before it, else
+  // with words of ours to hang it on.
+  askOnly(id, at) {
+    if (!this.browserAsk) return;
+    this.browserAsk = false;
+    const last = this.items[this.items.length - 1];
+    if (last?.kind === "agent") last.browser = true;
+    else this.push({ kind: "agent", id, text: "I need you in my browser.", at, browser: true });
+  }
+
   // What the agent wrote, without its reaction and no-reply lines (those act instead).
   agentText(text) {
     const out = [];
@@ -1125,7 +1135,9 @@ export class Conversation {
             if (this.replies.size > 20) this.replies.delete(this.replies.keys().next().value);
             this.push(item);
           }
-        } else if (b?.type === "tool_use") {
+        } else if (b?.type !== "tool_use") {
+          if (b?.type === "text" || told) this.askOnly(`a${off}`, time(l.timestamp));
+        } else {
           if (b.name === "AskUserQuestion") {
             const qs = Array.isArray(b.input?.questions) ? b.input.questions : [];
             const text = qs.map((q) => q?.question).filter(Boolean).join("\n\n");
@@ -1166,6 +1178,7 @@ export class Conversation {
       } else if (p.type === "message" && p.role === "assistant") {
         const words = this.agentText((Array.isArray(p.content) ? p.content : []).filter((it) => it?.type === "output_text" && it.text?.trim()).map((it) => it.text.trim()).join("\n\n"));
         if (words) this.push({ kind: "agent", id: `a${off}`, text: words, at: time(l.timestamp), ...this.takeSuggest() });
+        else this.askOnly(`a${off}`, time(l.timestamp));
       } else if ((p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call") && p.name !== "wait" && p.name !== "sleep") {
         const cid = String(p.call_id ?? p.id ?? `c${off}`);
         // Codex's own questions (Plan mode): answered in its terminal, shown here as asked.

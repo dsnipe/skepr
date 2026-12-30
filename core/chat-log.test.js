@@ -381,6 +381,13 @@ test("a reply's open-browser line marks the reply, never shows; in a code block 
   expect(agents[1].text).toContain('<hc open="browser"/>');
 });
 
+test("a reply that is only the open-browser line still has its button", async () => {
+  const after = await read([person, reply("m1", [text("I can't get past the captcha.")]), reply("m2", [text('<hc open="browser"/>')])]);
+  expect(after.items.filter((x) => x.kind === "agent")).toMatchObject([{ text: "I can't get past the captcha.", browser: true }]);
+  const alone = await read([person, reply("m1", [text('<hc open="browser"/>')])]);
+  expect(alone.items.filter((x) => x.kind === "agent")).toMatchObject([{ text: "I need you in my browser.", browser: true }]);
+});
+
 // GitHub #1201: a Codex process holds its approval reviewer's ("guardian") and its spawned helpers' rollouts open
 // beside its own; the chat must show its own, whichever the process opened first.
 import { FIND } from "./chat-log.js";

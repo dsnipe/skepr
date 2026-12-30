@@ -219,7 +219,21 @@ def waiting_words(task, address=None):
 
 
 # SF-291: the line that asks the person into the task's browser (core/chat-log.js reads the same one in the chat)
-BROWSER_ASK = re.compile(r'^\s*<hc\s+open="browser"\s*/>\s*$', re.M)
+BROWSER_ASK = re.compile(r'^\s*<hc\s+open="browser"\s*/>\s*$')
+
+
+def split_browser_ask(text):
+    """(text without the ask's lines, whether it had one). Code blocks as core/chat-log.js walks them: a line that
+    starts with three backticks, indented or not, opens or closes one, and a tag inside is just words."""
+    kept, asks, fenced = [], False, False
+    for line in str(text or "").split("\n"):
+        if line.strip().startswith("```"):
+            fenced = not fenced
+        if not fenced and BROWSER_ASK.match(line):
+            asks = True
+        else:
+            kept.append(line)
+    return "\n".join(kept).strip(), asks
 
 
 def asks_browser(task, address=None):
@@ -232,7 +246,7 @@ def asks_browser(task, address=None):
         text = said(d) or narration(d)
         if not text:
             continue
-        if BROWSER_ASK.search(re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)):
+        if split_browser_ask(text)[1]:
             return True
         if spoken(text):
             return False
@@ -245,8 +259,7 @@ def card(task, address, rounds=None, findings=None):
     a, out = task.get("ask"), {}
     if a:
         text, source = a.get("text") or "", "to the Assistant" if a.get("to") == "assistant" else None
-        browser = bool(BROWSER_ASK.search(text))
-        text = BROWSER_ASK.sub("", text).strip()
+        text, browser = split_browser_ask(text)
     else:
         text, source = waiting_words(task, address)
         browser = asks_browser(task, address)

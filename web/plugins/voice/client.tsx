@@ -6,7 +6,7 @@
 // always Send). Where neither shows (a shut sidebar, a task open on a phone) a strip sits at the top. Whatever the voice opens gets an "Opened by voice" tag for a moment.
 import clsx from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { act, definePlugin, getState, launchHref, goChat, goPlace, listView, openArtifact, openItem, openTask, placeOf, placesDrawn, registry, setFilter, setUI, shownItem, taskInMiddle, useStore, useUI, visibleChats, type UI } from '@client/kernel.ts'
+import { act, definePlugin, getState, launchHref, goChat, goPlace, listView, openArtifact, openBrowser, openItem, openTask, placeOf, placesDrawn, registry, setFilter, setUI, shownItem, taskInMiddle, useStore, useUI, visibleChats, type UI } from '@client/kernel.ts'
 import { EndCallIcon, FitIcon, ic, IconButton, MARK_96, MicIcon, MicOffIcon, RoundButton, UnfitIcon, useElapsed, WaveIcon, Waves, XIcon } from '@client/ui.tsx'
 import { useWindowWidth } from '@client/Frame.tsx'
 import { still } from '@client/motion.ts'
@@ -187,7 +187,9 @@ async function doNav(nav: Nav): Promise<NavAck> {
     if (tab === 'review') { openAccept(id); return { ok: true, where: whereNow() } }
     openTask(id)
     const item = ITEM[tab]
-    if (item) {
+    // the browser has no tab for the side panel to hold: it opens over the chat
+    if (item === 'browser') openBrowser(id)
+    else if (item) {
       if (getState().ui.device === 'desktop') setUI((u) => ({ sidebars: { ...u.sidebars, panelOpen: true, item } }))
       else openItem(item)
     }

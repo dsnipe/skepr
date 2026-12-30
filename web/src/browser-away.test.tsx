@@ -1,6 +1,6 @@
 // SF-291: the task's Browser has no tab. Open, its row says so and leads back to the chat; a saved "browser" is never the
 // side panel's; split, the task leaves its pane for the right, where views are drawn.
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, mock, test } from 'bun:test'
 
 const g = globalThis as Record<string, unknown>
 const noop = () => {}
@@ -23,6 +23,10 @@ afterAll(() => {
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { getState, openBrowser, registry, setUI } = await import('./kernel.ts')
 const { AwayRow, awayItem, tabsFor } = await import('./Panel.tsx')
+
+// the voice plugin loads the chat's markdown renderer, which needs a real DOM
+mock.module('../plugins/chat/markdown.tsx', () => ({ Markdown: () => null }))
+const { voiceNav } = await import('../plugins/voice/client.tsx')
 
 const Icon = () => null
 const item = (id: string, label: string, hidden?: boolean) => ({ id, label, Icon, View: () => null, order: 0, hidden })
@@ -51,5 +55,16 @@ describe('no Browser tab', () => {
     expect(ui.split.panes.some((p) => p.kind === 'task')).toBe(false)
     expect([ui.task, ui.sheet]).toEqual(['WEB-12', 'browser'])
     setUI({ split: { panes: [], pane: -1, sizes: [] }, task: null, sheet: null } as never)
+  })
+
+  test("asked for by voice on a desktop, it opens over the chat, never as the side panel's item", async () => {
+    const was = getState().snap
+    getState().snap = { places: [], tasks: [{ id: 'WEB-12', place: 'sp1' }], machines: [], needs: [] } as never
+    await voiceNav({ kind: 'task', task: 'WEB-12', tab: 'browser' } as never)
+    const ui = getState().ui
+    expect([ui.task, ui.sheet]).toEqual(['WEB-12', 'browser'])
+    expect(ui.sidebars.item).not.toBe('browser')
+    getState().snap = was
+    setUI({ task: null, sheet: null })
   })
 })

@@ -2640,9 +2640,10 @@ class WaitsOnYou(unittest.TestCase):
         self.say(-300_000, 'Can you sign in to the shop?\n<hc open="browser"/>')
         (w,) = self.view()["waits"]
         self.assertEqual((w["text"], w.get("browser")), ("Can you sign in to the shop?", True))
-        self.say(-200_000, 'The line is:\n```\n<hc open="browser"/>\n```\nWhich one?')
-        (w,) = self.view()["waits"]
-        self.assertNotIn("browser", w)
+        for fenced in ('```\n<hc open="browser"/>\n```', '- like this:\n  ```\n  <hc open="browser"/>\n  ```', '```\n<hc open="browser"/>'):
+            self.say(-200_000, f'The line is:\n{fenced}\nWhich one?')
+            (w,) = self.view()["waits"]
+            self.assertNotIn("browser", w, fenced)
 
     def test_the_browser_button_stays_as_long_as_the_question_it_came_with(self):
         """A reaction answered with no words, a finished background job or a tag line alone don't drop it; the
