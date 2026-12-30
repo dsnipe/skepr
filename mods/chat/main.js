@@ -690,7 +690,7 @@ export default class Chat extends View {
   }
 
   // Closing (back to the terminal, or the pane goes): its flag goes, and a Codex agent's waiting
-  // asks are released (Codex waits on the hook), so it asks in its terminal instead. Claude's stay
+  // asks are released (Codex waits on the hook), so it asks in its terminal instead (not one only the person decides: codex-review.py). Claude's stay
   // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it.
   // A task's chat in its dialog is made again for every look at it (another tab, the dialog closed): that only detaches
   // it, as closing one more tab of a chat (copy) does. A Codex agent's ask stays waiting (Waits on you, or another copy,
@@ -723,7 +723,7 @@ export default class Chat extends View {
     if (!others.length) openFlags.drop(this.addr);
     const flag = others.length ? "" : 'rm -f "$1/open/$2"; ';
     if (!own) return void (flag && await exec("sh", ["-c", flag + "true", "x", this.askDir, this.addr]));
-    await exec("sh", ["-c", flag + 'for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
+    await exec("sh", ["-c", flag + 'for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && ! grep -q \'"skepr_person":\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
   }
 
   // ---- one draft for every copy (one-draft.js) ----------------------------------------------

@@ -147,13 +147,17 @@ async function readAsks(n) {
   const asks = ids.map((id) => ({ id, terminal: id.split(".")[0] }));
   // Codex's (it waits on the hook) that came on screen as a terminal goes back to it; Claude's
   // terminal shows its prompt anyway, and releasing it would close its card on the web too.
-  const shown = asks.filter((a) => onScreen(a.terminal));
+  // Not one that is only the person's to decide ("skepr_person", codex-review.py): back in Codex, its reviewer would decide.
+  const shown = asks.filter((a) => onScreen(a.terminal)), kept = new Set();
   if (shown.length) {
-    const r = await exec("sh", ["-c", 'cd "$1/req" && shift && for i; do grep -q \'"turn_id"\' "$i.json" 2>/dev/null && echo "$i"; done; true', "x", ASKS(), ...shown.map((a) => a.id)]).catch(() => null);
-    for (const id of (r?.stdout ?? "").split("\n").filter(Boolean)) await release(id);
+    const r = await exec("sh", ["-c", 'cd "$1/req" && shift && for i; do if grep -q \'"skepr_person":\' "$i.json" 2>/dev/null; then echo "keep $i"; elif grep -q \'"turn_id"\' "$i.json" 2>/dev/null; then echo "$i"; fi; done; true', "x", ASKS(), ...shown.map((a) => a.id)]).catch(() => null);
+    for (const id of (r?.stdout ?? "").split("\n").filter(Boolean)) {
+      if (id.startsWith("keep ")) kept.add(id.slice(5));
+      else await release(id);
+    }
   }
   if (!asksOnce.fresh(n)) return; // a later pass has answered: no alert from this one either
-  const left = asks.filter((a) => !onScreen(a.terminal));
+  const left = asks.filter((a) => kept.has(a.id) || !onScreen(a.terminal));
   // A few seconds in, an ask Herdr shows no agent waiting for gets its own alert.
   const now = Date.now();
   for (const a of left) {

@@ -7693,7 +7693,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         from herdr_task import machines
         app = tempfile.mkdtemp()
         os.makedirs(os.path.join(app, "mods", "chat"))
-        for name in ("ask-hook.sh", "ask-end.py"):
+        for name in ("ask-hook.sh", "ask-end.py", "codex-review.py"):
             with open(os.path.join(app, "mods", "chat", name), "w") as f:
                 f.write(f"# {name}\n")
         from unittest import mock
@@ -7702,6 +7702,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(files[".local/share/herdr/ask/ask-hook.sh"]["data"], b"# ask-hook.sh\n")
         self.assertEqual(files[".local/share/herdr/ask/ask-hook.sh"]["mode"], 0o755)
         self.assertIn(".local/share/herdr/ask/ask-end.py", files)
+        self.assertIn(".local/share/herdr/ask/codex-review.py", files)   # without it the hook there can't tell "Approve for me"
 
     def test_codex_waits_as_long_as_the_card(self):
         sys.path.insert(0, BIN)

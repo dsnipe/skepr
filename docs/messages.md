@@ -122,7 +122,8 @@ third with `herdr-task told`:
 - **your own message, passed on**: see the next part.
 
 So these stay with you: accepting a task, asking for its merge (unless your settings merge it for you), permission
-prompts, plans and the questions put to you. What a member reports to its lead is that member's report,
+prompts (a Codex with *Approve for me* on [asks its own reviewer](waits.md#who-decides-a-permission-in-codex) instead), plans and
+the questions put to you. What a member reports to its lead is that member's report,
 not your words.
 
 ## Your own yes, passed on

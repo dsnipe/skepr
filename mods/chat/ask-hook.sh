@@ -8,7 +8,8 @@
 # In a Herdr terminal ($HC_TERMINAL_ID), it leaves the request in data/chat-asks/req/ and waits for
 # the chat's answer in data/chat-asks/ans/, which it prints as it is: the hook's decision, or
 # nothing (answer in the terminal). Any error, or no answer in time, also means no decision. It
-# never decides by itself. It waits whether or not a chat shows the agent right now (SHEP-91: a
+# never decides by itself, but for a refusal (refuse(), below). A Codex session with "Approve for me" on gets no card: its own reviewer
+# decides (codex-review.py). It waits whether or not a chat shows the agent right now (SHEP-91: a
 # person away from the window still gets the card on the web); only without hc and jq, when it
 # can't tell the terminal answered, does it wait just while a chat's flag is fresh (the window's
 # chat touches data/chat-asks/open/<terminal> every few seconds while it shows the agent).
@@ -63,10 +64,27 @@ ended() { printf '%s\n' "$1" > "$end.tmp" 2>/dev/null && mv "$end.tmp" "$end" 2>
 trap 'ended "$(how declined)"' TERM INT HUP
 mkdir -p "$d/req" "$d/ans" "$d/end" 2>/dev/null || exit 0
 find "$d/end" "$d/seen" -type f -mmin +1440 -delete 2>/dev/null
-cat > "$req.tmp" 2>/dev/null && mv "$req.tmp" "$req" 2>/dev/null || done_
-# Codex's request (its turn_id): how long a card may go unread before Codex asks in its terminal.
+cat > "$req.tmp" 2>/dev/null || done_
+codex=0
+grep -q '"turn_id"' "$req.tmp" 2>/dev/null && codex=1
+# "Approve for me" is on in this Codex session (SF-289): no card and no decision, so its own reviewer decides at once
+# (Codex asks it only after this hook). Before the request shows anywhere: no count, no news, no sound for it.
+# The person's own decisions (accepting, merging, a secret...) still get their card there, and it never goes back without an
+# answer, which would leave them to that reviewer: marked in its file, so no part of Skepr sends it back by itself; it waits
+# however long it goes unread; sent back by the person, or at its end, it is refused.
+persons=0
+if [ "$codex" = 1 ]; then
+  python3 "$(dirname "$0")/codex-review.py" "$req.tmp" 2>/dev/null
+  case $? in 0) done_ ;; 3) persons=1 ;; esac
+fi
+refuse() {
+  [ "$persons" = 1 ] || return 0
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Only the person decides this, and they have not answered. Ask them in the chat; they can allow it on its card in Skepr."}}}'
+}
+mv "$req.tmp" "$req" 2>/dev/null || { refuse; done_; }
+# Codex's request: how long a card may go unread before Codex asks in its terminal.
 unseen=-1
-if grep -q '"turn_id"' "$req" 2>/dev/null; then
+if [ "$codex" = 1 ] && [ "$persons" = 0 ]; then
   w="${HERDR_ASK_SEEN_WAIT:-20}"
   case "$w" in ''|*[!0-9]*) w=20 ;; esac
   unseen=$((w * 10 / 3))
@@ -99,17 +117,17 @@ began=$(date +%s)
 i=0
 while [ $(( $(date +%s) - began )) -lt "$limit" ]; do
   if [ -f "$ans" ]; then
-    cat "$ans" 2>/dev/null
+    if [ -s "$ans" ]; then cat "$ans" 2>/dev/null; else refuse; fi
     done_
   fi
   if [ "$unseen" -ge 0 ] && [ ! -f "$seen" ] && [ "$i" -ge "$unseen" ]; then
-    ended "No Skepr window or web page showed this card, so Codex asks in its terminal"
+    ended "No Skepr window or web page showed this card, so it went back to Codex"
   fi
   if [ "$watch" = 1 ]; then
     case "$(status)" in
       blocked) armed=1 ;;
       gone) ended "Agent stopped" ;;
-      working|idle|done) [ "$armed" = 1 ] && ended "$(how answered)" ;;
+      working|idle|done) [ "$armed" = 1 ] && [ "$persons" = 0 ] && ended "$(how answered)" ;;
     esac
   else
     fresh || done_
@@ -118,4 +136,6 @@ while [ $(( $(date +%s) - began )) -lt "$limit" ]; do
   i=$((i + 1))
 done
 if [ "$limit" -ge 3600 ]; then gone="$((limit / 3600)) hours"; elif [ "$limit" -ge 60 ]; then gone="$((limit / 60)) minutes"; else gone="$limit seconds"; fi
+refuse
+[ "$persons" = 0 ] || ended "No answer here in $gone, so it was refused"
 ended "No answer here in $gone; it waits in the terminal"
