@@ -176,10 +176,15 @@ jobs:
   macos:
     # what Linux can't show: macOS's bash 3.2, its Python 3.9 and BSD tools, sandbox-exec. Not on a pull request, where
     # every merge waited for a runner: after the merge, on the branch it went into; before it, by hand (workflow_dispatch)
-    name: macOS
+    # In two halves: one runner took 30 to 37 minutes of 40. The limit is about twice a half's usual time.
+    name: macOS (${{ matrix.shard }}/2)
     if: github.event_name != 'pull_request'
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -206,7 +211,7 @@ jobs:
           bun install --frozen-lockfile
           bun web/build-plugins.ts
       - name: tests (test/test_*.py)
-        run: /usr/bin/python3 test/tools/run_fork.py --known test/known-failures/darwin-fork.txt
+        run: /usr/bin/python3 test/tools/run_fork.py --shard ${{ matrix.shard }}/2 --known test/known-failures/darwin-fork.txt
 
   check:
     name: check
