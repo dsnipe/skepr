@@ -38,12 +38,28 @@ export function literal(text) {
     .map((part, i) => (i % 2 ? part : part.replace(/</g, "\\<").replace(/&(?=#?\w+;)/g, "\\&"))).join("");
 }
 
-// Only a hint for offering the chat's File links dialog. TextView parses the
-// actual links there; this never opens a destination. Ignore examples in code.
+// Only a hint for offering the chat's "File links…" line. Ignore examples in code.
 export function hasFileLinks(text) {
+  return !fileTargets(text).next().done;
+}
+
+// The files words link to, each once, without their line references: one is opened at a press with no list.
+// `rawHtml` false: words shown as typed, where an <a href> is not a link.
+/** @param {string | null | undefined} text */
+export function* fileTargets(text, rawHtml = true) {
   // Most words link to nothing, and this tells so at once: every destination below has one of these.
-  if (!/\]\(|\]:|file:|href/i.test(text ?? "")) return false;
-  const chunks = String(text ?? "").split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}(?:```|~~~)[^\n]*(?:\n|$)|$))/m);
+  if (!/\]\(|\]:|file:|href/i.test(text ?? "")) return;
+  const seen = new Set();
+  for (const url of destinations(String(text), rawHtml)) {
+    const link = readLink(url);
+    if (link?.kind !== "file" || seen.has(link.path)) continue;
+    seen.add(link.path);
+    yield link.path;
+  }
+}
+
+function* destinations(text, rawHtml) {
+  const chunks = text.split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}(?:```|~~~)[^\n]*(?:\n|$)|$))/m);
   for (let i = 0; i < chunks.length; i += 2) {
     const words = chunks[i].split(/(`+[^`]*`+)/);
     for (let j = 0; j < words.length; j += 2) {
@@ -52,14 +68,9 @@ export function hasFileLinks(text) {
       // Inline destinations and reference definitions, including angle-bracket
       // paths with spaces and destinations with balanced parentheses.
       const links = /(?:\]\(\s*|^\s*\[[^\]\n]+\]:\s*)(<[^>\n]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)/gm;
-      for (const [, target] of part.matchAll(links)) {
-        if (readLink(target.replace(/^<(.*)>$/, "$1"))?.kind === "file") return true;
-      }
-      if (/<file:\/\/[^>\n]+>/i.test(part)) return true;
-      for (const [, target] of part.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'>]+)["']/gi)) {
-        if (readLink(target)?.kind === "file") return true;
-      }
+      for (const [, target] of part.matchAll(links)) yield target.replace(/^<(.*)>$/, "$1");
+      for (const [, url] of part.matchAll(/<(file:\/\/[^>\n]+)>/gi)) yield url;
+      if (rawHtml) for (const [, target] of part.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'>]+)["']/gi)) yield target;
     }
   }
-  return false;
 }

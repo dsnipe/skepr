@@ -1,21 +1,29 @@
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { fakeHerdr } from './fake-herdr.ts'
 import { fakeGpuiBase, fakeGpuiKit, byId, handler, built } from './fake-gpui.ts'
 
 const commands: [string, string[]][] = []
-const dialogs: any[] = []
+const overlays: any[] = []
+const notes: any[] = []
+const closed: string[] = []
+let shownProps: any = {}
+let refuses = false
 const opened: string[] = []
 const copied: string[] = []
 const spawned: Promise<unknown>[] = []
 let result = { status: 'ok', path: '/repo/report.md' }
 mock.module('herdr', () => fakeHerdr({
   appHome: () => '/app', home: () => '/sandbox', theme: () => ({}),
+  openOverlay: (spec: any) => { if (refuses) throw new Error('no such mod'); overlays.push(spec); return 'o1' },
+  closeOverlay: (id: string) => closed.push(id), notify: (n: any) => notes.push(n), props: () => shownProps,
   terminals: () => [], hc: async () => ({ code: 0, stdout: '{}' }),
   exec: async (cmd: string, args: string[]) => { commands.push([cmd, args]); return { code: 0, stdout: JSON.stringify(result) } },
 }))
 mock.module('gpui-kit', () => fakeGpuiKit())
 mock.module('gpui-base', () => fakeGpuiBase())
 const { clickLink, linkedMarkdown, openFilePath } = await import('../mods/chat/file-links.js')
+const { existsSync } = await import('node:fs')
+const { default: FileLinks } = await import('../mods/file-links/main.js')
 ;(globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 const { default: Chat } = await import('../mods/chat/main.js')
 commands.length = 0 // The chat module reads its paths at import, before a link is clicked.
@@ -28,14 +36,30 @@ const cx = {
   spawn: (fn: () => Promise<unknown>) => spawned.push(fn()), write_to_clipboard: (path: string) => copied.push(path),
 }
 const oldWindow = (globalThis as any).window
-function noticeWindow() {
-  ;(globalThis as any).window = { open_dialog: (render: () => any) => dialogs.push(render()), close_dialog() {} }
-}
+// Herdr doesn't draw a gpui dialog for a mod (SF-301): nothing may rely on one again.
+beforeEach(() => {
+  ;(globalThis as any).window = { open_dialog: () => { throw new Error('window.open_dialog shows nothing in Herdr') }, close_dialog() {} }
+})
 afterEach(() => {
-  commands.length = dialogs.length = opened.length = copied.length = spawned.length = 0
+  commands.length = overlays.length = notes.length = closed.length = opened.length = copied.length = spawned.length = 0
+  shownProps = {}
+  refuses = false
   result = { status: 'ok', path: '/repo/report.md' }
   ;(globalThis as any).window = oldWindow
 })
+
+// The window the spec asks for: its mod is there, and is drawn with those props.
+function draw(spec: any) {
+  expect(spec.kind).toBe('dialog')
+  expect(existsSync(new URL(`../mods/${spec.mod}/mod.json`, import.meta.url))).toBe(true)
+  shownProps = { ...JSON.parse(JSON.stringify(spec.props)), overlay: 'o1' }
+  built.length = 0
+  return new (FileLinks as any)().render({})
+}
+const text = (e: any): string => typeof e === 'string' ? e : (e.kids ?? []).map(text).join('\n')
+const chat = (more: any = {}) => Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set(), ...more })
+const read = (c: any, list: any[]) => { c.withFileLinks(list); while (c.unread?.size) c.readLinks(); return c.withFileLinks(list) }
+const press = (c: any, rows: any[]) => c.clickRow(rows[1].id, rows, { ...cx, notify() {} })
 
 test('native TextView sets its link callback and forwards only HTTP(S) or a path argument', async () => {
   const view = linkedMarkdown('link', '[report](report.md:12)', { folder: '/repo' })
@@ -47,6 +71,7 @@ test('native TextView sets its link callback and forwards only HTTP(S) or a path
   click('javascript:alert(1)', cx)
   expect(opened).toEqual(['https://example.com'])
   expect(commands.length).toBe(1)
+  expect(overlays).toEqual([])
 })
 
 test('a resolved media path is forwarded verbatim, including # and %', async () => {
@@ -56,32 +81,50 @@ test('a resolved media path is forwarded verbatim, including # and %', async () 
   expect(commands).toEqual([['python3', ['/app/mods/chat/open-file-link.py', path, '/repo']]])
 })
 
-test('remote or missing paths present Copy path, and remote links never invoke the opener', async () => {
-  noticeWindow()
+test('the notice is a window: another machine or a missing file, with Copy path and Close', async () => {
   clickLink('docs/guide.md#L12', cx, { machine: 'vm-demo', folder: '/repo' })
   expect(commands.length).toBe(0)
-  expect(dialogs[0].kids[0].kids).toEqual(['This file is on vm-demo. /repo/docs/guide.md'])
+  expect(text(draw(overlays[0]))).toContain('This file is on vm-demo. /repo/docs/guide.md')
   handler(byId('file-link-Copy path')!, 'on_click')!({}, cx)
-  expect(copied).toEqual(['/repo/docs/guide.md'])
+  expect([copied, closed]).toEqual([['/repo/docs/guide.md'], ['o1']])
   result = { status: 'missing', path: '/repo/report.md' }
   clickLink('report.md', cx, { folder: '/repo' })
   await Promise.all(spawned)
-  expect(dialogs[1].kids[0].kids).toEqual(['File not found. /repo/report.md'])
-  expect(commands.length).toBe(1)
+  expect(text(draw(overlays[1]))).toContain('File not found. /repo/report.md')
+  handler(byId('file-link-Close')!, 'on_click')!({}, cx)
+  expect([closed, copied.length, commands.length]).toEqual([['o1', 'o1'], 1, 1])
 })
 
-test('a chat file-links row opens a dialog from clickRow, then uses the safe opener', async () => {
-  noticeWindow()
-  const c: any = Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set() })
-  const read = (list: any[]) => { c.withFileLinks(list); while (c.unread?.size) c.readLinks(); return c.withFileLinks(list) }
-  const rows = read([{ id: 'm', kind: 'agent', text: '[Report](report.md:12) and [Program](run.sh)', blk: 'm' }])
+test('a failed opening is said, and a window that will not open is said by a notification', async () => {
+  result = { status: 'failed', path: '/repo/report.md' }
+  openFilePath('report.md', cx, { folder: '/repo' })
+  await Promise.all(spawned)
+  expect(overlays[0].props).toEqual({ message: 'Could not open this file.', path: '/repo/report.md' })
+  refuses = true
+  openFilePath('report.md', cx, { folder: '/repo' })
+  await Promise.all(spawned)
+  expect(notes).toEqual([{ title: 'Could not open this file.', body: '/repo/report.md (Error: no such mod)', level: 'error' }])
+  const c: any = chat()
+  press(c, read(c, [{ id: 'm', kind: 'agent', text: '[A](a.md) [B](b.md)', blk: 'm' }]))
+  expect(notes.at(-1)).toEqual({ title: 'Could not show the file links.', body: 'Error: no such mod', level: 'error' })
+})
+
+test('a row with one file link opens it at once, with no list', async () => {
+  const c: any = chat()
+  const rows = read(c, [{ id: 'm', kind: 'agent', text: '[Report](report.md:12), [again](report.md) and [site](https://example.com)', blk: 'm' }])
   expect(rows.map((r: any) => r.kind)).toEqual(['agent', 'filelinks'])
-  const action = rows[1]
-  built.length = 0
-  c.clickRow(action.id, rows, { ...cx, notify() {} })
-  expect(dialogs.length).toBe(1)
-  const view = built.find((e) => e.kind === 'TextView')!
-  const click = handler(view, 'on_link_click')!
+  press(c, rows)
+  await Promise.all(spawned)
+  expect(commands).toEqual([['python3', ['/app/mods/chat/open-file-link.py', 'report.md', '/repo']]])
+  expect(overlays).toEqual([])
+})
+
+test('a row with several file links opens the list, then uses the safe opener', async () => {
+  const c: any = chat()
+  press(c, read(c, [{ id: 'm', kind: 'agent', text: '[Report](report.md:12) and [Program](run.sh)', blk: 'm' }]))
+  expect([commands.length, overlays.length]).toEqual([0, 1])
+  draw(overlays[0])
+  const click = handler(built.find((e) => e.kind === 'TextView')!, 'on_link_click')!
   click('report.md:12', cx)
   click('run.sh', cx)
   click('javascript:alert(1)', cx)
@@ -90,14 +133,15 @@ test('a chat file-links row opens a dialog from clickRow, then uses the safe ope
     ['python3', ['/app/mods/chat/open-file-link.py', 'report.md', '/repo']],
     ['python3', ['/app/mods/chat/open-file-link.py', 'run.sh', '/repo']],
   ])
-  // The dialog for another machine offers Copy path, preserving its originating folder.
-  c.machine = 'vm-demo'
-  const news = read([{ id: 'q', kind: 'tasknews', ask: true, text: '[Report](report.md)', task: { worktree: '/worktrees/shop' } }])
-  built.length = 0
-  c.clickRow(news[1].id, news, { ...cx, notify() {} })
-  handler(built.find((e) => e.kind === 'TextView')!, 'on_link_click')!('report.md', cx)
-  expect(commands.length).toBe(2)
-  expect(dialogs.at(-1).kids[0].kids).toEqual(['This file is on vm-demo. /worktrees/shop/report.md'])
+  handler(byId('file-links-close')!, 'on_click')!({}, cx)
+  expect(closed).toEqual(['o1'])
+})
+
+test('a row keeps its originating machine and folder', () => {
+  const c: any = chat({ machine: 'vm-demo' })
+  press(c, read(c, [{ id: 'q', kind: 'tasknews', ask: true, text: '[Report](report.md)', task: { worktree: '/worktrees/shop' } }]))
+  expect(commands.length).toBe(0)
+  expect(overlays[0].props).toEqual({ message: 'This file is on vm-demo.', path: '/worktrees/shop/report.md' })
   const sender = c.receivedLinkSource({ from: 'vm-other/t2 worker', assistant: { machine: 'vm-other' } })
   expect(sender).toEqual({ machine: 'vm-other', folder: undefined })
 })

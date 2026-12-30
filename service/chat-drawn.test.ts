@@ -119,7 +119,7 @@ describe("lazy list layout", () => {
     }
   });
 
-  test("the timeline puts file-link actions inside their message and card blocks", () => {
+  test("the timeline puts file-link actions inside their message and card blocks", async () => {
     const c = chat();
     const cards = new AskCards({}, {});
     const req = { tool_name: "ExitPlanMode", tool_input: { plan: link } };
@@ -151,18 +151,17 @@ describe("lazy list layout", () => {
     const view = vertical("chat-rows", rows.length, 100, key, (range: any) => rows.slice(range.start, range.end).map((r: any) => c.row(r, theme, "v0-")));
     expect(view.kids.length).toBe(rows.length);
 
-    // A press on the card's control, as the list gives it: the dialog opens.
-    const dialogs: unknown[] = [], old = (globalThis as any).window;
-    (globalThis as any).window = { open_dialog: (draw: () => unknown) => dialogs.push(draw()), close_dialog() {} };
-    try {
-      const files = card.find((r: any) => r.s.key === "detail-files");
-      c.cardW = new Map();
-      c.press = { x: c.edges().left + 30, y: 0, at: Date.now() };
-      c.leaveCard = () => {};
-      (cards as any).focus = { focus() {} };
-      c.clickRow(files.id, rows, cx);
-      expect(dialogs.length).toBe(1);
-    } finally { (globalThis as any).window = old; }
+    // A press on the card's control, as the list gives it: its one file is opened. (This exec answers nothing, so the
+    // notice's window says it could not be opened.)
+    const files = card.find((r: any) => r.s.key === "detail-files");
+    c.cardW = new Map();
+    c.press = { x: c.edges().left + 30, y: 0, at: Date.now() };
+    c.leaveCard = () => {};
+    (cards as any).focus = { focus() {} };
+    later.length = 0;
+    c.clickRow(files.id, rows, cx);
+    await Promise.all(later.splice(0));
+    expect(opened.map((o) => [o.mod, o.props.message])).toEqual([["file-links", "Could not open this file."]]);
   });
 });
 
