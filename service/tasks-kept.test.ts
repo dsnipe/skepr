@@ -9,6 +9,7 @@ import { unhurried } from "../test/limit";
 
 const shown: Record<string, any> = {};
 let terms: any[] = [];
+let needs: any[] = [];
 let spaceName = "shop-site";
 class Input { static new() { return new Input(); } on() {} value() { return ""; } set_value() {} focus() {} release() {} }
 mock.module("herdr", () => fakeHerdr({
@@ -22,9 +23,10 @@ mock.module("herdr", () => fakeHerdr({
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase({ InputState: Input }));
 mock.module("../mods/tasks/inbox.js", () => ({
-  items: () => [], ASKS: () => "/app/data/chat-asks", toAgent: () => {}, peekTerminal: () => {},
+  items: () => needs, ASKS: () => "/app/data/chat-asks", toAgent: () => {}, peekTerminal: () => {},
   reasonOf: () => "Waits", reqReason: () => "Asks a question", REASONS: {}, fit: (s: string) => s, tabOf: () => null,
 }));
+const { built } = await import("./fake-gpui");
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
 
@@ -78,7 +80,31 @@ describe("Tasks: what the lists alone say is kept between renders", () => {
     const small = again(panel(20, 0)), big = again(panel(250, 0));
     expect(big.made).toBe(small.made);
     // a few fields each at most: the group's count
-    expect((big.reads - small.reads) / 230).toBeLessThan(12);
+    expect((big.reads - small.reads) / 230).toBeLessThan(6);
+  });
+  test("an archived task whose agent is at work again is back, and archived again when it rests", () => {
+    const t = panel(2, 3);
+    // the counts of the closed Done group and of the Archived line
+    const counts = () => {
+      built.length = 0; t.render(cx);
+      const said = built.flatMap((e: any) => e.calls.filter(([n]: any) => n === "child").map(([, a]: any) => a[0]).filter((x: any) => typeof x === "string"));
+      return [said[said.indexOf("Done") + 1], said[said.indexOf("Archived") + 1]];
+    };
+    expect(counts()).toEqual(["2", "3"]);
+    terms = [{ address: "a2", state: "live", status: "working", labels: { "herdr.task": "l0#4" } }];
+    expect(counts()).toEqual(["3", "2"]);
+    terms = [{ ...terms[0], status: "idle" }];
+    expect(counts()).toEqual(["2", "3"]);
+  });
+  test("an item naming an archived task is dropped as one its list has moved past", () => {
+    const t = panel(2, 3);
+    needs = [{ key: "w", kind: "waiting", machine: null, folder: "/w/0", ref: "L-4", title: "Waits", at: 1000 }];
+    t.render(cx);
+    expect(t.lastWaits).toEqual([]);
+    needs = [{ ...needs[0], ref: "L-99" }];
+    t.render(cx);
+    expect(t.lastWaits.length).toBe(1); // a task it doesn't have: still shown
+    needs = [];
   });
   test("they are worked out again when the lists or a space change", () => {
     const t = panel(20, 100);
@@ -88,5 +114,15 @@ describe("Tasks: what the lists alone say is kept between renders", () => {
     spaceName = "docs-site";
     expect(again(t).made).toBeGreaterThan(20);
     expect(again(t).made).toBe(1); // the running one alone
+  });
+  test("a space with done tasks only is still a project of the scope menu", () => {
+    const t = panel(3, 0);
+    t.lists = [{ ...t.lists[0], tasks: t.lists[0].tasks.filter((x: any) => x.state === "done") }];
+    built.length = 0;
+    t.render(cx);
+    expect(t.scopeLabel).toBe("All spaces");
+    shown["tasks.scope"] = "s:shop-site";
+    t.render(cx);
+    expect(t.scope).toBe("s:shop-site");
   });
 });
