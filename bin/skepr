@@ -8,6 +8,7 @@
   skepr update     the same, from the checkout it was installed from, which goes to the newest release first (on channel
                        main it is taken as it is: git pull it first); web only too
   skepr channel [releases|main]     what updates follow, and how far behind this install is; a name changes it
+  skepr release check|update|later V|close   what the "a new release is out" card asks for (the service runs these)
   (a fresh clone has no web app built: install and update build it with Bun, installing Bun first when it's missing)
   skepr install --web               web only: herdr-core, herdr-task, the helpers, the service and the web app
                                         under .local/share/skepr (no herdr-app)

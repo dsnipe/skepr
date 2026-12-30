@@ -12,6 +12,7 @@ Skepr is a team of coding agents inside the Herdr app and in your browser: you s
 - One run of the installer moves you over, with your tasks, artifacts, secrets, settings, layouts and keys; the upgrading guide has the steps. The command is now `skepr`.
 - The web app has a new address that ends in skepr: add it to your phone again and turn alerts on again.
 - Updates now follow releases: `skepr update` takes the newest release, never half-finished work after it, and `skepr doctor` says how far behind you are. An install you already have keeps following the newest work until you run `skepr channel releases`.
+- From this version on Skepr tells you when a newer release is out, with a card that has Update and Later (channel releases only; the switch is in Settings, General).
 - Projects are new and on by default, so the left panel shows them; switch the Projects add-on off in Settings to have the plain list.
 - Usage insights is now called Usage log, is still on, and has its switch under Settings, General. It is not the Insights tab below.
 - Autopilot is now an experiment, off by default, and so is Insights, a new tab on how the work goes: `skepr experiments on autopilot` or `skepr experiments on insights` switches one on. What you wrote for Autopilot is kept, and automations work as before.
