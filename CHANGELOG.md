@@ -18,7 +18,7 @@ Skepr is a team of coding agents inside the Herdr app and in your browser: you s
 
 ### A new look
 
-- Skepr has its own look and mark: one quiet sheet with thin lines instead of frames, words instead of icons, colour only for what waits on you, and no bottom row. A layout you changed by hand gets it too, and keeps your changes and a copy of the old file.
+- Skepr has its own look and mark: one quiet sheet with thin lines instead of frames, words instead of icons, red and green only for what waits on you, and no bottom row. A layout you changed by hand gets it too, and keeps your changes and a copy of the old file.
 - A session with a role says it first, in bold (Assistant, Lead, Worker, Reviewer), then what it is on. Unless it is idle, it also says how it is doing in a word, such as question, error, ready or working. Green always means that something waits for you.
 - The left panel lists the sessions of the space you are in, each other space is one line that says what waits there and who asks, and the workers and reviewers of tasks are on the Agents tab.
 - The tabs are plain words, with Tasks, Artifacts and More on the right; tabs that don't fit go into one button that shows what waits among them.
@@ -74,7 +74,7 @@ Skepr is a team of coding agents inside the Herdr app and in your browser: you s
 - A question card can now be answered from the empty message box with the number keys, Up, Down and Enter, in the window and the web app.
 - The chat in the window now shows an agent's suggested next message too: Ctrl+Enter sends it and Tab fills it in. In the web app Enter still sends it.
 - Tool steps open to show an edit's changes and command output, you can open an agent's thinking steps where they are recorded, and how full the context is now shows as a ring.
-- A small ring under the message box shows how much of your Claude or Codex plan limit is used; press it for both limits and when they refill. Agents pause between steps when a plan is nearly full.
+- A small ring under the message box shows how much of your Claude or Codex plan limit is used; press it for both limits and when they refill. When 90% of the 5-hour limit is used, running tasks pause between steps and new ones wait until it refills.
 - Diagrams and text drawings that an agent writes show as pictures, in the window and the web app.
 - You can switch to Opus 5.6 or Sonnet 5.6 from the model menu.
 - The web app now colours code in chats too, and zooms pictures with buttons and keys as well.
