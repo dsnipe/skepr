@@ -25,7 +25,8 @@ const ON_TOP = '[role="menu"], [role="alertdialog"], [aria-modal="true"]'
 export function keysReach(focus: Element | null, chat: string, doc: Document = document) {
   const term = doc.querySelector(`[data-term-inplace="${chat.replace(/["\\]/g, '\\$&')}"]`)
   if (!term) return false
-  if (focus && focus !== doc.body && focus !== doc.documentElement) {
+  // the terminal's own insides are no field: a click in it focuses xterm's hidden textarea
+  if (focus && focus !== doc.body && focus !== doc.documentElement && !term.contains(focus)) {
     const column = term.closest('[data-chat-column]')
     if (!column?.contains(focus) || focus.closest(OWN)) return false
   }

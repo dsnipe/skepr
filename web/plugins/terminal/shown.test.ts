@@ -53,7 +53,7 @@ test("keys typed in the hidden typing box are the box's; Ctrl+` still goes back 
 
 // SF-286: where the focus is and what is on top decide, never a list of screens
 const chrome = `<nav><button id="row">shop-site</button></nav>
-<div data-chat-column><button id="tab">Terminal</button><div data-term-inplace="c:vm:shop" id="screen"><span id="cell">$</span></div>
+<div data-chat-column><button id="tab">Terminal</button><div data-term-inplace="c:vm:shop" id="screen"><span id="cell">$</span><textarea id="xterm-own" readonly></textarea></div>
 <input id="own-input"><div contenteditable="true" id="own-editable"></div><div role="menu"><button id="item">Rename</button></div></div>
 <aside><input id="side-input"><button id="side-button">Accept</button></aside>`
 
@@ -72,6 +72,8 @@ test('keys reach the terminal while nothing else is focused, or the focus is in 
   expect(page()()).toBe(true)
   expect(page()('tab')).toBe(true)
   expect(page()('screen')).toBe(true)
+  // a click in it focuses xterm's own hidden textarea
+  expect(page()('xterm-own')).toBe(true)
 })
 
 test('a field keeps its keys, in the column or beside it', () => {
