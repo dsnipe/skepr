@@ -166,8 +166,9 @@ test('a render of a long chat never reads its words for links, and each is read 
     const c: any = Object.assign(Object.create(Chat.prototype), {
       start: 1, addr: 't1', t: { cwd: '/repo' }, opened: new Set(), unfolded: new Set(), asSource: new Set(), results: new Map(), views: {}, width: 900,
       conv: { items }, status: () => status, resolveArts: () => new Map(), newsLines: () => ({ extra: [], inline: new Map() }),
-      loadAskEnds() {}, askEnds: [], workerTasks: () => new Map(), timelineCards: () => [], pills: () => [], mentioned: () => [], findQuery: () => '',
+      loadAskEnds() {}, askEnds: [], workerTasks: () => new Map(), pills: () => [], mentioned: () => [], findQuery: () => '',
       brief: (x: any) => (x.from ? 'Message' : null), sender: () => 'SHOP-1', names: () => ({}), replied: [], pending: [],
+      timelineCards: () => [{ id: 'card:plan', strips: [{ key: 'detail', kind: 'detail', source: {}, lines: ['[Plan](plan.md)'] }] }],
       linkSource: () => { sources++; return {} }, receivedLinkSource: () => { sources++; return {} },
     })
     const render = () => { for (let i = 0; i < 4; i++) c.rows(); return c.rows() }
@@ -176,18 +177,20 @@ test('a render of a long chat never reads its words for links, and each is read 
     expect(reads).toBe(0)
     while (c.unread?.size) c.readLinks()
     // only the words that could link are read at all, each once
-    expect(reads).toBe(20)
+    expect(reads).toBe(21)
     expect(lines(render())).toBe(20)
-    expect([reads, sources]).toEqual([20, 0])
+    // the card's line too
+    expect(render().filter((r: any) => r.s?.key === 'detail-files').length).toBe(1)
+    expect([reads, sources]).toEqual([21, 0])
     // the reply being written isn't read on each piece; it is once, when it is done
     status = 'working'
     items.push({ kind: 'agent', id: 'now', text: '[Now](now.md)' })
     for (let i = 0; i < 5; i++) { items.at(-1).text += ' more'; render(); c.readLinks() }
-    expect(reads).toBe(20)
+    expect(reads).toBe(21)
     status = 'idle'
     render()
     while (c.unread?.size) c.readLinks()
-    expect([reads, lines(render()), sources]).toEqual([21, 21, 0])
+    expect([reads, lines(render()), sources]).toEqual([22, 21, 0])
   } finally { String.prototype.split = split }
 })
 
@@ -209,4 +212,19 @@ test('the words are read after the render, and the chat is drawn again when a li
   c.readLinksSoon(later)
   due.shift()(later)
   expect(drawn).toBe(1)
+})
+
+test('the cards are made without asking whose folder, and a linked question is read after the render too', () => {
+  let sources = 0
+  const w = words({ tool_name: 'ExitPlanMode', tool_input: { plan: '[Guide](docs/guide.md)' } })
+  const c: any = Object.assign(Object.create(Chat.prototype), {
+    asks: [{ id: 'own', words: w }], cards: new AskCards({}, {}), workerCards: new AskCards({}, {}), secretCards: { items: () => [] },
+    wasks: [{ id: 'theirs', ref: 'SHOP-1', title: 'Cart', terminal: 't9', words: w }],
+    codexCard: () => null, cli: () => 'Claude', workerTasks: () => new Map(), afterNews: (_ref: string, at: number) => at,
+    linkSource: () => { sources++; return {} },
+  })
+  const cards = c.timelineCards()
+  const details = cards.map((card: any) => card.strips.find((s: any) => s.kind === 'detail'))
+  expect(details.map((s: any) => [s.source.id, s.source.terminal])).toEqual([['own', undefined], ['theirs', 't9']])
+  expect(sources).toBe(0)
 })

@@ -44,8 +44,10 @@ test("a document's links resolve beside the document", () => {
 });
 
 test("words with none of a destination's marks are answered at once, without reading them", () => {
-  const text = { toString: () => "Plain words with [a note] and `code`.", split: () => { throw new Error("read") } };
-  expect(hasFileLinks(String(text))).toBe(false);
+  const split = String.prototype.split;
+  String.prototype.split = () => { throw new Error("read"); };
+  try { expect(hasFileLinks("Plain words with [a note] and `code`.")).toBe(false); }
+  finally { String.prototype.split = split; }
   for (const link of ["<FILE:///repo/a.md>", "<a HREF='a.md'>a</a>", "[a][b]\n\n[b]: a.md"]) expect(hasFileLinks(link)).toBe(true);
 });
 

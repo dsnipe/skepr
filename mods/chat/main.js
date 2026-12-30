@@ -672,6 +672,9 @@ export default class Chat extends View {
     this.start = null;
     this.end = 0;
     this.conv = null;
+    // (message ids are the log's offsets: another log's may repeat them)
+    this.linksSeen = new Map();
+    this.unread = new Map();
     // The helpers its files name (core/chat-log.js HELPERS), and when they were last looked at.
     this.helperList = [];
     this.helpersAt = 0;
