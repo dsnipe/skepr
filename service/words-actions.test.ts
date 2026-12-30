@@ -37,6 +37,14 @@ test("review-more runs on the task's machine and folder, and a refusal comes bac
   expect(await run("review-more")).toEqual({ ok: false, error: "herdr-task: SF-7 has nothing to add" });
 });
 
+// SF-292: a task's Brief tab reads the one task, on its machine
+test("brief gives herdr-task show's answer for the one task, and a failure says where", async () => {
+  expect((await run("brief")).shown).toMatchObject({ why: "Out of review rounds" });
+  expect(calls()).toEqual(["--on m1 show SF-7 --folder /f --json"]);
+  writeFileSync(join(dir, "no"), "");
+  await expect(run("brief")).rejects.toThrow("Couldn't read the brief on m1: herdr-task: SF-7 has nothing to add");
+});
+
 test("a board card's answer is herdr-task plan --confirm or --keep on the task's machine and folder (SF-66)", async () => {
   expect(await run("plan-answer")).toEqual({ ok: true });
   expect(await run("plan-answer", { keep: true, asked: 1765 })).toEqual({ ok: true });

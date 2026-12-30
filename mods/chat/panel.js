@@ -14,7 +14,7 @@
 // A Ready task (its worker said ready) gets Accept in the header, as its row in the list does:
 // the person's one action on tasks (herdr-task accept: merges first when there's something to
 // merge, else done). The task's record is read from its list file (its herdr.task label).
-// Beside the chat and terminal the body stack holds the task's Pull request (mods/task-pr), its
+// Beside the chat and terminal the body stack holds the task's Brief (this mod, props { brief: true }), Pull request (mods/task-pr), its
 // Artifacts (mods/task-artifacts) and its Browser (mods/task-browser: a live viewer in a terminal
 // block of its own), picked in the header's second row, as Skepr's
 // task side panel. All are one switcher (only one shows at a time), the main chat's header switch
@@ -25,15 +25,17 @@
 // empty.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, TextView } from "gpui-base";
 import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay, closeOverlay } from "herdr";
-import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
+import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, unstarted, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
 import { taskDot, ownProgress, estimated } from "./dot.js";
 import { afterIds, busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
 import { button, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
-import { artifactCli } from "./artview.js";
+import { artifactCli, openViewer } from "./artview.js";
+import { literal } from "./core/chat-view.js";
+import { briefView, NO_BRIEF } from "./core/task-brief.js";
 import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
@@ -49,6 +51,12 @@ export const PR = "tasks-thread-pr";
 export const BROWSER = "tasks-thread-browser";
 // The task's Artifacts (mods/task-artifacts, SHEP-60): what its agent and its helpers made.
 export const ARTIFACTS = "tasks-thread-artifacts";
+// The task's brief as written, with its facts (SF-292, core/task-brief.js).
+export const BRIEF = "tasks-thread-brief";
+// How often it is read again while it shows (a herdr-task show).
+const BRIEF_EVERY = 15000;
+// Past this a brief scrolls by itself, drawing only what shows, and its facts stay under it.
+const LONG_BRIEF = 8000;
 // How often its artifacts are looked for again while it shows (a python start and a grep of its logs).
 const ARTS_EVERY = 15000;
 
@@ -119,6 +127,8 @@ export class PanelHost {
     this.Chat = Chat;
     this.head = p?.head === true;
     this.foot = p?.foot === true;
+    this.brief = p?.brief === true;
+    this.shownBrief = null; // the brief copy's: { view } or { error }
     this.dialog = p?.dialog === true;
     this.overlay = p?.overlay ?? null;
     this.termReqAt = shared("tasks.thread.termreq")?.at ?? null;
@@ -139,9 +149,8 @@ export class PanelHost {
     return key && slug && id ? { machine: addr.includes("/") ? addr.split("/")[0] : null, slug, id: Number(id) } : null;
   }
 
-  // Reads its task's record again (cheap: one small file; another machine's less often).
-  async loadTask(addr, cx) {
-    const cur = this.cur;
+  // The task's record from its list file, or null.
+  async readRec(addr, cur) {
     // A terminal gone from the core has no labels left: the task's key, as the list sent it.
     let k = (addr && this.taskOf(addr)) || cur?.key || null;
     // A chip in a chat knows its task's folder, not its list's file: herdr-task says which.
@@ -163,6 +172,13 @@ export class PanelHost {
         rec = t ? { ...t, waitsFor: afterIds(d, t, k.machine).length > 0, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
       } catch {}
     }
+    return rec;
+  }
+
+  // Reads its task's record again (cheap: one small file; another machine's less often).
+  async loadTask(addr, cx) {
+    const cur = this.cur;
+    const rec = await this.readRec(addr, cur);
     if (this.cur !== cur) return;
     // Where the task's side views look (taskwhere.js): its worktree, else its list's folder.
     if (this.head) {
@@ -322,7 +338,83 @@ export class PanelHost {
       if (this.head && find(layout(), STACK)?.active === THREAD) cx.timer.after(0, () => run("layout.select", { stack: STACK, child: LIST }));
       return div();
     }
+    if (this.brief) return this.renderBrief(cx);
     return !this.head ? this.renderBody(cx) : this.dialog ? this.renderDialogHead(cx) : this.renderHead(cx);
+  }
+
+  // The Brief tab (SF-292): read when it shows, by itself, so no list carries briefs.
+  renderBrief(cx) {
+    const want = shared("tasks.thread") ?? null;
+    if (wantId(want) !== wantId(this.cur)) {
+      this.cur = want;
+      this.shownBrief = null;
+      cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadBrief(cx)));
+    }
+    if (!this.briefPolling) {
+      this.briefPolling = true;
+      every(cx, BRIEF_EVERY, (cx) => (this.cur ? go(cx, async (cx) => this.loadBrief(cx)) : null));
+    }
+    const t = theme();
+    const root = v_flex().id("task-brief").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT.body);
+    const v = this.shownBrief?.view;
+    if (!v) return root.items_center().justify_center().px(18).text_size(TEXT.label).text_color(t.dim)
+      .child(this.shownBrief?.error ?? (want ? "Reading the brief…" : "Pick a task to see its brief."));
+    const changed = v.changed ? div().id("task-brief-changed").flex_none().text_size(TEXT.label).text_color(t.muted).child(v.changed) : null;
+    const long = v.brief.length > LONG_BRIEF;
+    const text = v.brief ? TextView.markdown("task-brief-text", literal(v.brief)).selectable(true)
+      : div().id("task-brief-none").text_color(t.dim).child(NO_BRIEF);
+    const facts = v_flex().id("task-brief-facts").w_full().gap(4).text_size(TEXT.label).text_color(t.muted)
+      .children(v.facts.map((f) => this.briefFact(t, f, cx)));
+    if (!long) return root.child(v_flex().id("task-brief-scroll").flex_1().min_h(0).overflow_y_scrollbar().p(EDGE).gap(14)
+      .when(Boolean(changed), (el) => el.child(changed))
+      .child(div().w_full().flex_none().child(text))
+      .child(div().w_full().flex_none().pt(10).border_t(1).border_color(t.border).child(facts)));
+    return root
+      .when(Boolean(changed), (el) => el.child(div().flex_none().px(EDGE).pt(EDGE).child(changed)))
+      .child(div().flex_1().min_h(0).p(EDGE).child(text.scrollable(true)))
+      .child(v_flex().id("task-brief-under").flex_none().max_h(180).overflow_y_scrollbar().px(EDGE).py(10).border_t(1).border_color(t.border).child(facts));
+  }
+
+  // One quiet line under the brief; the pull request and the proof open.
+  briefFact(t, f) {
+    const line = div().id(`task-brief-${f.key}`).w_full().min_w(0).child(f.text);
+    if (!f.url && !f.artifact) return line;
+    const machine = this.shownBrief?.machine ?? null;
+    return line.cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (f.url) return void cx.open_url(f.url);
+        cx.spawn(async () => openViewer({ id: f.artifact, title: f.text.replace(/^Proof: /, ""), machine, modal: true }));
+      });
+  }
+
+  // `herdr-task show` on the task's own machine, so a task elsewhere reads the same; a read that fails says why.
+  async loadBrief(cx) {
+    const cur = this.cur, addr = cur?.terminal ?? null;
+    const n = (this.briefOnce ??= new Once(2 * 60000)).take();
+    if (!n) return;
+    let next = null;
+    try {
+      const rec = await this.readRec(addr, cur);
+      const machine = rec?.machine ?? cur?.key?.machine ?? (addr?.includes("/") ? addr.split("/")[0] : null);
+      const ref = rec?.ref ?? cur?.task, folder = rec?.folder ?? cur?.key?.folder;
+      const out = ref && folder
+        ? await exec("herdr-task", [...(machine ? ["--on", machine] : []), "show", String(ref), "--folder", folder, "--json"]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }))
+        : null;
+      let shown = null;
+      try { shown = JSON.parse(out?.stdout || "null"); } catch {}
+      if (shown && out.code === 0 && !shown.error) next = { view: briefView(shown), machine };
+      else next = { error: `Couldn't read the brief${machine ? ` on ${machine}` : ""}: ${shown?.error || out?.stderr?.trim().split("\n").pop() || "its task wasn't found"}` };
+    } finally {
+      this.briefOnce.done(n);
+    }
+    // Read for a task no longer shown: the one shown now is read instead (its own read found this one running).
+    if (this.cur !== cur) return this.loadBrief(cx);
+    // A failed read keeps what was read before.
+    if (next.error && this.shownBrief?.view) return;
+    if (JSON.stringify(next) === JSON.stringify(this.shownBrief)) return;
+    this.shownBrief = next;
+    cx.notify();
   }
 
   // Under a terminal in the dialog (the worker's, or its browser's): Esc is the terminal's, so this says how to close.
@@ -388,6 +480,8 @@ export class PanelHost {
     const to = (key) => () => showTab(key);
     const segs = [
       { key: "chat", label: "Chat", on: tab === "chat", fn: to("chat") },
+      // only a task has a brief (SF-292): a session opened here isn't one
+      ...(this.isTask(want) ? [{ key: "brief", label: "Brief", on: tab === "brief", fn: to("brief") }] : []),
       { key: "term", label: "Terminal", on: tab === "term", dead: !live, fn: to("term") },
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: tab === "pr", fn: to("pr") }] : []),
       ...(addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: tab === "artifacts", fn: to("artifacts") }] : []),
@@ -475,8 +569,10 @@ export class PanelHost {
     if (wantId(want) !== wantId(this.cur)) {
       this.cur = want;
       this.rec = null;
-      // another task, or a layout saved on the Browser (it had a tab once): its chat
-      if (find(layout(), BODY)?.active === BROWSER) cx.timer.after(0, () => showWorkerChat());
+      // another task: its chat, or its brief when it hasn't started (also a layout saved on the Browser: it had a tab once)
+      const active = find(layout(), BODY)?.active;
+      if (want && unstarted(want) && find(layout(), BRIEF)) cx.timer.after(0, () => run("layout.select", { stack: BODY, child: BRIEF }));
+      else if (active === BROWSER || active === BRIEF) cx.timer.after(0, () => showWorkerChat());
       cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadTask(want?.terminal, cx)));
     }
     this.watch(cx);
@@ -502,6 +598,7 @@ export class PanelHost {
     if (shownNow === PR && !hasPr && this.rec) cx.timer.after(0, () => showWorkerChat());
     const segs = [
       { key: "chat", label: "Chat", on: shownNow === CHAT, fn: () => showWorkerChat() },
+      ...(find(layout(), BRIEF) && this.isTask(want) ? [{ key: "brief", label: "Brief", on: shownNow === BRIEF, fn: pick(BRIEF) }] : []),
       { key: "term", label: "Terminal", on: shownNow === TERM, dead: !live, fn: (cx) => this.toTerminal(addr, cx) },
       // No Files or Changes (SHEP-143): the space's side panels show those; a task's changes are its pull request's.
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: shownNow === PR, fn: pick(PR) }] : []),
@@ -518,6 +615,11 @@ export class PanelHost {
       .child(h_flex().id("thread-views").flex_none().px(EDGE).overflow_x_scroll()
         // The task's own browser, watched live (mods/task-browser): no tab, so the way back
         .child(shownNow === BROWSER ? this.awayRow(t, () => showWorkerChat()) : this.switcher(t, segs)));
+  }
+
+  // Whether what shows is a task: its key or id as the list sent it, else its agent's herdr.task label.
+  isTask(want) {
+    return Boolean(want?.key || want?.task || (want?.terminal && this.taskOf(want.terminal)));
   }
 
   // "Artifacts", with how many once the shown task has some ("Artifacts 3").

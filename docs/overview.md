@@ -74,7 +74,8 @@ A task may have a **goal**, the theme of work it serves ("Chat improvements"): a
 queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: they show once a task has one.
 
 Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request
-and artifacts (its browser shows when its agent asks you in, or from the task's menu). ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
+and artifacts. **Brief**, right after Chat, is what it was asked to do, with who asked, its agent and reviewer, its review
+rounds and its proof; a task that hasn't started opens on it (its browser shows when its agent asks you in, or from the task's menu). ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
 If the dialog can't open, the task opens inside the Tasks panel, so a click always shows it.
 
 In the window, Tasks has two views, switched at its header's right ([waits](waits.md#the-windows-two-views)). **Waits on

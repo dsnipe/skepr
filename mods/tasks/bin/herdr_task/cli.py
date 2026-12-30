@@ -13,7 +13,7 @@ import time
 from . import link, tell
 from .base import addon_off, bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, SUMMARY_MAX
-from .launch import cmd_allow, name_tabs
+from .launch import caller_who, cmd_allow, name_tabs
 from .commands import (
     cmd_accept, cmd_add, cmd_alert, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready,
     cmd_ask, cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
@@ -143,6 +143,16 @@ def remote_run(machine, argv, timeout=None):
     if not installed and not sync_held():
         install()
     install_secret(machine)
+    if argv[:1] == ["add"] and not any(a.startswith("--added-by") for a in argv):
+        # Over there no terminal is around it, so it would read as the person's: said from here. Only to a copy that
+        # is this one's (an older or a source copy may not know the flag).
+        try:
+            with open(os.path.join(STORE, ".remote", machine)) as f:
+                same = f.read().strip() == hashlib.sha1(body).hexdigest()
+        except OSError:
+            same = False
+        if same:
+            argv = ["add", "--added-by", caller_who() or "-", *argv[1:]]
     if argv[:1] == ["_job"]:
         # an action that was still running there (link.PENDING): its result, waiting again
         return link.follow(machine, argv[1] if len(argv) > 1 else "", argv, time.monotonic() + link.wait_s())
@@ -349,6 +359,7 @@ def main():
     c.add_argument("title")
     c.add_argument("--prompt")
     c.add_argument("--prompt-file")
+    c.add_argument("--added-by", choices=("person", "assistant", "task", "-"), help=argparse.SUPPRESS)  # remote_run()
     task_opts(c)
     notes_opts(c)
     priority_opt(c)

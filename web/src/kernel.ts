@@ -1580,6 +1580,8 @@ export function openTask(id: string) {
   setUI((ui) => ({
     ...(panesHere(ui).length ? { split: { ...ui.split, pane: -1 } } : {}),
     task: id,
+    // one that hasn't started has no chat: it opens on its Brief (SF-292)
+    ...(t && !t.agent && !t.started && !t.summary && registry.taskPanel.some((i) => i.id === 'brief') ? { sheet: 'brief' } : {}),
     pick: null,
     cur: 0,
     drawer: false,

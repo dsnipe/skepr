@@ -1395,6 +1395,8 @@ export type Action =
   | { type: 'stop-job'; chat: string; job: string }
   /** a Tasks row's reply, question or review card: read its words, or give one more review round (SF-61) */
   | { type: 'waits' | 'review-more'; task: string }
+  /** an open task's Brief tab (SF-292): { shown } is `herdr-task show`'s answer for that task */
+  | { type: 'brief'; task: string }
   /** a board row's card: the person's yes (with what to change, for a send-back) or no (the card goes back) */
   | { type: 'plan-answer'; task: string; keep?: boolean; note?: string; asked?: number }
   /** what the restart sheet shows for a coordinator (chat: its place id) or a task's agent (ID/Agent): RestartInfo */

@@ -4678,6 +4678,41 @@ class Scheduled(unittest.TestCase):
     def add(self, title, **kw):
         return self.run_cmd(self.commands.cmd_add, title=title, **kw)
 
+    def test_a_brief_says_who_asked_and_whether_it_changed_after_the_start(self):
+        """SF-292: what a task's Brief tab says besides the brief. Without a terminal around the command it is the
+        person's; a title's change, or one before the start, isn't a changed brief."""
+        from unittest import mock
+        self.add("Cart", prompt="Make it faster.")
+        self.assertEqual(self.task(1)["added_by"], "person")
+        with mock.patch.object(self.commands, "caller_who", lambda: "assistant"):
+            self.add("Search", prompt="Find things.")
+        self.add("Remote", added_by="-")  # another machine's, which didn't know who
+        self.assertEqual([self.task(n).get("added_by") for n in (2, 3)], ["assistant", None])
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it much faster.")
+        self.assertNotIn("brief_changed_at", self.task(1))  # not started yet
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).update(state="running", started=1)
+            s.dirty = True
+        with mock.patch.object(self.commands, "task_tabs", lambda s, t: []):
+            self.run_cmd(self.commands.cmd_edit, id="1", title="A faster cart")
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it much faster.")
+        self.assertNotIn("brief_changed_at", self.task(1))
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it instant.")
+        self.assertGreater(self.task(1)["brief_changed_at"], 0)
+        # what the tab reads: the brief as written, without the Settings block a worker's brief ends with
+        shown = self.run_cmd(self.commands.cmd_show, id="1", evidence=False)
+        self.assertEqual(shown["prompt"], "Make it instant.")
+        self.assertIn("Agent", [x["label"] for x in shown["settings"]])
+
+    def test_who_is_adding(self):
+        from unittest import mock
+        from herdr_task import launch
+        for labels, who in (({"herdr.role": "coordinator"}, "assistant"), ({"herdr.task": "a#1"}, "task"), ({}, None)):
+            with mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t1"}):
+                self.assertEqual(launch.caller_who(labels), who)
+        with mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):
+            self.assertEqual(launch.caller_who(), "person")
+
     def tick_at(self, ms):
         """One tick at that moment, the list read fresh from disk (as after a restart)."""
         self.clock = ms
