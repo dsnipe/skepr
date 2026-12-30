@@ -34,7 +34,7 @@ export function ReleaseCardView({ card, press, busy, error }: { card: ReleaseCar
           </div>
         ) : card.kind === 'running' ? null : (
           <div className="flex gap-2 pt-0.5">
-            {card.kind === 'failed' ? <Ghost onClick={() => void copyText(W.BY_HAND).then(setCopied)}>{copied ? 'Copied' : W.COPY}</Ghost> : null}
+            {card.kind === 'failed' ? <Ghost onClick={() => void copyText(card.command ?? W.BY_HAND).then(setCopied)}>{copied ? 'Copied' : W.COPY}</Ghost> : null}
             <Ghost disabled={busy} onClick={() => press('close', card.version)}>{W.CLOSE}</Ghost>
           </div>
         )}

@@ -31,7 +31,7 @@ export function releaseRows(view, t) {
   if (!r) return {};
   const newer = r.notify ? newerOf(r.release) : null, u = updateOf(r.update);
   const about = view.relError ?? (u?.state === "running" ? `Updating to ${u.version}…`
-    : u?.state === "failed" && newer ? u.why : newer ? `${r.version}. ${OUT(newer.version)}.` : r.version);
+    : u?.state === "failed" && newer ? u.why : newer ? `${r.version}. ${OUT(newer.version)}.` : "");
   const update = newer && u?.state !== "running" && button("release-update", UPDATE, { onClick: (_e, cx) => {
     go(cx, async (cx) => { view.relError = await releaseRun("update"); await read(view); cx.notify(); });
   } });

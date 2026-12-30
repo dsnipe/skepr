@@ -1067,7 +1067,8 @@ def newer_release(root, rec):
     if ask_origin(src, timeout=60):
         return False, None
     how, new = next_release(src, rec)
-    if how != "go" or local_work(src, rec):
+    # main_too: follow() refuses that update, so no card offers it
+    if how != "go" or local_work(src, rec) or main_too(root, not load_record(root), src):
         return True, None
     return True, {"version": new["version"], "notes": release_notes(src, new["commit"], new["version"])}
 
@@ -1149,10 +1150,22 @@ def job_runs(root, state):
     return abs(now_ms() - (state.get("beat") or 0)) < BEAT_LOST_MS
 
 
-def job_env():
-    return {k: v for k, v in os.environ.items() if k in ("PATH", "SKEPR_HOME", "SHEPHERDR_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-                                                         "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR",
-                                                         "SKEPR_PORT", "LANG")}
+def job_path(root):
+    """The job's PATH. A window opened from the Dock hands on only the system's folders, without herdr-app, hc or Bun:
+    so the service's own (its unit keeps where the install found each tool) first, then ours, then the usual places."""
+    unit = (read(os.path.join(root, PLIST if sys.platform == "darwin" else UNIT)) or b"").decode(errors="replace")
+    found = re.search(r"<key>PATH</key><string>([^<]*)</string>|^Environment=PATH=(.*)$", unit, re.M)
+    home = real_home()
+    dirs = [*((found.group(1) or found.group(2)).split(":") if found else []), *os.environ.get("PATH", "").split(":"),
+            os.path.join(root, BIN), os.path.join(home, BIN), os.path.join(home, ".bun", "bin"), "/opt/homebrew/bin", "/usr/local/bin"]
+    return ":".join(dict.fromkeys(d for d in dirs if d))
+
+
+def job_env(root):
+    env = {k: v for k, v in os.environ.items() if k in ("SKEPR_HOME", "SHEPHERDR_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                                                        "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR",
+                                                        "SKEPR_PORT", "LANG")}
+    return dict(env, PATH=job_path(root))
 
 
 def launch_update(root):
@@ -1164,7 +1177,7 @@ def launch_update(root):
     if not how:
         how = "detached" if root != os.path.realpath(real_home()) else "launchd" if sys.platform == "darwin" else "systemd"
     log = os.path.join(root, UPDATE_LOG)
-    env = job_env()
+    env = job_env(root)
     if how == "launchd":
         plist = os.path.join(root, SHARE, "update.plist")
         x = xml.sax.saxutils.escape
@@ -1194,7 +1207,8 @@ def launch_update(root):
         if os.environ.get("INVOCATION_ID"):
             raise Stop("systemd-run didn't start the update")
     with open(log, "a") as out:
-        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True,
+                         env=dict(os.environ, PATH=env["PATH"]))
 
 
 def start_update(root):
@@ -1261,7 +1275,10 @@ def run_update(root):
         release_prune(root)
         now = installed_record(root).get("release")
         if code == 0 and now and version_tuple(now) >= version_tuple(state.get("version")):
-            put(state="done", version=now, step="")
+            # an update ends with 0 even when it says NOT DONE or the new service doesn't answer: doctor tells, and
+            # only a whole install lets the sync to other machines go again
+            put(step="Checking the install…")
+            put(state="done", version=now, step="", why=doctor_finds(where))
         else:
             at = max((i for i, x in enumerate(said) if x.startswith("skepr: ")), default=max(len(said) - 2, 0))
             why = " ".join(said[at:]).removeprefix("skepr: ") if said else ""
@@ -1270,6 +1287,20 @@ def run_update(root):
         put(state="failed", why=str(e)[:400], step="")
     finally:
         over.set()
+
+
+def doctor_finds(where):
+    """`skepr doctor` after an update, as a new process (the new code): "" when the install is whole, else what it found."""
+    try:
+        p = subprocess.run([sys.executable, os.path.realpath(__file__), "doctor", *where], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, errors="replace", timeout=300)
+    except subprocess.TimeoutExpired:
+        return "skepr doctor didn't finish"
+    print(p.stdout + p.stderr, end="", flush=True)
+    if not p.returncode:
+        return ""
+    bad = [x.strip().removeprefix("✗ ") for x in p.stdout.splitlines() if x.strip().startswith("✗ ")]
+    return ("; ".join(bad) or (p.stderr.strip() or f"skepr doctor ended with {p.returncode}"))[:400]
 
 
 def cmd_release(a):

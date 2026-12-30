@@ -8,6 +8,7 @@
 export const RELEASE_FILE = ".local/share/skepr/release.json";
 export const UPDATE_FILE = ".local/share/skepr/update.json";
 export const BY_HAND = "skepr update";
+export const CHECK = "skepr doctor";
 export const UPDATE = "Update", LATER = "Later", CLOSE = "Close", COPY = "Copy command";
 export const OUT = (v) => `Skepr ${v} is out`;
 export const OTHERS = "Your other machines with their own Skepr update separately.";
@@ -46,18 +47,27 @@ export function updateOf(update, now = Date.now()) {
   return { state: lost ? "failed" : update.state, version: v, step: words(update.step), why: lost ? STOPPED : words(update.why), at: update.at || 0 };
 }
 
-/** The card, or null. release, update: the two files; later: the version Settings keeps as dismissed; notify: the
- *  switch; others: there are other machines. -> { kind: "new" | "running" | "done" | "failed", version, title, lines, more } */
-export function cardOf({ release = null, update = null, later = null, notify = true, others = false, now = Date.now() } = {}) {
-  const u = updateOf(update, now);
-  if (u?.state === "running") return { kind: "running", version: u.version, title: `Updating to ${u.version}…`, lines: [u.step].filter(Boolean), more: KEEP_RUNNING };
+/** The card about an update that ended, or null. */
+function endedCard(u, { release, others, now }) {
+  if (u?.state === "done" && u.why)
+    return { kind: "failed", version: u.version, title: `Skepr ${u.version} installed, with problems`, lines: [u.why], more: `To see them, run: ${CHECK}`, command: CHECK };
   if (u?.state === "done" && now - u.at < DONE_MS) return { kind: "done", version: u.version, title: `Updated to ${u.version}`, lines: [], more: others ? OTHERS : "" };
   // a failed one that was installed by hand since is over
   if (u?.state === "failed" && !(release?.current && compare(release.current, u.version) >= 0))
     return { kind: "failed", version: u.version, title: `Skepr ${u.version} didn't install`, lines: [u.why].filter(Boolean), more: `To update by hand, run: ${BY_HAND}` };
+  return null;
+}
+
+/** The card, or null. release, update: the two files; later: the version Settings keeps as dismissed; notify: the
+ *  switch; others: there are other machines. -> { kind: "new" | "running" | "done" | "failed", version, title, lines, more, command? } */
+export function cardOf({ release = null, update = null, later = null, notify = true, others = false, now = Date.now() } = {}) {
+  const u = updateOf(update, now);
+  if (u?.state === "running") return { kind: "running", version: u.version, title: `Updating to ${u.version}…`, lines: [u.step].filter(Boolean), more: KEEP_RUNNING };
   const n = newerOf(release);
-  if (!notify || !n || (version(later) && compare(n.version, later) <= 0)) return null;
-  return { kind: "new", version: n.version, title: OUT(n.version), lines: n.notes, more: others ? OTHERS : "" };
+  const news = notify && n && !(version(later) && compare(n.version, later) <= 0)
+    ? { kind: "new", version: n.version, title: OUT(n.version), lines: n.notes, more: others ? OTHERS : "" } : null;
+  // a release after the one an ended update was about is newer news than how that went
+  return news && u && compare(news.version, u.version) > 0 ? news : endedCard(u, { release, others, now }) ?? news;
 }
 
 /** What Settings keeps about it (Everywhere's "updates"): { notify, later }. */

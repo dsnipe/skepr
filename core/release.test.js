@@ -30,6 +30,14 @@ describe("the card", () => {
     // the switch being off hides news, not what a press started
     expect(cardOf({ release, notify: false, update: { ...u, state: "running" }, now }).kind).toBe("running");
   });
+  test("installed with problems says so, and names doctor", () => {
+    const card = cardOf({ release: { current: "0.1.1" }, update: { state: "done", version: "0.1.1", at: now, why: "it doesn't answer" }, now });
+    expect([card.kind, card.lines, card.command]).toEqual(["failed", ["it doesn't answer"], "skepr doctor"]);
+  });
+  test("a release after an ended update takes its place", () => {
+    const next = { current: "0.1.1", newer: { version: "0.1.2", notes: [] } };
+    for (const state of ["done", "failed"]) expect(cardOf({ release: next, update: { state, version: "0.1.1", at: now }, now }).title).toBe("Skepr 0.1.2 is out");
+  });
   test("a job that went silent counts as failed", () => {
     expect(updateOf({ state: "running", version: "0.1.1", beat: now - 120_000 }, now).state).toBe("failed");
   });

@@ -79,7 +79,7 @@ export default class Toasts extends View {
       : card.kind === "running" ? [] : [
         // the update changed mods under this window: the same card says the restart, and has its button
         ...(card.kind === "done" && advice ? [small("release-restart", "Restart Herdr", () => run("app.restart"))] : []),
-        ...(card.kind === "failed" ? [small("release-copy", COPY, (_e, cx) => cx.write_to_clipboard(BY_HAND))] : []),
+        ...(card.kind === "failed" ? [small("release-copy", COPY, (_e, cx) => cx.write_to_clipboard(card.command ?? BY_HAND))] : []),
         small("release-close", CLOSE, (_e, cx) => { if (card.kind === "done" && advice) closeAdvice(); this.press(cx, "close"); }),
       ];
     return v_flex().id("toast-release").w_full().px(12).py(10).gap(6).rounded(RADIUS.card)

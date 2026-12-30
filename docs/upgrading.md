@@ -40,8 +40,8 @@ When nobody answers, nothing is said and it asks again another day.
 When a release is out, the window and the web app show one card: **Skepr X.Y.Z is out**, the first lines of that release's
 [changelog](../CHANGELOG.md), and two buttons. No count, sound or notification.
 
-- **Update** runs `skepr update` on that machine, never by itself. Agents keep running. The card shows how far it is and ends
-  in **Updated to X.Y.Z**, or in why it didn't install and the command to run by hand. A second press, or one on another device,
+- **Update** runs `skepr update` and then `skepr doctor` on that machine, never by itself. Agents keep running. The card shows how far it is and ends
+  in **Updated to X.Y.Z**, in what `skepr doctor` found when the install isn't whole, or in why it didn't install and the command to run by hand. A second press, or one on another device,
   starts nothing while an update runs. Other machines with an install of their own update separately.
 - **Later** hides that version's card on every device. The next version shows a new one.
 

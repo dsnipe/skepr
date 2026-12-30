@@ -1303,7 +1303,7 @@ export interface PullRequest {
 export type WorktreeAsk = { task: string } & ({ what: 'dir'; path?: string } | { what: 'marks' } | { what: 'files' } | { what: 'file'; path: string } | { what: 'diff' } | { what: 'patch'; path: string } | { what: 'pr' })
 
 /** A new release is out (core/release.js cardOf): the card's words, or none */
-export interface ReleaseCard { kind: 'new' | 'running' | 'done' | 'failed'; version: string; title: string; lines: string[]; more: string }
+export interface ReleaseCard { kind: 'new' | 'running' | 'done' | 'failed'; version: string; title: string; lines: string[]; more: string; command?: string }
 export interface ReleaseInfo { version: string; card: ReleaseCard | null }
 
 export interface Snapshot {

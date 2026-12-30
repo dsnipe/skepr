@@ -63,7 +63,7 @@ export class Releases {
     const running = (R as any).updateOf(update)?.state === "running";
     return [
       { label: VERSION_TITLE, key: newer && !running ? "updates.update" : "updates.version", value: current, fixed: true,
-        hint: newer ? `${current}. ${OUT(newer.version)}.` : current, ...(newer && !running ? { button: UPDATE } : {}) },
+        ...(newer ? { hint: `${current}. ${OUT(newer.version)}.` } : {}), ...(newer && !running ? { button: UPDATE } : {}) },
       { label: SETTING.title, key: "updates.notify", value: kept.notify ? "on" : "off", options: ["on", "off"], hint: SETTING.about },
     ];
   }

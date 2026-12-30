@@ -588,7 +588,8 @@ update` starts `skepr release run` as a job of its own and returns:
 - A scratch root, or no systemd: a process in a session of its own. `SKEPR_UPDATE_LAUNCH` (`detached`, `launchd`,
   `systemd`) picks one.
 
-The job holds `update.lock`, runs `skepr update --yes`, and writes its step and a beat every 5 s to `update.json`, the log to
+The job's PATH is the service unit's plus the usual places: a window opened from the Dock hands on only the system's folders.
+The job holds `update.lock`, runs `skepr update --yes` and then `skepr doctor` (an update ends with 0 even when it says `NOT DONE`), and writes its step and a beat every 5 s to `update.json`, the log to
 `update.log`. The new service and the window read the same file, so the card goes on across the restart; a beat older than a
 minute reads as stopped half way.
 

@@ -5,6 +5,7 @@ import home_guard  # noqa: F401  (first: every test on a throwaway home, never t
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -45,7 +46,16 @@ class ReleaseCard(C.Channels):
         self.install("--web", "--force")
         self.bin = os.path.join(self.root, SHARE, "bin", "skepr")
 
-    def newer(self, notes=NASTY):
+    def newer(self, notes=NASTY, doctor=None):
+        if doctor:   # what the newer release's doctor finds, as a stand-in
+            path = os.path.join(self.dev, "bin", "skepr")
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            head = "def cmd_doctor(a):\n"
+            self.assertIn(head, text)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace(head, f"{head}    say({('  ✗ ' + doctor)!r})\n    return 1\n"))
+            C.git(self.dev, "add", "bin/skepr")
         with open(os.path.join(self.dev, "CHANGELOG.md"), "w", encoding="utf-8") as f:
             f.write(notes)
         C.git(self.dev, "add", "CHANGELOG.md")
@@ -66,6 +76,12 @@ class ReleaseCard(C.Channels):
 
     def put_state(self, name, value):
         with open(os.path.join(self.root, SHARE, name), "w") as f:
+            json.dump(value, f)
+
+    def put_state_at(self, rel, value):
+        p = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
             json.dump(value, f)
 
     def settings(self, **updates):
@@ -161,6 +177,13 @@ class ReleaseCard(C.Channels):
         self.assertEqual((kept["updates"], kept["agents"]), ({"later": "0.2.0"}, {"reactions": False}))
         self.assertIn("not a version", self.skepr("release", "later", "1;rm", ok=False))
 
+    def test_no_card_when_the_update_would_refuse_for_another_install_on_main(self):
+        self.newer()
+        # the window's install beside this web-only one, from the same clone, on main
+        self.put_state_at(".config/herdr-app/data/skepr/installed.json", {"source": self.clone, "channel": "main", "version": "0.1.0"})
+        self.check()
+        self.assertIsNone(self.state()["newer"])
+
     # -- the update
     def test_an_update_outlives_the_service_that_started_it(self):
         new = self.newer()
@@ -177,6 +200,9 @@ class ReleaseCard(C.Channels):
         self.assertEqual((end["state"], end["version"]), ("done", "0.2.0"), end)
         self.assertEqual((self.rec(C.WEB_RECORD)["release"], self.rec(C.WEB_RECORD)["commit"]), ("0.2.0", new))
         self.assertIsNone(self.state()["newer"])
+        with open(os.path.join(self.root, SHARE, "update.log")) as f:
+            self.assertIn("whole", f.read(), "skepr doctor ran")
+        self.assertEqual(end["why"], "")
         self.skepr("release", "close")
         self.assertIsNone(self.job())
 
@@ -208,6 +234,25 @@ class ReleaseCard(C.Channels):
         self.assertEqual(end["state"], "failed", end)
         self.assertIn("couldn't ask which release", end["why"])
         self.assertEqual(self.rec(C.WEB_RECORD)["release"], "0.1.0")
+
+    def test_an_install_that_is_not_whole_is_never_just_updated(self):
+        self.newer(doctor="the service doesn't answer")
+        self.check()
+        self.skepr("release", "update")
+        end = self.ended()
+        self.assertEqual((end["state"], end["why"]), ("done", "the service doesn't answer"), end)
+
+    def test_the_job_finds_the_tools_from_a_window_with_only_the_system_folders(self):
+        self.newer()
+        self.check()
+        said = os.path.join(self.tmp, "said")
+        shim = self.shim(launchctl=f'[ "$1" = print ] && exit 1; exit 0').split(os.pathsep)[0]
+        p = self.ask("update", PATH=f"{shim}{os.pathsep}/usr/bin:/bin", SKEPR_UPDATE_LAUNCH="launchd")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(os.path.join(self.root, SHARE, "update.plist")) as f:
+            path = re.search(r"<key>PATH</key><string>([^<]*)</string>", f.read()).group(1).split(":")
+        for d in (os.path.join(os.path.realpath(self.root), ".local/bin"), "/usr/local/bin", "/opt/homebrew/bin"):
+            self.assertIn(d, path)
 
     def test_launchd_and_systemd_get_a_job_of_its_own(self):
         self.newer()
