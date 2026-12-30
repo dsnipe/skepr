@@ -20,7 +20,7 @@
 Skepr turns the coding agents you already use into a team. You say what you want, an Assistant splits it into tasks, and a
 separate agent does each one, usually in its own copy of the code. You answer their questions and accept the finished work.
 
-**In development, already usable.** Skepr 3.1.46 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
+**In development, already usable.** Skepr 0.1.0 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
 on macOS or Linux, with Claude Code or Codex.
 
 [Try it](#try-it) · [What it does](#what-it-does-today) · [Guide](https://dsnipe.github.io/skepr/) · [Documentation](docs/README.md)

@@ -1,6 +1,6 @@
 # Install
 
-Skepr 3.1.46 is a layout for the Herdr app plus its mods, helpers and role instructions, and a web app for your tailnet ([Web](web.md)). One script puts them in
+Skepr 0.1.0 is a layout for the Herdr app plus its mods, helpers and role instructions, and a web app for your tailnet ([Web](web.md)). One script puts them in
 place, never overwrites what you made yourself, and keeps a backup of anything it replaces.
 
 ## Requirements
@@ -31,8 +31,7 @@ skepr doctor                # check it
 Then in Herdr, `Ctrl+Shift+L` picks the Skepr layout.
 
 You get the newest **release**: the first `./install.sh` in a fresh clone asks GitHub which one that is and checks it out there
-(`git status` then says "HEAD detached", which is right). Until Skepr has a release, it installs the clone as it is, and
-the first release will be your first update. `./install.sh --channel main` installs the newest work instead, finished or not. A checkout
+(`git status` then says "HEAD detached", which is right). `./install.sh --channel main` installs the newest work instead, finished or not. A checkout
 somebody works in (another branch, changes, commits or branches of its own, a git worktree) is never moved: it goes in as it
 is, on channel `main`. So does one another install here already follows `main` from. More: [Releases or main](upgrading.md#releases-or-main).
 

@@ -54,7 +54,7 @@ Bun.serve({ hostname: '127.0.0.1', port: Number(process.env.PORT || 47613),
   async fetch(req, srv) {
     const p = new URL(req.url).pathname
     if (p === '/api/ws') return srv.upgrade(req) ? undefined : new Response('no', { status: 400 })
-    if (p === '/api/me') return Response.json({ off: ['voice'], login: 'you', via: 'local', machine: 'dev', version: '3.1.46' })
+    if (p === '/api/me') return Response.json({ off: ['voice'], login: 'you', via: 'local', machine: 'dev', version: '0.1.0' })
     if (p.startsWith('/api/')) return new Response('{}', { status: 404 })
     let f = Bun.file(DIST + (p === '/' ? '/index.html' : p))
     if (!(await f.exists())) f = Bun.file(DIST + '/index.html')

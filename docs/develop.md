@@ -536,7 +536,7 @@ checks), tests, refactoring, inner docs, a change inside an [experiment](experim
 reached an installed version: the done summary then says
 "no changelog entry: why". A rename is told in the release's intro, not as an entry.
 
-`changes/first-release.md` is the first release's summary against Skepr 3.1.46 (first line `summary`, an intro,
+A release may have a summary of its own in `changes/first-release.md`, as the first one did (first line `summary`, an intro,
 then `###` areas with `-` items). Its `Speed` and `Fixes` areas also take the pending `faster` and `fix` entries.
 
 ```bash
