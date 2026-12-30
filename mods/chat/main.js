@@ -58,7 +58,8 @@ import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
-import { openFilePath } from "./file-links.js";
+import { fileLinksDialog, openFilePath, rowWords } from "./file-links.js";
+import { hasFileLinks } from "./core/file-links.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
@@ -3927,8 +3928,16 @@ export default class Chat extends View {
       ...cards.filter((c) => !(c === ownQ && qAt >= 0)).map((c) => ({ at: c.at, card: c }))]
       .sort((a, b) => a.at - b.at);
     // A card is a run of strips, one list row each (strips.js), kept together as one block.
-    const putCard = (c) => c.strips.forEach((s, j) => out.push({ kind: "cardstrip", id: `cs:${c.id}:${s.key}`, s, blk: c.id, first: j === 0, last: j === c.strips.length - 1,
-      sig: strips.sig(s), owner: c.owner, ask: c.ask }));
+    const putCard = (c) => {
+      const ss = c.strips.flatMap((s) => {
+        const text = s.source && (s.kind === "title" ? s.text : s.kind === "detail" ? s.lines.join("\n") : "");
+        if (!text || !hasFileLinks(text)) return [s];
+        return [s, { key: `${s.key}-files`, kind: "controls", align: "start", ctls: [
+          linkCtl(`${c.id}-${s.key}-files`, "File links…", () => fileLinksDialog(literal(text), s.source))] }];
+      });
+      ss.forEach((s, j) => out.push({ kind: "cardstrip", id: `cs:${c.id}:${s.key}`, s, blk: c.id, first: j === 0, last: j === ss.length - 1,
+        sig: strips.sig(s), owner: c.owner, ask: c.ask }));
+    };
     const put = (e) => { if (e.card) putCard(e.card); else out.push(e.row); };
     let ti = 0;
     // A day's line where a new day starts (Today, Yesterday, a weekday, a date), the first too.
@@ -4065,7 +4074,29 @@ export default class Chat extends View {
     }
     if (this.note) out.push({ kind: "note", id: this.note.id, text: this.note.text });
     if (out.length) out.push({ kind: "end", id: "end" });
-    return this.spaced(out);
+    return this.spaced(this.withFileLinks(out));
+  }
+
+  // The native TextView default only opens HTTP(S). A separate list item gives
+  // file links a press of their own, without asking the lazy renderer to make
+  // a handler or guessing which span of wrapped Markdown someone pressed.
+  withFileLinks(rows) {
+    return rows.flatMap((r) => {
+      let text, source;
+      if (r.kind === "agent") text = this.mentionsIn(r.text);
+      else if (r.kind === "user" || r.kind === "pending") text = typed(this.mentionsIn(r.text ?? ""));
+      else if (r.kind === "brief" && this.opened.has(r.id)) text = r.who ? r.text : literal(r.text);
+      else if (r.kind === "ask") text = r.text;
+      else if (r.kind === "tasknews" && r.ask) {
+        text = literal(r.text);
+        source = { machine: this.machine, folder: r.task?.worktree ?? r.folder };
+      }
+      if (!hasFileLinks(text)) return [r];
+      const { bar, ...row } = r;
+      const blk = r.blk ?? r.id;
+      return [{ ...row, blk }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text,
+        source: source ?? this.linkSource(), right: r.kind === "user" || r.kind === "pending", ...(bar ? { bar } : {}) }];
+    });
   }
 
   // How a long reply folds, or null when it's short (or holds what Find looks for): { open,
@@ -4232,6 +4263,7 @@ export default class Chat extends View {
       case "figure": return 24 + (x.clip ?? (figure(x.code)?.lines.length ?? 1) * FIGURE_LINE);
       case "diagram": return 24 + (x.clip ?? x.pic.h);
       case "openbrowser": return 36;
+      case "filelinks": return 26;
       case "fold": case "queued": return 26;
       case "day": return 18;
       case "user": case "pending": return 30 + lines(x.text, w * 0.8 - 24) * 20 + (x.from ? 17 : 0) + ((x.images || x.files?.length) ? 20 : 0);
@@ -4461,6 +4493,10 @@ export default class Chat extends View {
           .text_size(12.5).font_medium().text_color(t.muted).hover((s) => s.text_color(t.foreground))
           .child(x.open ? WORDS.showLess : WORDS.showMore)
           .child(svg(`mods/chat/chevron-${x.open ? "up" : "down"}.svg`).size(14).flex_none())), 18, 2);
+      case "filelinks":
+        return col(h_flex().w_full().h(22).items_center().when(x.right, (el) => el.justify_end())
+          .child(h_flex().h(22).px(12).gap(5).items_center().cursor_pointer().text_size(12.5).text_color(t.muted)
+            .hover((s) => s.text_color(t.foreground)).child(svg("mods/chat/paperclip.svg").size(12).flex_none()).child("File links…")), 18, 2);
       case "day":
         return col(div().w_full().text_center().text_size(12).font_medium().text_color(t.dim).child(x.text), 18, 0);
       case "cardstrip":
@@ -4518,7 +4554,7 @@ export default class Chat extends View {
               .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().child(mark))
               .child(div().flex_none().font_medium().text_color(t.muted).child(x.ref))
               .child(div().flex_none().text_color(x.live ? red() : t.muted).child(x.what)))
-            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(x.text)))
+            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(rowWords(`${pre}ask-news-${x.id}`, x.text))))
             .when(Boolean(x.suggest), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(t.dim).child(`${WORDS.suggestedAnswer} ${x.suggest}`))))
           // The button's zone: the line's right end, its full height (a press is found by x alone, as Accept's).
           .when(Boolean(x.act), (el) => el.child(div().w(ASK_ZONE[x.act]).flex_none().flex().items_center().justify_center().border_l(1).border_color(t.border)
@@ -4618,6 +4654,7 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
+    else if (row.kind === "filelinks") fileLinksDialog(row.md, row.source);
     else if (row.kind === "openbrowser") {
       // only on the pill (the column's edge, then its width)
       const off = (this.press?.x ?? -1) - this.edges().left;

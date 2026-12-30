@@ -119,7 +119,7 @@ The web app is the same spaces, chats, tasks and cards on a phone or another com
 never the open internet ([web](web.md)). Other machines added to herdr-core show up in the same sidebar; the web app can
 be served from one that stays on.
 
-File links in an agent’s words open on the local computer (programs and unknown files are shown in the file manager); the web app and links to other machines offer Copy path.
+In the window's chat, choose **File links…** under the words or in a question or plan card, then choose a link in the dialog. File links in the other window cards and reports open directly. Programs and unknown files are shown in the file manager; the web app and links to other machines offer Copy path.
 
 ![The phone: a chat, and Tasks with what waits on you](overview/phone.png)
 

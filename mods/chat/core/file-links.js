@@ -37,3 +37,26 @@ export function literal(text) {
   return String(text ?? "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\(<[^>\n]+>\))/)
     .map((part, i) => (i % 2 ? part : part.replace(/</g, "\\<").replace(/&(?=#?\w+;)/g, "\\&"))).join("");
 }
+
+// Only a hint for offering the chat's File links dialog. TextView parses the
+// actual links there; this never opens a destination. Ignore examples in code.
+export function hasFileLinks(text) {
+  const chunks = String(text ?? "").split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}(?:```|~~~)[^\n]*(?:\n|$)|$))/m);
+  for (let i = 0; i < chunks.length; i += 2) {
+    const words = chunks[i].split(/(`+[^`]*`+)/);
+    for (let j = 0; j < words.length; j += 2) {
+      const part = words[j];
+      // Inline destinations and reference definitions, including angle-bracket
+      // paths with spaces and destinations with balanced parentheses.
+      const links = /(?:\]\(\s*|^\s*\[[^\]\n]+\]:\s*)(<[^>\n]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)/gm;
+      for (const [, target] of part.matchAll(links)) {
+        if (readLink(target.replace(/^<(.*)>$/, "$1"))?.kind === "file") return true;
+      }
+      if (/<file:\/\/[^>\n]+>/i.test(part)) return true;
+      for (const [, target] of part.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'>]+)["']/gi)) {
+        if (readLink(target)?.kind === "file") return true;
+      }
+    }
+  }
+  return false;
+}

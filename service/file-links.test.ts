@@ -15,6 +15,9 @@ mock.module('herdr', () => fakeHerdr({
 mock.module('gpui-kit', () => fakeGpuiKit())
 mock.module('gpui-base', () => fakeGpuiBase())
 const { clickLink, linkedMarkdown, openFilePath } = await import('../mods/chat/file-links.js')
+;(globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+const { default: Chat } = await import('../mods/chat/main.js')
+commands.length = 0 // The chat module reads its paths at import, before a link is clicked.
 const { Compat } = await import('./compat.ts')
 const { AskCards } = await import('../mods/chat/cards.js')
 const { strip } = await import('../mods/chat/strips.js')
@@ -64,6 +67,36 @@ test('remote or missing paths present Copy path, and remote links never invoke t
   await Promise.all(spawned)
   expect(dialogs[1].kids[0].kids).toEqual(['File not found. /repo/report.md'])
   expect(commands.length).toBe(1)
+})
+
+test('a chat file-links row opens a dialog from clickRow, then uses the safe opener', async () => {
+  noticeWindow()
+  const c: any = Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set() })
+  const rows = c.withFileLinks([{ id: 'm', kind: 'agent', text: '[Report](report.md:12) and [Program](run.sh)', blk: 'm' }])
+  expect(rows.map((r: any) => r.kind)).toEqual(['agent', 'filelinks'])
+  const action = rows[1]
+  expect(action.source).toEqual({ folder: '/repo', machine: undefined })
+  built.length = 0
+  c.clickRow(action.id, rows, { ...cx, notify() {} })
+  expect(dialogs.length).toBe(1)
+  const view = built.find((e) => e.kind === 'TextView')!
+  const click = handler(view, 'on_link_click')!
+  click('report.md:12', cx)
+  click('run.sh', cx)
+  click('javascript:alert(1)', cx)
+  await Promise.all(spawned)
+  expect(commands).toEqual([
+    ['python3', ['/app/mods/chat/open-file-link.py', 'report.md', '/repo']],
+    ['python3', ['/app/mods/chat/open-file-link.py', 'run.sh', '/repo']],
+  ])
+  // The dialog for another machine offers Copy path, preserving its originating folder.
+  c.machine = 'vm-demo'
+  const news = c.withFileLinks([{ id: 'q', kind: 'tasknews', ask: true, text: '[Report](report.md)', task: { worktree: '/worktrees/shop' } }])
+  built.length = 0
+  c.clickRow(news[1].id, news, { ...cx, notify() {} })
+  handler(built.find((e) => e.kind === 'TextView')!, 'on_link_click')!('report.md', cx)
+  expect(commands.length).toBe(2)
+  expect(dialogs.at(-1).kids[0].kids).toEqual(['This file is on vm-demo. /worktrees/shop/report.md'])
 })
 
 test('web chat knows the originating machine and session folder, even for an ended task', () => {
