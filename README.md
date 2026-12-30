@@ -23,7 +23,7 @@ separate agent does each one, usually in its own copy of the code. You answer th
 **In development, already usable.** Skepr 3.1.46 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
 on macOS or Linux, with Claude Code or Codex.
 
-[Try it](#try-it) · [What it does](#what-it-does-today) · [Documentation](docs/README.md)
+[Try it](#try-it) · [What it does](#what-it-does-today) · [Guide](https://dsnipe.github.io/skepr/) · [Documentation](docs/README.md)
 
 ## Who does what
 
