@@ -179,8 +179,10 @@ class ReleaseCard(C.Channels):
 
     def test_no_card_when_the_update_would_refuse_for_another_install_on_main(self):
         self.newer()
-        # the window's install beside this web-only one, from the same clone, on main
-        self.put_state_at(".config/herdr-app/data/skepr/installed.json", {"source": self.clone, "channel": "main", "version": "0.1.0"})
+        # the window's install on releases, and a web-only one beside it from the same clone, on main
+        web = self.rec(C.WEB_RECORD)
+        self.put_state_at(".config/herdr-app/data/skepr/installed.json", web)
+        self.put_state_at(C.WEB_RECORD, dict(web, channel="main"))
         self.check()
         self.assertIsNone(self.state()["newer"])
 

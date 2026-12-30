@@ -49,6 +49,9 @@ export function updateOf(update, now = Date.now()) {
 
 /** The card about an update that ended, or null. */
 function endedCard(u, { release, others, now }) {
+  // over once something newer is installed or known: what is left to say is about that
+  const above = [release?.current, newerOf(release)?.version].some((v) => u && v && compare(v, u.version) > 0);
+  if (above) return null;
   if (u?.state === "done" && u.why)
     return { kind: "failed", version: u.version, title: `Skepr ${u.version} installed, with problems`, lines: [u.why], more: `To see them, run: ${CHECK}`, command: CHECK };
   if (u?.state === "done" && now - u.at < DONE_MS) return { kind: "done", version: u.version, title: `Updated to ${u.version}`, lines: [], more: others ? OTHERS : "" };

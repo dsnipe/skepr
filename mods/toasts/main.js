@@ -74,13 +74,15 @@ export default class Toasts extends View {
     const small = (id, label, onClick) => div().id(id).px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
       .cursor_pointer().text_size(TEXT.label).text_color(t.foreground).hover((s) => s.bg(t.hover)).on_click(onClick).child(label);
     const text = (words, c) => div().pl(18).min_w(0).line_height(`${LINE}px`).text_size(TEXT.label).text_color(c).child(words);
+    // an update that ran may have changed mods, whether or not doctor liked what it left
+    const restart = advice && (card.kind === "done" || Boolean(card.command));
     const buttons = card.kind === "new"
       ? [small("release-update", UPDATE, (_e, cx) => this.press(cx, "update")), small("release-later", LATER, (_e, cx) => this.press(cx, "later", card.version))]
       : card.kind === "running" ? [] : [
         // the update changed mods under this window: the same card says the restart, and has its button
-        ...(card.kind === "done" && advice ? [small("release-restart", "Restart Herdr", () => run("app.restart"))] : []),
+        ...(restart ? [small("release-restart", "Restart Herdr", () => run("app.restart"))] : []),
         ...(card.kind === "failed" ? [small("release-copy", COPY, (_e, cx) => cx.write_to_clipboard(card.command ?? BY_HAND))] : []),
-        small("release-close", CLOSE, (_e, cx) => { if (card.kind === "done" && advice) closeAdvice(); this.press(cx, "close"); }),
+        small("release-close", CLOSE, (_e, cx) => { if (restart) closeAdvice(); this.press(cx, "close"); }),
       ];
     return v_flex().id("toast-release").w_full().px(12).py(10).gap(6).rounded(RADIUS.card)
       .child(h_flex().w_full().gap(10).items_start()
@@ -89,7 +91,7 @@ export default class Toasts extends View {
       .when(card.lines.length > 0, (el) => el.child(v_flex().w_full().max_h(LINE * NEW_LINES * 2).overflow_hidden()
         .children(card.lines.slice(0, NEW_LINES).map((line) => text(clip(line, NEW_CHARS), t.muted)))))
       .when(Boolean(card.more), (el) => el.child(text(card.more, t.dim)))
-      .when(card.kind === "done" && advice, (el) => el.child(text(ADVICE_BODY, t.dim)))
+      .when(restart, (el) => el.child(text(ADVICE_BODY, t.dim)))
       .when(Boolean(card.error), (el) => el.child(text(card.error, red())))
       .when(buttons.length > 0, (el) => el.child(h_flex().pl(18).gap(8).children(buttons)));
   }

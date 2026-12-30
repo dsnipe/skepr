@@ -38,6 +38,11 @@ describe("the card", () => {
     const next = { current: "0.1.1", newer: { version: "0.1.2", notes: [] } };
     for (const state of ["done", "failed"]) expect(cardOf({ release: next, update: { state, version: "0.1.1", at: now }, now }).title).toBe("Skepr 0.1.2 is out");
   });
+  test("an ended card is over once something newer is installed, or known and put off", () => {
+    const u = { state: "done", version: "0.1.1", at: now, why: "it doesn't answer" };
+    expect(cardOf({ release: { current: "0.1.2" }, update: u, now })).toBeNull();
+    expect(cardOf({ release: { current: "0.1.1", newer: { version: "0.1.2", notes: [] } }, later: "0.1.2", update: u, now })).toBeNull();
+  });
   test("a job that went silent counts as failed", () => {
     expect(updateOf({ state: "running", version: "0.1.1", beat: now - 120_000 }, now).state).toBe("failed");
   });
