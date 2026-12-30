@@ -90,7 +90,7 @@ export function PlacesColumn({ children }: { children: ReactNode }) {
 export function ChatColumn({ children }: { children: ReactNode }) {
   const focus = useStore((s) => focusHere(s.ui, s.snap))
   return (
-    <div className="flex min-w-0 overflow-hidden *:min-w-(--chat-open)" inert={focus}>
+    <div data-chat-column className="flex min-w-0 overflow-hidden *:min-w-(--chat-open)" inert={focus}>
       {children}
     </div>
   )

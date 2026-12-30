@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { keysTerm, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
+import { parseHTML } from 'linkedom'
+import { keysReach, keysTerm, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
 
 // #786: a Claude Code or Codex tab switched to Chat kept showing its terminal: the Assistant's Chat | Terminal rule
 // matched it too, its chat key being its terminal
@@ -48,4 +49,59 @@ test("keys typed in the hidden typing box are the box's; Ctrl+` still goes back 
   expect(typedInBox({ target: box, ctrlKey: true, key: '`' })).toBe(false)
   expect(typedInBox({ target: other, ctrlKey: false, key: 'Escape' })).toBe(false)
   expect(typedInBox({ target: null, ctrlKey: false, key: 'a' })).toBe(false)
+})
+
+// SF-286: where the focus is and what is on top decide, never a list of screens
+const chrome = `<nav><button id="row">shop-site</button></nav>
+<div data-chat-column><button id="tab">Terminal</button><div data-term-inplace="c:vm:shop" id="screen"><span id="cell">$</span></div>
+<input id="own-input"><div contenteditable="true" id="own-editable"></div><div role="menu"><button id="item">Rename</button></div></div>
+<aside><input id="side-input"><button id="side-button">Accept</button></aside>`
+
+/** a page of that layout plus `extra`; `top`: the id of what a pointer at the terminal's middle would hit */
+function page(extra = '', { top = 'cell', menu = false } = {}) {
+  const { document } = parseHTML(`<html><body>${chrome}${extra}</body></html>`)
+  if (!menu) document.querySelector('[role=menu]')!.remove()
+  const screen = document.getElementById('screen') as any
+  if (screen) screen.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 })
+  ;(document as any).elementFromPoint = () => document.getElementById(top)
+  const reach = (id?: string) => keysReach((id ? document.getElementById(id) : document.body) as any, 'c:vm:shop', document as any)
+  return reach
+}
+
+test('keys reach the terminal while nothing else is focused, or the focus is in its own column', () => {
+  expect(page()()).toBe(true)
+  expect(page()('tab')).toBe(true)
+  expect(page()('screen')).toBe(true)
+})
+
+test('a field keeps its keys, in the column or beside it', () => {
+  for (const id of ['own-input', 'own-editable', 'side-input']) expect(page()(id)).toBe(false)
+})
+
+test('the focus beside the terminal keeps its keys: a side panel, the sidebar', () => {
+  expect(page()('side-button')).toBe(false)
+  expect(page()('row')).toBe(false)
+})
+
+test('a menu keeps its keys, and an open menu or modal keeps them wherever the focus is', () => {
+  expect(page('', { menu: true })('item')).toBe(false)
+  expect(page('', { menu: true })()).toBe(false)
+  expect(page('<div role="dialog" aria-modal="true">New task</div>')()).toBe(false)
+  expect(page('<div role="alertdialog">Sure?</div>')()).toBe(false)
+})
+
+test('a screen nobody named: covering the terminal, or in its place, it gets no keys taken from it', () => {
+  const fresh = '<section id="brand-new"><textarea id="field"></textarea><button id="ok">OK</button></section>'
+  expect(page(fresh)('field')).toBe(false)
+  expect(page(fresh)('ok')).toBe(false)
+  // covering it, the focus nowhere
+  expect(page(fresh, { top: 'brand-new' })()).toBe(false)
+  // in its place: the terminal is not on the page at all
+  const { document } = parseHTML(`<html><body>${fresh}</body></html>`)
+  expect(keysReach(document.body as any, 'c:vm:shop', document as any)).toBe(false)
+})
+
+test('a terminal shown for another chat is not this one', () => {
+  const { document } = parseHTML(`<html><body>${chrome}</body></html>`)
+  expect(keysReach(document.body as any, 't:t6', document as any)).toBe(false)
 })
