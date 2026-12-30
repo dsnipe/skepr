@@ -37,7 +37,7 @@ Skepr is a team of coding agents inside the Herdr app and in your browser: you s
 - Tasks now shows what needs you and what is running or next: Waits on you, with questions, work to accept and stuck tasks, the oldest and most blocking first.
 - It has two views: an overview with a line for each project at work, and the list of tasks. Each waiting row says who it is from, and queued tasks show three dots, so working ones stand out.
 - You can answer a question, permission or plan right in its row, and a worker's question shows whole in the Assistant's chat with a suggested answer.
-- A task opens in its own dialog over the window, so you can watch its chat, terminal, pull request, artifacts and browser.
+- A task opens in its own dialog over the window, so you can watch its chat, terminal, pull request and artifacts.
 - You can add a task by hand, give it a priority, and see in what order queued tasks will start.
 - New tasks now also wait while the processor of their machine has a long queue, and one switch turns all waiting for a busy machine off.
 - Reviewers check every task in the same steps: each finding comes with its proof, and the review says for each thing you asked for whether it was met. Instructions you edited stay yours.
@@ -136,7 +136,7 @@ Skepr is a team of coding agents inside the Herdr app and in your browser: you s
 - Cards that wait at the same time now come oldest first.
 - The Artifacts panel opens however many artifacts there are, showing the newest 50 with "Show more".
 - Lists and counts in the window no longer stay stale after a read hangs or the top bar is redrawn.
-- Herdr's window no longer fills its memory while it stays open, and an update takes up less than half as much of it as before. After an update that changed the window, Skepr says when a restart of the window is a good idea, with a button for it; your agents keep running. If memory does run out, you now read what to do instead of an error.
+- Herdr's window no longer fills its memory while it stays open. After an update that changed the window, Skepr says when a restart of the window is a good idea, with a button for it; your agents keep running. If memory does run out, you now read what to do instead of an error.
 - A web app whose service froze comes back by itself, and an update no longer mixes old and new code in a running command.
 - A change in Settings is no longer sometimes missed, and the web app's link, the secrets machine and a space's branch show as soon as they are known.
 - Installing on Linux now works without systemd, and says what is missing when Bun or Chrome can't be installed. Installing again after an uninstall keeps the layout you had changed.
