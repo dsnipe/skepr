@@ -70,7 +70,11 @@ import { guardStart } from "./host-full-view.js";
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
-const LEAN_ROWS = 12, LEAN_FOR = 30000; // SF-124: rows a part draws after a cut-off render, and for how long
+// SF-294: a long part draws PAGE rows, all parts together ALL, and each "Show N more" adds PAGE to its part. SF-124: after a cut-off render, for
+// LEAN_FOR, a part draws at most LEAN_ROWS and all parts together LEAN_ALL, halved by each further cut.
+const PAGE = 30, ALL = 150, LEAN_ROWS = 12, LEAN_ALL = 48, LEAN_FOR = 30000;
+// never behind "N more": a task that needs the person, is ready, or is being worked on or merged
+const NEVER_CUT = new Set(["needs", "ready", "merging", "working"]);
 const USUAL_WEEK = USUAL_DAYS * 86400000; // the window core/project-view.js's usualTime reads
 const DONE_SHOWN = 5; // Done rows a group shows before "Show N more"
 const NOTHING_NOW = "Nothing running or queued. Later work is in Plan.";
@@ -171,6 +175,10 @@ export default class Tasks extends View {
     this.menuAt = askedBefore("tasks.menureq");
     if (shared("tasks.menuopen")) setShared("tasks.menuopen", null); // left over if the app quit with More open
     this.allDone = saved("alldone");
+    this.extra = new Map(); // a part's key -> rows "Show N more" added to it
+    // A cut-off render (render()) is followed by a lean one at once: nothing else may redraw the panel for a while. A
+    // timer never runs during a render, so `rendering` still true here says one was cut off. It gives up after a few.
+    every(cx, 1000, (cx) => { if (this.rendering && (this.cuts ?? 0) < 4) cx.notify(); });
     // Waits on you is open unless the person closed it, by scope ("" every project; a project's key; a goal's),
     // remembered (SF-88).
     this.waitsClosed = saved("waitsclosed");
@@ -422,14 +430,22 @@ export default class Tasks extends View {
   // Herdr cuts off a render that takes too long ("interrupted"): one render reads terminals(),
   // agents(), panes() and each space's coordinator tab once (this.frame, live.js), not once per row.
   // SF-124: Herdr stops a render that runs too long, and a stopped render runs no `finally`, so `rendering` still true at
-  // the next render says the last one was cut off. Then the list view draws lean for a while: at most
-  // LEAN_ROWS rows a part and "N more" under them, never the error again.
+  // the next render says the last one was cut off. Then every view draws lean for a while: at most
+  // LEAN_ROWS rows a part (LEAN_ALL in all) and "N more" under them, never the error again.
   render(cx) {
     this.frame = {};
     const at = Date.now();
-    if (this.rendering) this.leanUntil = at + LEAN_FOR;
+    if (this.rendering) {
+      this.cuts = at < (this.leanUntil ?? 0) ? this.cuts + 1 : 1;
+      this.leanUntil = at + LEAN_FOR;
+      this.extra.clear(); // what was opened may be why it was cut off: not drawn again by itself
+    }
     this.rendering = true;
-    try { return inRender(() => this.draw(cx)); }
+    try {
+      const out = inRender(() => this.draw(cx));
+      if (!this.lean()) this.cuts = 0;
+      return out;
+    }
     finally { this.frame = null; this.rendering = false; }
   }
 
@@ -451,8 +467,58 @@ export default class Tasks extends View {
 
   lean() { return Date.now() < (this.leanUntil ?? 0); }
 
+  // The items of a part that are drawn, and how many wait behind "N more". of(item): its placed task, if it is one.
+  slice(key, items, of = (p) => p) {
+    const lean = this.lean();
+    // what "Show N more" added is over the limit for all parts
+    const first = Math.min(lean ? LEAN_ROWS : PAGE, this.left), cap = first + (lean ? 0 : this.extra.get(key) ?? 0);
+    const shown = [];
+    let used = 0, cut = 0;
+    for (const x of items) {
+      const p = of(x);
+      // the task just added shows selected, however far down its list
+      if (p && (NEVER_CUT.has(p.section) || this.isAdded(p.list.machine, p.list.folder, refOf(p.list, p.task)))) shown.push(x);
+      else if (used < cap) { used++; shown.push(x); }
+      else cut++;
+    }
+    this.left -= Math.min(used, first);
+    return { shown, cut };
+  }
+
+  // A part's rows, only the drawn ones made, and its "Show N more" (or "Show less").
+  part(key, items, draw, t, of) {
+    const { shown, cut } = this.slice(key, items, of);
+    const rows = shown.map(draw);
+    const more = this.moreLine(key, t, { cut, less: this.extra.has(key) && items.length > PAGE });
+    if (more) rows.push(more);
+    return rows;
+  }
+
+  // Under a part's rows: cut (rows past its cap), hidden (Done rows past the newest few); less: it was opened.
+  moreLine(key, t, { cut, hidden = 0, less = false }) {
+    if (cut && this.lean()) return h_flex().flex_none().h(24).px(8).items_center().text_size(TEXT.label).text_color(t.dim).child(`${cut + hidden} more, shown in full again shortly`);
+    const rest = cut + hidden;
+    if (!rest && !less) return null;
+    const link = (id, words, go) => h_flex().id(id).h(28).px(8).items_center().rounded(RADIUS.card).cursor_pointer()
+      .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        go();
+        try { localStorage.setItem("alldone", JSON.stringify([...this.allDone])); } catch {}
+        cx.notify();
+      })
+      .child(words);
+    return h_flex().flex_none().pl(24).gap(8)
+      .when(rest > 0, (el) => el.child(link(`more-${key}`, `Show ${rest} more`, () => {
+        if (cut) this.extra.set(key, (this.extra.get(key) ?? 0) + PAGE);
+        if (hidden) this.allDone.add(key);
+      })))
+      .when(less, (el) => el.child(link(`less-${key}`, "Show less", () => { this.extra.delete(key); this.allDone.delete(key); })));
+  }
+
   draw(cx) {
     spaceAt = null;
+    // rows left for all parts together
+    this.left = this.lean() ? LEAN_ALL >> Math.min((this.cuts || 1) - 1, 3) : ALL;
     const t = theme();
     // A toast's "needs you" (inbox.js showInbox): Needs you opens.
     const show = shared("tasks.show");
@@ -626,9 +692,10 @@ export default class Tasks extends View {
     // What rows say of where they are: their space, never their machine (SHEP-98: a quiet detail);
     // by space, nothing (the headings say it). For you's space rows sit under their heading (bare).
     this.names = filter === "all" && by === "space" ? { machine: false, space: false } : { machine: false, space: true };
-    // A status's rows, made only when shown (by status, or its chip).
-    const rowsOf = { needs: needRows, automations: autos.map(([l, a]) => this.autoRow(l, a, placed, t)) };
-    const rowsFor = (s) => (rowsOf[s] ??= tasksOf[s].map((p) => this.row(p, t)));
+    // Rows are made only when drawn (part(), group()).
+    const taskRow = (p) => this.row(p, t);
+    const autoDraw = ([l, a]) => this.autoRow(l, a, placed, t), autoOf = () => null;
+    let autoRows = autos; // [] once a view has shown them, or shows none
     // Searching, every group shows whole and open (folded or not).
     const open = Boolean(q);
     const note = (text) => div().px(18).py(28).text_center().text_size(TEXT.label).text_color(t.dim).child(text);
@@ -662,40 +729,41 @@ export default class Tasks extends View {
     if (!expanded) { this.answerable = []; this.reqH = 0; this.askSeen = null; this.pruneOpen(cx); }
     const body = [];
     let hidden = false; // the list grouped For you shows Automations and Archived itself
-    if (this.pick) { hidden = true; rowsOf.automations = []; this.names = { machine: true, space: true }; body.push(this.pickView(picks, t)); }
+    if (this.pick) { hidden = true; autoRows = []; this.names = { machine: true, space: true }; body.push(this.pickView(picks, t)); }
     else if (this.archivedOpen) { this.names = { machine: true, space: true }; body.push(this.archivedView(found, q, t)); }
     else if (filter !== "all") {
-      const rows = rowsFor(filter);
+      const rows = filter === "needs" ? needRows : filter === "automations" ? this.part("automations", autos, autoDraw, t, autoOf)
+        : this.part(`filter-${filter}`, tasksOf[filter], taskRow, t);
       const what = filter === "needs" ? "tasks that need you" : filter === "automations" ? "automations" : `${STATUS[filter]} tasks`;
       // (empty and not searched: a status asked for by name, or its last task gone)
       if (rows.length) body.push(v_flex().flex_none().gap(1).children(rows));
       else if (q) body.push(note(`No ${what} match “${q}”.`));
       else if (this.ready) body.push(note(`No ${what}.`));
     }
-    else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; rowsOf.automations = []; }
+    else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; autoRows = []; }
     else if (!q && by === "you") {
       const inPlaced = new Set(placed);
       body.push(...this.listView({ entries, scoped, everywhere, shelved: found, needList, ready: tasksOf.ready, truth, scope, goal: goalFilter ? goal : null,
-        pinned: pinned.filter((p) => inPlaced.has(p) && p.section !== "ready"), sorted, autos: rowsOf.automations, live, waitsShown: waits.items.length }, t, cx, note));
-      hidden = true; rowsOf.automations = [];
+        pinned: pinned.filter((p) => inPlaced.has(p) && p.section !== "ready"), sorted, autos, autoDraw, autoOf, live, waitsShown: waits.items.length }, t, cx, note));
+      hidden = true; autoRows = [];
     } else {
       const rest = placed.filter((p) => !isPin(p) && p.section !== "ready");
-      // Pinned first, in status order; every one shows (Done ones too). Needs you and Ready are the pinned row's.
+      // Pinned first, in status order (Done ones too). Needs you and Ready are the pinned row's.
       const placedSet = new Set(placed);
       const pins = pinned.filter((p) => placedSet.has(p) && p.section !== "ready");
-      if (pins.length) body.push(this.group("pinned", "Pinned", sorted(pins).map((p) => this.row(p, t)), t, { open }));
+      if (pins.length) body.push(this.group("pinned", "Pinned", sorted(pins), t, { open }));
       if (by === "you") {
         // Searching: what matches, by the summary's buckets, then Done.
         const all = buckets(scoped, text, { dark: settings()?.dark !== false, on: addon, fold: loose });
         body.push(...this.restWork(all, rest.filter((p) => p.section !== "done"), lists, bucket, sorted, open, t));
         const done = tasksOf.done.filter((p) => !isPin(p));
-        if (done.length) body.push(this.group("done", STATUS.done, done.map((p) => this.row(p, t)), t, { open, done: done.length }));
+        if (done.length) body.push(this.group("done", STATUS.done, done, t, { open, done: done.length }));
       } else if (by === "status") {
         for (const s of ORDER.slice(1, -1)) {
           if (s === "ready") continue;
           const ps = tasksOf[s].filter((p) => !isPin(p));
           // A group shows only when it holds something.
-          if (ps.length) body.push(this.group(s, STATUS[s], ps.map((p) => this.row(p, t)), t, { open, done: s === "done" ? ps.length : 0 }));
+          if (ps.length) body.push(this.group(s, STATUS[s], ps, t, { open, done: s === "done" ? ps.length : 0 }));
         }
       } else {
         // A space's group: its tasks in status order, the machine quiet after its name when two machines have a
@@ -717,20 +785,20 @@ export default class Tasks extends View {
         for (const { l, sp, ps: mine } of all) {
           const ps = sorted(mine), own = !sp.id || spaceOf(l).id === sp.id ? "" : `:${sp.id}`;
           const twin = all.some((o) => o.sp.name === sp.name && (o.l.machine ?? null) !== (l.machine ?? null));
-          body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}${own}`, sp.name, ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
+          body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}${own}`, sp.name, ps, t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
         }
       }
     }
     if (view === "list" && !hidden) {
       // Automations: their own group, last.
-      if (rowsOf.automations.length) body.push(this.group("automations", "Automations", rowsOf.automations, t, { open }));
+      if (autoRows.length) body.push(this.group("automations", "Automations", autoRows, t, { open, draw: autoDraw, of: autoOf }));
       // Nothing at all to show (not even a wait): say so once (never "yet"), and where later work went.
       const onlyLater = later.length > 0 && !placed.length && !needList.length && !autos.length;
       if (filter === "all" && (!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
       // Searching, To do matches go last (made before the archived rows, which say their machine and space).
-      const planned = q && later.length ? this.group("later", "Later · in Plan", later.map((p) => this.row(p, t)), t, { open }) : null;
+      const planned = q && later.length ? this.group("later", "Later · in Plan", later, t, { open }) : null;
       // Searching, the archived tasks that match come last, as a group; else a row opens them.
-      if (q && found.length) { this.names = { machine: true, space: true }; body.push(this.group("archived", "Archived", found.map((p) => this.row(p, t)), t, { open })); }
+      if (q && found.length) { this.names = { machine: true, space: true }; body.push(this.group("archived", "Archived", found, t, { open })); }
       else if (!q && found.length) body.push(this.archivedLink(found.length, t));
       if (planned) body.push(planned);
       if (q && !body.length && !requests && this.ready) body.push(note(`No tasks match “${q}”.`));
@@ -1079,6 +1147,12 @@ export default class Tasks extends View {
     return e;
   }
 
+  // The spaces' colours, once a render: each shared() is a copy from Herdr, and every task's entry asks.
+  colours() {
+    if (!this.frame) return shared("space.colors");
+    return (this.frame.colours ??= shared("space.colors") ?? {});
+  }
+
   // A list's tasks by their number, once a render.
   byNumber(list) {
     if (!this.frame) return tasksById(list);
@@ -1091,7 +1165,7 @@ export default class Tasks extends View {
     const { list, task } = p, m = list.machine ?? "";
     const own = spaceOf(list, task.space);
     return { id: `${m}:${refOf(list, task)}`, list: `${m}:${list.folder}`, space: task.space ?? null, folder: list.folder, name: own.name,
-      colour: spaceColour(shared("space.colors")?.[own.id]),
+      colour: spaceColour(this.colours()?.[own.id]),
       state: task.state, priority: priorityOf(task.priority), holds: task.state === "running" && p.live.length > 0, held: task.held ?? null, after: task.state === "done" ? [] : afterIds(list, task, list.machine, this.byNumber(list)), slots: list.slots ?? null,
       goal: goalKey(task.goal), doneToday: task.state === "done" && isToday(task.done_at), answeredAt: task.answered_at ?? 0, merging: p.section === "merging", readyIn: readyIn(p),
       position: task.position ?? 0, queuedAt: task.queued_at ?? 0, startsAt: task.scheduled_for ?? 0, startedAt: task.started ?? 0, reopenedAt: task.reopened_at ?? 0,
@@ -1216,7 +1290,7 @@ export default class Tasks extends View {
           .child(svg("mods/workspace-chrome/x.svg").size(13).flex_none()))
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(`From Insights · ${this.pick.label}`))
         .child(div().flex_none().text_color(t.dim).child(ps.length < all ? `${ps.length} of ${all}` : String(ps.length))))
-      .children(ps.map((p) => this.row(p, t)))
+      .children(this.part("picked", ps, (p) => this.row(p, t), t))
       .when(ps.length < all, (el) => el.child(note(`${all - ps.length} of them ${all - ps.length === 1 ? "isn't" : "aren't"} in this panel: deleted, or on a machine that isn't connected.`)));
   }
 
@@ -1232,7 +1306,7 @@ export default class Tasks extends View {
           .child(svg("mods/workspace-chrome/chevron-left.svg").size(14).flex_none()))
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child("Archived"))
         .child(div().flex_none().text_color(t.dim).child(ps.length ? String(ps.length) : "")))
-      .children(ps.map((p) => this.row(p, t)))
+      .children(this.part("archive-view", ps, (p) => this.row(p, t), t))
       .when(!ps.length, (el) => el.child(note(q ? `No archived tasks match “${q}”.` : "No archived tasks. Done tasks come here on their own.")))
       .child(note("Archived tasks keep their chat and summary. Search finds them too."));
   }
@@ -1257,11 +1331,19 @@ export default class Tasks extends View {
   // name). top: For you's heading, a step above the others (its label brighter and larger: the
   // list's first thing to read). onFold: what a click on the heading does instead of folding it
   // (For you's opened Done goes back to its count).
-  group(key, label, rows, t, { done = 0, open = false, note = null, top = false, count = rows.length, onFold = null, plain = false } = {}) {
+  group(key, label, items, t, { done = 0, open = false, note = null, top = false, count = items.length, onFold = null, plain = false, draw = (p) => this.row(p, t), of } = {}) {
     const shut = !open && !onFold && this.shut(key);
     const all = open || this.allDone.has(key);
-    const cut = !all && done > DONE_SHOWN ? done - DONE_SHOWN : 0;
-    const shown = cut ? rows.slice(0, rows.length - cut) : rows;
+    const hidden = !all && done > DONE_SHOWN ? done - DONE_SHOWN : 0;
+    // a folded group makes no rows
+    const rows = [];
+    let more = null;
+    if (!shut) {
+      const base = hidden ? items.slice(0, items.length - hidden) : items;
+      const { shown, cut } = this.slice(key, base, of);
+      rows.push(...shown.map(draw));
+      more = this.moreLine(key, t, { cut, hidden, less: (this.extra.has(key) && base.length > PAGE) || (!open && all && done > DONE_SHOWN) });
+    }
     return v_flex().flex_none().gap(1)
       // a step of room over each group, so groups read as sections (as the web's)
       .pt(6)
@@ -1279,15 +1361,7 @@ export default class Tasks extends View {
             .when(!top, (el) => el.font_medium().text_color(t.muted)).child(label))
           .when(Boolean(note), (el) => el.child(div().flex_none().text_color(t.dim).child(plain ? note : `· ${note}`)))
           .when(Boolean(count), (el) => el.child(div().flex_none().text_color(t.dim).child(String(count))))))
-      .when(!shut, (el) => el.children(shown)
-        .when(cut > 0 || (!open && all && done > DONE_SHOWN), (el) => el.child(h_flex().id(`more-${key}`).h(28).pl(32).pr(8).items_center().rounded(RADIUS.card).cursor_pointer()
-          .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => {
-            if (all) this.allDone.delete(key); else this.allDone.add(key);
-            try { localStorage.setItem("alldone", JSON.stringify([...this.allDone])); } catch {}
-            cx.notify();
-          })
-          .child(all ? "Show less" : `Show ${cut} more`))));
+      .when(!shut, (el) => el.children(rows).when(Boolean(more), (el) => el.child(more)));
   }
 
   // The work under the summary's dim line, by the summary's buckets (SF-47). A heading shows only where it tells rows
@@ -1308,9 +1382,9 @@ export default class Tasks extends View {
     const shown = all.filter((b) => by.has(b.key));
     return shown.map((b) => {
       const spaces = [...by.get(b.key).values()];
-      const rows = (ps) => sorted(ps).map((p) => this.row(p, t, true));
-      const inside = () => (spaces.length < 2 ? rows(spaces[0].ps)
-        : spaces.map((s) => this.spaceGroup(s.list, rows(s.ps), t, machines.get(s.name).size > 1 ? machineName(s.list.machine) : null, s.of)));
+      const rows = (s) => this.part(`rest-${b.key}-${s.list.machine ?? ""}:${s.list.folder}:${s.of ?? ""}`, sorted(s.ps), (p) => this.row(p, t, true), t);
+      const inside = () => (spaces.length < 2 ? rows(spaces[0])
+        : spaces.map((s) => this.spaceGroup(s.list, rows(s), t, machines.get(s.name).size > 1 ? machineName(s.list.machine) : null, s.of, s.ps.length)));
       if (shown.length < 2 && !searching) return v_flex().flex_none().gap(1).pt(6).children(inside());
       return this.bucketGroup(b, spaces.reduce((n, s) => n + s.ps.length, 0), spaceOf(spaces[0].list, spaces[0].of), inside, t);
     });
@@ -1336,7 +1410,7 @@ export default class Tasks extends View {
   // For you: a space's name over its other work (Skepr's SpaceHeading): its emoji (else #) where
   // the rows' dots are, its name, its machine quieter (note), its count. A click opens the space
   // (its chat); a list no space works in is just its name.
-  spaceGroup(list, rows, t, note, space) {
+  spaceGroup(list, rows, t, note, space, count) {
     const sp = spaceOf(list, space);
     const icon = shared("spaces-chat")?.icons?.[sp.id] ?? null;
     const key = `space-${list.machine ?? ""}:${list.folder}:${sp.id ?? ""}`;
@@ -1349,7 +1423,7 @@ export default class Tasks extends View {
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
           .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(sp.name))
           .when(Boolean(note), (el) => el.child(div().flex_none().text_color(t.dim).child(`· ${note}`)))
-          .child(div().flex_none().text_color(t.dim).child(String(rows.length)))))
+          .child(div().flex_none().text_color(t.dim).child(String(count)))))
       .children(rows);
   }
 
@@ -1581,7 +1655,7 @@ export default class Tasks extends View {
   // The task list grouped For you (SF-87; SF-40's project view for every project): Pinned, Working with each task's time,
   // Next in the order it will start (a held one under what holds it), Done today folded, then Automations and Archived.
   // What waits on the person is the pinned row's, never here too. With every project shown, rows say their project.
-  listView({ entries, scoped, everywhere, shelved, needList, ready, truth, scope, goal = null, pinned, sorted, autos, live, waitsShown }, t, cx, note) {
+  listView({ entries, scoped, everywhere, shelved, needList, ready, truth, scope, goal = null, pinned, sorted, autos, autoDraw, autoOf, live, waitsShown }, t, cx, note) {
     const byId = new Map(everywhere.map((p) => [this.entry(p).id, p]));
     // only what the usual time reads of the archived Done ones, not an entry each (SF-73)
     const usual = this.usualOf(scoped, shelved);
@@ -1596,15 +1670,13 @@ export default class Tasks extends View {
       .child(h_flex().w(14).h(14).flex_none())
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(goal.name))
       .child(div().flex_none().text_color(t.dim).child(goalWords(goal))));
-    if (pinned.length) out.push(this.group("pinned", "Pinned", sorted(pinned).map((p) => this.row(p, t)), t, {}));
-    const cap = this.lean() ? LEAN_ROWS : Infinity;
-    const more = (n) => (n > 0 ? [h_flex().flex_none().h(24).px(8).items_center().text_size(TEXT.label).text_color(t.dim).child(`${n} more, shown in full again shortly`)] : []);
+    if (pinned.length) out.push(this.group("pinned", "Pinned", sorted(pinned), t, {}));
     const run = working(mine, waiting).map((e) => [e, byId.get(e.id)]).filter(([, p]) => p);
-    if (run.length) out.push(this.projectPart("working", "Working", String(run.length), [...run.slice(0, cap).map(([e, p]) => this.runningRow(p, e, usual, t, where(p))), ...more(run.length - cap)], t));
+    if (run.length) out.push(this.projectPart("working", "Working", String(run.length), run.map(([e, p]) => this.runningRow(p, e, usual, t, where(p))), t));
     const queue = queueRows(mine, waiting);
     const queued = queue.filter((r) => byId.has(r.entry.id));
-    const next = queued.slice(0, cap).map((r) => { const p = byId.get(r.entry.id); return this.queuedRow(p, r, queueWords(r, queue, entries, waiting, usual), t, where(p)); });
-    next.push(...more(queued.length - cap));
+    const next = this.part("next", queued, (r) => { const p = byId.get(r.entry.id); return this.queuedRow(p, r, queueWords(r, queue, entries, waiting, usual), t, where(p)); },
+      t, (r) => byId.get(r.entry.id));
     const blocked = queue.filter((r) => r.kind === "blocked").length;
     if (next.length) out.push(this.projectPart("next", "Next", [`${queue.length - blocked} in order`, blocked ? `${blocked} blocked` : ""].filter(Boolean).join(" · "), next, t));
     const done = doneToday(mine).map((e) => byId.get(e.id)).filter(Boolean);
@@ -1617,9 +1689,9 @@ export default class Tasks extends View {
           .child(h_flex().w(14).h(14).flex_none())
           .child(div().flex_1().child(`Done today ${done.length}`))
           .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)))
-        .when(open, (el) => el.children([...done.slice(0, cap).map((p) => this.row(p, t, Boolean(scope))), ...more(done.length - cap)])));
+        .when(open, (el) => el.children(this.part("today", done, (p) => this.row(p, t, Boolean(scope)), t))));
     }
-    if (autos.length) out.push(this.group("automations", "Automations", autos, t, {}));
+    if (autos.length) out.push(this.group("automations", "Automations", autos, t, { draw: autoDraw, of: autoOf }));
     if (!run.length && !next.length && !done.length && !pinned.length && !waitsShown && this.ready)
       out.push(note(goal && !goal.total ? "No tasks yet" : NOTHING_NOW));
     if (shelved.length) out.push(this.archivedLink(shelved.length, t));

@@ -101,6 +101,9 @@ by two buttons at the header's right: **Projects overview** (layers) and **Task 
   they don't fit. A ring picks its project (the header's scope follows), again or All projects clears it. Below the strip:
   **Working** (with each task's project when all are shown), **Next** in the order it will start with blocked tasks
   in place ("3 in order · 1 blocked"), and **Done today**, folded. A picked project's goal line ("Goal · 1 of 2") stays.
+- **Long parts** (any group, chip, search, Pinned or Archived) show 30 rows (150 in all) and **Show N more**, which adds 30; a task that
+  needs you, is ready or is working is never behind it, and counts are of every task. Folded groups cost nothing. If Herdr
+  cuts a render off (a very busy computer), the panel redraws itself with fewer rows for half a minute.
 - **Rings** are slots, not tokens: the green arc is the share of "Tasks at once" taken; amber, full, means queued work waits for a
   slot; an empty track is nothing running. Unknown slots: a dashed ring and "2 running". Sizes follow the panel's width (22, 25
   or 28 px in the overview rows; 16–18 in the strip).
