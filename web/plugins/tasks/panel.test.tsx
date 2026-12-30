@@ -23,7 +23,21 @@ const { renderToStaticMarkup } = await import('react-dom/server')
 const { scopeNow, rowGoal, goalsOn, GoalEnd, phoneLines, buckets, Calm, DoneLine, entryOf, HeldGlyph, isHeld, lineShows, nextLine, PlanButton, phoneRest, planCount, headerPlanCount, Summary, ListWarnings } = await import('./panel.tsx')
 const { filteredGroups, getState, setUI, shownGroups } = await import('@client/kernel.ts')
 const { BoardCard, WordsCard, answerOf, answersInPlace } = await import('./words.tsx')
+const { BriefText } = await import('./brief.tsx')
+const { namedPath, readLink } = await import('@core/file-links.js')
 const text = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/<[^>]*>/g, '')
+
+test('a Brief link uses its task’s remote machine and checkout, even without a worker chat', () => {
+  const task = { id: 'vm-demo:SHOP-1', on: 'vm-demo', taskFolder: '/repo/shop', worktreeFolder: '/worktrees/shop-1' }
+  const message = '[Source](src/main.rs:12)'
+  const props = BriefText({ text: message, task: task as never }).props
+  expect(props.text).toBe(message)
+  expect(props.source).toEqual({ machine: 'vm-demo', folder: '/worktrees/shop-1' })
+  const link = readLink('src/main.rs:12')
+  expect(link?.kind === 'file' && namedPath(link.path, props.source.folder)).toBe('/worktrees/shop-1/src/main.rs')
+  const unstarted = BriefText({ text: message, task: { ...task, worktreeFolder: undefined } as never }).props
+  expect(unstarted.source.folder).toBe('/repo/shop')
+})
 
 // SF-136: a damaged or lost task list is said on top of the panel
 test('lists that can not be read are said, nothing when all can', () => {

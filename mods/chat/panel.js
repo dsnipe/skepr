@@ -25,7 +25,7 @@
 // empty.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, TextView } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay, closeOverlay } from "herdr";
 import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, unstarted, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
@@ -35,6 +35,7 @@ import { button, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { artifactCli, openViewer } from "./artview.js";
 import { literal } from "./core/chat-view.js";
+import { linkedMarkdown } from "./file-links.js";
 import { briefView, NO_BRIEF } from "./core/task-brief.js";
 import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
@@ -361,7 +362,7 @@ export class PanelHost {
       .child(this.shownBrief?.error ?? (want ? "Reading the brief…" : "Pick a task to see its brief."));
     const changed = v.changed ? div().id("task-brief-changed").flex_none().text_size(TEXT.label).text_color(t.muted).child(v.changed) : null;
     const long = v.brief.length > LONG_BRIEF;
-    const text = v.brief ? TextView.markdown("task-brief-text", literal(v.brief)).selectable(true)
+    const text = v.brief ? linkedMarkdown("task-brief-text", literal(v.brief), this.shownBrief)
       : div().id("task-brief-none").text_color(t.dim).child(NO_BRIEF);
     const facts = v_flex().id("task-brief-facts").w_full().gap(4).text_size(TEXT.label).text_color(t.muted)
       .children(v.facts.map((f) => this.briefFact(t, f, cx)));
@@ -403,7 +404,7 @@ export class PanelHost {
         : null;
       let shown = null;
       try { shown = JSON.parse(out?.stdout || "null"); } catch {}
-      if (shown && out.code === 0 && !shown.error) next = { view: briefView(shown), machine };
+      if (shown && out.code === 0 && !shown.error) next = { view: briefView(shown), machine, folder: shown.worktree || rec?.worktree || folder };
       else next = { error: `Couldn't read the brief${machine ? ` on ${machine}` : ""}: ${shown?.error || out?.stderr?.trim().split("\n").pop() || "its task wasn't found"}` };
     } finally {
       this.briefOnce.done(n);
