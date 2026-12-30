@@ -2,6 +2,7 @@
 card, whether or not a chat shows the agent right now (a person on the web or a phone still gets it), and the terminal
 stays a way to answer. Runs the real script on a throwaway app home with a fake hc; never the real data/chat-asks."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import importlib.util
 import json
 import os
 import shutil
@@ -195,7 +196,7 @@ class AskHook(unittest.TestCase):
         # seen waits 1 s: three looks and the one at its start. The default 20 s would be 67, however loaded the machine
         self.assertLessEqual(len(self.served()), 6)
         with open(os.path.join(self.asks, "end", ask)) as f:
-            self.assertIn("Codex asks in its terminal", f.read())
+            self.assertIn("so it went back to Codex", f.read())
         self.assertFalse(os.path.exists(os.path.join(self.asks, "req", ask + ".json")), "its card closes")
 
     def test_codex_ask_a_card_shows_waits_for_its_answer(self):
@@ -277,6 +278,52 @@ class AskHook(unittest.TestCase):
         }.items():
             with self.subTest(why):
                 self.cards(req, why)
+
+    def test_what_the_person_always_decides_stays_a_card(self):
+        # accepting, merging, answering for the person, secrets, another agent's keys: never Codex's reviewer's to decide
+        on = self.rollout(self.turn("auto_review"))
+        spec = importlib.util.spec_from_file_location("codex_review", os.path.join(os.path.dirname(HOOK), "codex-review.py"))
+        review = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(review)
+
+        def decides(command, tool="Bash", key="command"):
+            return review.decides({**on, "tool_name": tool, "tool_input": {key: command}})
+        for c in ("herdr-task accept SHOP-2", "/x/bin/herdr-task merge SHOP-2 --folder /tmp/shop", "herdr-task --on vm-demo done SHOP-2",
+                  "herdr-task answer SHOP-2 --ask t1.1.2 --allow", "herdr-task reply SHOP-2 'Yes' --persons-words", "herdr-task review-more SHOP-2",
+                  "cd /tmp/shop && herdr-task accept SHOP-2", "'/x/herdr-task' \"accept\" SHOP-2", "herdr-task \\\n  accept SHOP-2", "python3 -m herdr_task accept SHOP-2",
+                  "herdr-secret run API_KEY -- ./deploy", "herdr-secret env API_KEY --file .env", "hc keys t7 enter", "hc keys vm-demo/t7 down enter",
+                  "gh pr merge 12 --squash", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
+            self.assertFalse(decides(c), c)
+        self.assertFalse(decides("herdr-task accept SHOP-2\n", "write_stdin", "chars"), "typed into a shell it keeps open")
+        for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7",
+                  "herdr-artifact publish /tmp/p --title 'How to accept a task'", "gh pr view 12", "git merge main"):
+            self.assertTrue(decides(c), c)
+        self.assertTrue(decides("+ run herdr-task accept SHOP-2", "apply_patch"), "a file that only says so")
+
+    ACCEPT = {"command": "herdr-task accept SHOP-2"}
+
+    def test_the_persons_own_decision_never_falls_to_codexs_reviewer(self):
+        # no decision from the hook means the reviewer decides in such a turn: an unread card waits on, and one sent back
+        # to the terminal or left to its end is refused
+        for turn in ([self.turn("auto_review")], [self.turn("auto_review"), self.switched("user")]):
+            p = self.start(req={**self.rollout(*turn), "tool_input": self.ACCEPT}, HERDR_ASK_SEEN_WAIT="1")
+            ask = self.waiting()
+            self.assertIsNotNone(ask)
+            time.sleep(3)
+            self.assertIsNone(p.poll(), "unread: it still waits for the person")
+            open(os.path.join(self.asks, "ans", ask + ".json"), "w").close()   # "Answer in terminal"
+            self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT}, HERDR_ASK_WAIT="1")
+        self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        # the person's own answer goes through as it is
+        p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT})
+        with open(os.path.join(self.asks, "ans", self.waiting() + ".json"), "w") as f:
+            f.write(ALLOW)
+        self.assertEqual(json.loads(self.out(p)), json.loads(ALLOW))
+
+    def test_with_the_setting_off_an_accept_goes_back_to_the_terminal_as_before(self):
+        p = self.start(req={**self.rollout(self.turn("user")), "tool_input": self.ACCEPT}, HERDR_ASK_SEEN_WAIT="1")
+        self.assertEqual(self.out(p), b"")
 
     def test_without_its_helper_a_card(self):
         # a copy of the hook alone (an old sync): it can't tell, so the person is asked

@@ -306,14 +306,17 @@ the folder. Who answers is Codex's own setting; you change it with `/permissions
 **To have fewer questions**, pick *Approve for me*. Skepr never turns it on for you, and while it is on it allows nothing itself: it
 steps aside, and Codex's reviewer says yes or no.
 
-- A switch counts from the agent's next turn, in Codex and in Skepr. Switched off in the middle of a turn, you get cards at once.
+- A switch counts from the agent's next turn, in Codex and in Skepr. Switched off in the middle of a turn, you get cards at
+  once; one you leave unanswered still goes to Codex's reviewer until that turn ends.
 - **You still get a card** when Skepr can't tell who decides, and for a tool of an app connected to Codex, which can have a reviewer of
   its own. You then answer first; send the card back to the terminal and Codex goes on with its own rules.
 - Codex doesn't come back to you after its reviewer's no, or when the reviewer took too long; to let a refused command through once,
   type `/approve` in Codex. One case asks you all the same: a
   company's managed rule that wants a person for a command. Codex asks that in its terminal, so it is a wait without a card
   (**Answer in the terminal**).
-- Questions, plans, folder trust and accepting or merging a task are always yours, whatever this setting says.
+- **Always yours**, whatever this setting says: questions, plans and folder trust, and a card for a command that accepts, merges or closes
+  a task, answers or speaks for you, gives a review round, uses a secret, presses keys in another agent's terminal or merges a
+  pull request (`gh pr merge`). That card waits until you answer it; sent back to the terminal it is refused, never left to the reviewer. Skepr knows these by the command's words: a guard, not a lock, as a script can hide them.
 - A task's worker runs a short list of its own commands without asking anybody (its status, its proof, its commits, its own reviewer), as before.
 
 Claude Code needs none of this: in its auto mode it decides first, and asks Skepr for a card only when it wants you.
