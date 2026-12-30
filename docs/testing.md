@@ -205,7 +205,8 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
     replies arrive while scrolled up.
   - A stub chat message can carry any Message field (brief, activity, news) to show quiet rows; a question card is a message with a `question` field (kind `Question`, `other`
     true).
-  - For Settings, each settings section needs `level: 'all'` and a text row needs `text: true`, or the page draws blank.
+  - For Settings, give each section a window page's name and `level: 'all'` (else it isn't drawn) and each row a `value`;
+    a free-text row needs `text: true` to get its box.
   - Open a viewer with `?artifact=<id>`, a task with `?task=<id>`. localStorage
     `skepr.lists = {pinned:true,chips:[],at:null}` opens the task in the middle column.
   - A Waits-on-you row offers Answer only when `snapshot.needs` has
