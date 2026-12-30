@@ -90,6 +90,17 @@ if brief:  # a task's agent: its own worktree's name says which task
             done, left, words = "35", "25m", "Fixing two failing tests"
         say("assistant", words + ".")
         herdr_task("status", words, "--done", done, "--left", left)
+elif "--lead" in args:  # the lead of Project A, a session of its own
+    say("user", "Ship the new shop front this week. Split the work between shop-site and shop-api.")
+    say("assistant", NL.join(["I split it between the two repos:", "",
+                              "- **shop-site**: faster search, the sign-in page and the cart",
+                              "- **shop-api**: the order export the cart needs", "",
+                              "Each Assistant runs its own tasks. I'll tell you when something waits on you."]))
+    say("user", "Where do we stand?")
+    say("assistant", "Search is ready for you to accept. Sign-in asks which options to offer. "
+        "The cart and the order export are still being built.")
+elif "--designer" in args:
+    say("assistant", "The sign-in page mock is drawn.")
 elif os.path.basename(cwd) == "shop-site":  # the space's Assistant: its first message is typed to it
     screen(False)
     message = typed()

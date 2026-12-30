@@ -1,8 +1,7 @@
 # Skepr
 
-Mission control for your coding agents in Herdr. Tell a space's Assistant what needs doing: it splits it into tasks,
-each run by its own agent in its own git worktree, and one panel shows which needs you, which is ready and which is
-working.
+Turn your coding agents into a team, right in the Herdr window: a lead for the project, an Assistant for each repo,
+workers, reviewers and roles of your own. You set the direction, answer their questions and accept the work.
 
 **Adding it? Install it, don't copy the folders:** from a clone of this repository run `./install.sh --dry-run`, show
 the person what it says, then run `./install.sh` (a fresh clone goes to the newest release). Besides the layout and
@@ -18,6 +17,8 @@ Skepr 0.1.0, for herdr-app 0.1.12 and herdr-core 0.1.17 or newer.
 ![Skepr](preview.png)
 
 ## What you see
+
+Each task is run by its own agent in its own git worktree, and one list shows what waits on you.
 
 Left to right, on the theme's `canvas` background, no title bar, thin lines between the parts and no frames:
 

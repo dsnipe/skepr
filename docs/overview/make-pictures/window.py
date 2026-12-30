@@ -136,6 +136,15 @@ def add_task(folder, space_id, title, prompt):
        % (shlex.quote(title), folder, space_id, shlex.quote(prompt)))
 
 
+def agent_tab(name, space_id, folder, flag):
+    """A new tab with the stand-in in it, not brought to the front; its terminal's address."""
+    argv = shlex.quote(json.dumps(["claude", flag]))
+    out = sh("herdr-app do tab.new --name %s --space %s --folder /home/demo/work/%s --argv %s --focus false"
+             % (name, space_id, folder, argv))
+    time.sleep(3)
+    return json.loads(out)["terminal"]
+
+
 def story():
     click(700, 927)  # the Assistant's message box, left of the Tasks panel (open in a new window)
     sh("xdotool type --delay 10 'The product search feels slow. Show results while I type, "
@@ -164,8 +173,14 @@ def story():
 
     until("reports from the four tasks", reported)
     sh("hp project new 'Project A' --space shop-site --space shop-api --yes")
+    # The lead, a session of its own, and a session with a role the person gave it.
+    agent_tab("Lead", api, "shop-api", "--lead")
+    designer = agent_tab("Mockups", site, "shop-site", "--designer")
+    sh("hc label %s herdr.own-role=Designer" % shlex.quote(designer))
+    sh("hp project lead project-a --tab 'shop-api#Lead' --yes")
     time.sleep(15)
     click(1350, 395, wait=6)  # the panel's Project A row, for its working tasks
+    click(424, 24, wait=5)  # the lead's small tab, at the far left: its chat, without leaving shop-site
     sh("xdotool mousemove 700 600")
     time.sleep(3)
 
