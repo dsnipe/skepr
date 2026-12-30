@@ -9,7 +9,7 @@ const copied: string[] = []
 const spawned: Promise<unknown>[] = []
 let result = { status: 'ok', path: '/repo/report.md' }
 mock.module('herdr', () => fakeHerdr({
-  appHome: () => '/app', home: () => '/home/demo', theme: () => ({}),
+  appHome: () => '/app', home: () => '/sandbox', theme: () => ({}),
   exec: async (cmd: string, args: string[]) => { commands.push([cmd, args]); return { code: 0, stdout: JSON.stringify(result) } },
 }))
 mock.module('gpui-kit', () => fakeGpuiKit())

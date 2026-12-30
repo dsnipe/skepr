@@ -25,7 +25,7 @@ const { getState, openBrowser, registry, setUI } = await import('./kernel.ts')
 const { AwayRow, awayItem, tabsFor } = await import('./Panel.tsx')
 
 // the voice plugin loads the chat's markdown renderer, which needs a real DOM
-mock.module('../plugins/chat/markdown.tsx', () => ({ Markdown: () => null }))
+mock.module('../plugins/chat/markdown.tsx', () => ({ Markdown: () => null, MarkdownWords: ({ text }: { text: string }) => text }))
 const { voiceNav } = await import('../plugins/voice/client.tsx')
 
 const Icon = () => null

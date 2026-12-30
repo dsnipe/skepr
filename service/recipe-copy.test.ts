@@ -4,7 +4,7 @@
 // No window runs here: the view is installed as herdr-artifact installs it (recipe-view.js, recipe.js, recipe-data.js
 // and a stub artifact.js in one folder), gpui and herdr are stand-ins, and a click runs the button's real handler.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeHerdr } from "./fake-herdr";
@@ -30,8 +30,11 @@ const RECIPE = {
 const dir = mkdtempSync(join(tmpdir(), "recipe-copy-"));
 copyFileSync(join(import.meta.dir, "../mods/artifacts/recipe-view.js"), join(dir, "recipe-view.js"));
 copyFileSync(join(import.meta.dir, "../mods/artifacts/core/recipe.js"), join(dir, "recipe.js"));
+mkdirSync(join(dir, "core"));
+copyFileSync(join(import.meta.dir, "../mods/artifacts/file-links.js"), join(dir, "file-links.js"));
+copyFileSync(join(import.meta.dir, "../mods/artifacts/core/file-links.js"), join(dir, "core/file-links.js"));
 writeFileSync(join(dir, "recipe-data.js"), `export default ${JSON.stringify(RECIPE)};\n`);
-writeFileSync(join(dir, "artifact.js"), "export const asset = (s) => s; export const reply = async () => true;\n");
+writeFileSync(join(dir, "artifact.js"), "export const asset = (s) => s; export const reply = async () => true; export const sourceFolder = '/repo'; export const machine = null;\n");
 const { default: RecipeView } = await import(join(dir, "recipe-view.js"));
 
 let clipboard: string[] = [];
