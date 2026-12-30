@@ -10,6 +10,8 @@ the person what it says, then run `./install.sh` (a fresh clone goes to the newe
 its mods it adds hooks to Claude Code and Codex, an always-on background service (launchd or systemd), helpers in
 `~/.local/bin`, instruction templates and keys, and downloads what it lacks (Bun, agent-browser, Chrome). Where
 Tailscale runs it shares the web app, which can drive your agents, on your tailnet (`skepr web off` stops that).
+With other machines linked in Herdr it copies its tools and instructions to each (the Other machines switch in
+Settings › Machines stops that).
 `skepr uninstall` takes it back out.
 Skepr 0.1.0, for herdr-app 0.1.12 and herdr-core 0.1.17 or newer.
 
@@ -21,7 +23,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
   a voice call, Search and the sidebar's fold button.
-  Then Spaces, grouped by machine ("This computer" first, then each connected machine), Pinned and
+  Then Spaces (once another machine is linked, under a header per machine, "This computer" first), Pinned and
   sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
   or a role you gave) and what it is on; every other space is one line: its emoji and name, who speaks there, and what it
   says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. With the Projects add-on on (it is
@@ -105,7 +107,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 ## Done when
 
 - `skepr doctor` says "whole", and `bin/sync-shared --check` passes.
-- Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces by machine, the tab bar has Tasks,
+- Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces, the tab bar has Tasks,
   Artifacts and More, and there is no bottom row.
 - A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
   and once ready its row has Review, which opens the Accept card.
