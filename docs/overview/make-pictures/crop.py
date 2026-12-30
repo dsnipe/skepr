@@ -1,6 +1,7 @@
 # Cuts the raw screenshots into the pictures of docs/overview.md: python3 crop.py <folder with the raw files>.
 # Raw files: main.png, main-dark.png, card.png, project.png, plan.png (1280x800), phone-chat.png, phone-tasks.png (390x844). Needs Pillow.
 import os
+import shutil
 import sys
 
 from PIL import Image, ImageDraw
@@ -19,6 +20,8 @@ def save(image, name):
 
 
 save(raw("main.png"), "main.png")
+# the listing's picture in herdr.dev's gallery: the same file, in the repository's root
+shutil.copyfile(os.path.join(OUT, "main.png"), os.path.join(OUT, "..", "..", "preview.png"))
 save(raw("main-dark.png"), "main-dark.png")
 save(raw("card.png").crop((881, 0, 1280, 700)), "task-card.png")
 save(raw("project.png").crop((881, 0, 1280, 450)), "tasks-project.png")

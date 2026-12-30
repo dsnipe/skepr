@@ -501,6 +501,17 @@ class Repo(unittest.TestCase):
         self.assertEqual(changelog.load(ROOT)[3], [])
         self.assertIn(changelog.UPSTREAM, open(J("CHANGELOG.md")).read(), "the release command inserts above it")
 
+    def test_the_gallery_listing_has_its_files(self):
+        """herdr.dev reads the root's RECIPE.md (title, first paragraph) and preview.png, the overview's main picture."""
+        recipe, preview = J("RECIPE.md"), J("preview.png")
+        self.assertTrue(os.path.isfile(recipe), "RECIPE.md")
+        self.assertTrue(os.path.isfile(preview), "preview.png")
+        with open(preview, "rb") as a, open(J("docs", "overview", "main.png"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "preview.png is docs/overview/main.png: run make-pictures/crop.py")
+        title, blurb = read("RECIPE.md").split("\n\n")[:2]
+        self.assertEqual(title, "# Skepr")
+        self.assertLessEqual(len(" ".join(blurb.split())), 490, "the gallery cuts a longer blurb")
+
     def test_version_everywhere(self):
         v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "skepr")).read(), re.M).group(1)
         self.assertEqual(v, "0.1.0")

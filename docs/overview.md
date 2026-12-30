@@ -285,6 +285,9 @@ with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat
 python3 docs/overview/make-pictures/crop.py <that folder>
 ```
 
+The same script copies `main.png` to `preview.png` in the repository's root, the picture of the [herdr.dev
+listing](develop.md#the-herdrdev-listing): the two are renewed together, never by hand.
+
 **The window's Tasks** (`overview/tasks-panel.png`) is the mod's own code drawn with the bun tests' gpui stand-ins
 into HTML pages, with made-up data (no window runs it). Write the pages, screenshot each at 380×640 in a task's browser into
 one folder, then put them side by side:

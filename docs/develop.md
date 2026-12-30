@@ -951,5 +951,10 @@ Never point `--root` at the real home for a try, and never start Herdr or herdr-
 
 ## The herdr.dev listing
 
-The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIPE.md` (its picture is `docs/overview/main.png`), `keys.json`.
-herdr.dev reads the recipe's title and first paragraph.
+The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIPE.md`, `preview.png`, `keys.json`.
+herdr.dev lists public repositories with the topic `herdr-layout`; the listing's name is the recipe's title and its
+blurb the first paragraph (cut at about 500 characters).
+
+`preview.png` is `docs/overview/main.png` (the web app with made-up data, 1280×800): `docs/overview/make-pictures/crop.py`
+writes both, so they are renewed together ([how](overview.md#how-the-pictures-are-made)). `test/test_repo.py` holds that
+the two files are the same and that the blurb fits.
