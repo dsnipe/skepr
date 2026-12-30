@@ -42,7 +42,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts. Tasks has a
   projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
   A working task's dot fills like a pie with its % done, and its second line is its ref, what its agent is doing (at
-  most 40 characters) and where it runs. A row that waits for you has a third line: its state, how long and why.
+  most 40 characters), and with every project shown, its project. A row that waits for you has a third line: its state, how long and why.
   A click opens a task in a dialog over the window (under Waits on you, a row with a card opens it in place): its
   dot, id, title and status line over Chat, Brief, Terminal, Pull request (once it has one) and Artifacts (where Herdr
   opens no dialog, it opens in the panel, under a 127px head). A ready task's Review, on its row, opens the Accept card. Artifacts lists agents' reports and draft
