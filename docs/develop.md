@@ -827,11 +827,11 @@ of 1070 s, less whatever running them side by side saves); not measured yet. A s
 needs `--known`, and keeps no result. The limit stays 20 minutes.
 
 **The macOS job's time.** It runs on a push to `main` or a release branch and by hand, never on a pull request. Its
-tests are nearly all of its time: as one job it took 30 to 37 minutes (2503 tests, two at a time on the runner's 3
+tests are nearly all of its time: as one job it took 27 to 37 minutes (2503 tests, two at a time on the runner's 3
 cores, 2026-12-30), too close to its limit of 40. It now runs in two halves like `python`, `macOS (1/2)` and `(2/2)`,
 expected to take about 18 minutes each (not measured yet). The limit is 35 minutes, about twice that. When a half
 comes near 25 minutes, make room again: the slowest files are `test_hang_points`, `test_install`, `test_planner` and
-`test_herdr_task` (`run_fork.py --times` on a Mac). To run it again after a miss: `gh run rerun <run id> --failed`.
+`test_herdr_task` (`run_fork.py --times` on a Mac). Running it again is under *Run the macOS job again* above.
 
 **Linux differs from the Mac.** An `ubuntu:24.04` container with Python 3.12, node 22, bun and git, run as an
 ordinary user on a copy of the checkout (`git archive`; never a mount of your home), shows most of these before a push;

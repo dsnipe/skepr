@@ -16,7 +16,7 @@ import sys
 NOT_ON_PULL_REQUESTS = "macos"  # the workflow's job with `if: github.event_name != 'pull_request'`
 WHY = {
     "abandoned": ". GitHub gave it no machine: run it again",
-    "cancelled": ". If its job shows no step, GitHub gave it no machine: run it again. Else it ran out of time or was stopped",
+    "cancelled": ". If a job of it shows no step, GitHub gave that one no machine: run it again. Else it ran out of time or was stopped",
 }
 
 

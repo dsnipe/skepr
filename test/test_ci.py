@@ -155,7 +155,7 @@ class Gate(unittest.TestCase):
         # GitHub's "cancelled" is also a job over its time limit or stopped by a person: never claim it had no machine
         done = self.run_gate(self.results(macos="cancelled"))
         self.assertEqual(done.returncode, 1, done.stdout)
-        self.assertIn('macos: "cancelled", not success. If its job shows no step, GitHub gave it no machine: run it again. '
+        self.assertIn('macos: "cancelled", not success. If a job of it shows no step, GitHub gave that one no machine: run it again. '
                       "Else it ran out of time or was stopped", done.stdout)
 
     def test_a_test_failure_is_not_blamed_on_the_machine(self):
