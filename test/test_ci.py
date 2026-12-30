@@ -144,6 +144,33 @@ class Gate(unittest.TestCase):
                     self.assertEqual(done.returncode, 1, done.stdout)
                     self.assertIn('%s: "skipped", not success' % job, done.stdout)
 
+    def test_no_machine_is_said_in_plain_words_and_stays_red(self):
+        for event, needs in (("push", self.results(macos="abandoned")), ("pull_request", self.results(macos="skipped", python="abandoned"))):
+            with self.subTest(event=event):
+                done = self.run_gate(needs, event)
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn('"abandoned", not success. GitHub gave it no machine: run it again', done.stdout)
+
+    def test_a_cancelled_job_says_how_to_tell_whether_it_got_a_machine(self):
+        # GitHub's "cancelled" is also a job over its time limit or stopped by a person: never claim it had no machine
+        done = self.run_gate(self.results(macos="cancelled"))
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn('macos: "cancelled", not success. If a job of it shows no step, GitHub gave that one no machine: run it again. '
+                      "Else it ran out of time or was stopped", done.stdout)
+
+    def test_a_test_failure_is_not_blamed_on_the_machine(self):
+        done = self.run_gate(self.results(macos="failure"))
+        self.assertNotIn("machine", done.stdout)
+        self.assertNotIn("run it again", done.stdout)
+
+    def test_macos_runs_in_two_halves_with_room_in_its_time_limit(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "check.yml")) as f:
+            macos = f.read().split("\n  macos:\n", 1)[1].split("\n  check:\n", 1)[0]
+        self.assertIn("\n        shard: [1, 2]\n", macos)
+        self.assertIn("\n      fail-fast: false\n", macos)
+        self.assertIn("--shard ${{ matrix.shard }}/2 --known test/known-failures/darwin-fork.txt\n", macos)
+        self.assertIn("\n    timeout-minutes: 35\n", macos)
+
     def test_any_other_result_fails_and_is_named(self):
         for result in ("failure", "cancelled", "skipped", "", None, "abandoned", "Success", "success "):
             with self.subTest(result=result):
