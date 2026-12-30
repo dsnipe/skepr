@@ -67,8 +67,10 @@ function* destinations(text, rawHtml) {
       const part = words[j].replace(/!\[[^\]\n]*\]\((?:<[^>\n]*>|[^()\n]|\([^()\n]*\))*\)/g, "");
       // Inline destinations and reference definitions, including angle-bracket
       // paths with spaces and destinations with balanced parentheses.
-      const links = /(?:\]\(\s*|^\s*\[[^\]\n]+\]:\s*)(<[^>\n]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)/gm;
-      for (const [, target] of part.matchAll(links)) yield target.replace(/^<(.*)>$/, "$1");
+      const links = /\]\(\s*(<[^>\n]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)/g;
+      // A definition is a label, a destination and at most a title: "[Note]: this is fine" and a footnote aren't one.
+      const defined = /^\s*\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|[^\s]+)[ \t]*(?=$|["'(])/gm;
+      for (const re of [links, defined]) for (const [, target] of part.matchAll(re)) yield target.replace(/^<(.*)>$/, "$1");
       for (const [, url] of part.matchAll(/<(file:\/\/[^>\n]+)>/gi)) yield url;
       if (rawHtml) for (const [, target] of part.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'>]+)["']/gi)) yield target;
     }

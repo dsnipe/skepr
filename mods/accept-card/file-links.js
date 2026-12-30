@@ -6,7 +6,7 @@ import { fileTargets, literal, namedPath, readLink } from "./core/file-links.js"
 
 // Herdr draws a window for a mod only as an overlay: gpui's own window.open_dialog() shows nothing there (SF-301).
 function show(props, height, what, detail) {
-  try { openOverlay({ mod: "file-links", kind: "dialog", width: 560, height, props }); }
+  try { if (!openOverlay({ mod: "file-links", kind: "dialog", width: 560, height, props })) throw new Error("Herdr opened no window"); }
   catch (e) { notify({ title: what, body: detail ? `${detail} (${e})` : String(e), level: "error" }); }
 }
 

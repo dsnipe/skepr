@@ -226,6 +226,7 @@ const FIGURE_INK = {
 const FIGURE_LINE = 15;
 // A block's bar, from its right end: the padding, Copy (as wide as "Copied"), then Source / Picture.
 const HEAD_PAD = 4, HEAD_COPY = 74, HEAD_SWAP = 64;
+const FILE_LINKS = 115;   // the "File links…" words with their mark and padding: only a press on them acts
 
 // The person's words keep the line breaks they typed: markdown joins single lines, so each one
 // becomes a hard break (outside code fences, which keep theirs). A "<word>" they typed shows as
@@ -4722,8 +4723,13 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
-    else if (row.kind === "filelinks") openFileLinks(row.mention ? this.mentionsIn(row.md) : row.md, cx,
-      row.source ?? (row.sent ? this.receivedLinkSource(row.sent) : this.linkSource()), row.rawHtml);
+    else if (row.kind === "filelinks") {
+      // only on its words (the column's edge, the side the line is on): a press opens a file at once
+      const x = this.press?.x ?? -1000, e = this.edges();
+      const off = row.right ? e.right - x : x - e.left;
+      if (off >= -4 && off <= FILE_LINKS) openFileLinks(row.mention ? this.mentionsIn(row.md) : row.md, cx,
+        row.source ?? (row.sent ? this.receivedLinkSource(row.sent) : this.linkSource()), row.rawHtml);
+    }
     else if (row.kind === "openbrowser") {
       // only on the pill (the column's edge, then its width)
       const off = (this.press?.x ?? -1) - this.edges().left;

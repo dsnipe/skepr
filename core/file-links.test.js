@@ -51,6 +51,11 @@ test("words with none of a destination's marks are answered at once, without rea
   for (const link of ["<FILE:///repo/a.md>", "<a HREF='a.md'>a</a>", "[a][b]\n\n[b]: a.md"]) expect(hasFileLinks(link)).toBe(true);
 });
 
+test("a note or a footnote that starts like a definition is no link", () => {
+  for (const text of ["[Note]: this is fine", "[^1]: README.md", "[^1]: See the README"]) expect([...fileTargets(text)]).toEqual([]);
+  expect([...fileTargets('[a]: a.md "Title"\n  [b]: <my b.md>  ')]).toEqual(["a.md", "my b.md"]);
+});
+
 test("each file is listed once, without its line, and HTML links only where HTML is drawn", () => {
   const words = "[a](a.md:3) [again](a.md) [b](<my b.md>) [site](https://example.com) <a href='c.md'>c</a>";
   expect([...fileTargets(words)]).toEqual(["a.md", "my b.md", "c.md"]);

@@ -7,14 +7,14 @@ const overlays: any[] = []
 const notes: any[] = []
 const closed: string[] = []
 let shownProps: any = {}
-let refuses = false
+let refuses: boolean | 'nothing' = false
 const opened: string[] = []
 const copied: string[] = []
 const spawned: Promise<unknown>[] = []
 let result = { status: 'ok', path: '/repo/report.md' }
 mock.module('herdr', () => fakeHerdr({
   appHome: () => '/app', home: () => '/sandbox', theme: () => ({}),
-  openOverlay: (spec: any) => { if (refuses) throw new Error('no such mod'); overlays.push(spec); return 'o1' },
+  openOverlay: (spec: any) => { if (refuses === true) throw new Error('no such mod'); if (refuses) return undefined; overlays.push(spec); return 'o1' },
   closeOverlay: (id: string) => closed.push(id), notify: (n: any) => notes.push(n), props: () => shownProps,
   terminals: () => [], hc: async () => ({ code: 0, stdout: '{}' }),
   exec: async (cmd: string, args: string[]) => { commands.push([cmd, args]); return { code: 0, stdout: JSON.stringify(result) } },
@@ -57,9 +57,13 @@ function draw(spec: any) {
   return new (FileLinks as any)().render({})
 }
 const text = (e: any): string => typeof e === 'string' ? e : (e.kids ?? []).map(text).join('\n')
-const chat = (more: any = {}) => Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set(), ...more })
+const chat = (more: any = {}) => Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set(), width: 900, ...more })
 const read = (c: any, list: any[]) => { c.withFileLinks(list); while (c.unread?.size) c.readLinks(); return c.withFileLinks(list) }
-const press = (c: any, rows: any[]) => c.clickRow(rows[1].id, rows, { ...cx, notify() {} })
+// A press on the line's words (or `off` px from the side they are on).
+const press = (c: any, rows: any[], off = 30) => {
+  c.press = { x: rows[1].right ? c.edges().right - off : c.edges().left + off, at: Date.now() }
+  c.clickRow(rows[1].id, rows, { ...cx, notify() {} })
+}
 
 test('native TextView sets its link callback and forwards only HTTP(S) or a path argument', async () => {
   const view = linkedMarkdown('link', '[report](report.md:12)', { folder: '/repo' })
@@ -100,6 +104,10 @@ test('a failed opening is said, and a window that will not open is said by a not
   openFilePath('report.md', cx, { folder: '/repo' })
   await Promise.all(spawned)
   expect(overlays[0].props).toEqual({ message: 'Could not open this file.', path: '/repo/report.md' })
+  refuses = 'nothing'
+  openFilePath('report.md', cx, { folder: '/repo' })
+  await Promise.all(spawned)
+  expect(notes.pop().body).toContain('Herdr opened no window')
   refuses = true
   openFilePath('report.md', cx, { folder: '/repo' })
   await Promise.all(spawned)
@@ -135,6 +143,18 @@ test('a row with several file links opens the list, then uses the safe opener', 
   ])
   handler(byId('file-links-close')!, 'on_click')!({}, cx)
   expect(closed).toEqual(['o1'])
+})
+
+test('a press beside the words of the line does nothing', async () => {
+  for (const kind of ['agent', 'user']) {
+    const c: any = chat(), rows = read(c, [{ id: 'm', kind, text: '[Report](report.md)', blk: 'm' }])
+    press(c, rows, 400)
+    expect(commands).toEqual([])
+    press(c, rows)
+    await Promise.all(spawned)
+    expect(commands.length).toBe(1)
+    commands.length = 0
+  }
 })
 
 test('a row keeps its originating machine and folder', () => {

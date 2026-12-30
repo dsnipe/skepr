@@ -22,7 +22,7 @@ mock.module("fs/promises", () => ({ ...real, writeFile: async (p: any, s: any, .
 mock.module("herdr", () => fakeHerdr({
   settings: () => ({ zoom: 1, dark: true }), theme: () => theme, shared: () => undefined, setShared: () => {}, agents: () => [], panes: () => [],
   terminals: () => [], spaces: () => [], machines: () => [], knownAgents: () => [], props: () => ({}), window: () => ({ platform: "linux" }),
-  home: () => "/nonexistent-home", appHome: () => "/nonexistent-app", exec, hc: exec, openOverlay: (o: any) => { opened.push(o); },
+  home: () => "/nonexistent-home", appHome: () => "/nonexistent-app", exec, hc: exec, openOverlay: (o: any) => { opened.push(o); return `o${opened.length}`; },
   readTextFile: async () => null, writeTextFile: async () => {}, watchFolder: () => {},
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
