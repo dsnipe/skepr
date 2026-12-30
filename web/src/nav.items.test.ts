@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
-import { itemOfUrl, screenOfUrl } from './nav.ts'
+import { itemOfUrl, screenOfUrl, sheetOfUrl } from './nav.ts'
 
 // Files and Changes are no longer a task's tabs (SHEP-143): an old link to them opens its Pull request (TabBody shows
 // the chat when the task has none)
 test("a desktop's address keeps a task's Brief, no other item", () => {
+  expect(sheetOfUrl(new URLSearchParams('?task=SHOP-2&item=brief'), true)).toBe('brief')
   expect(screenOfUrl('?task=SHOP-2&item=brief', true, () => 'chat').sheet).toBe('brief')
   expect(screenOfUrl('?task=SHOP-2&item=artifacts', true, () => 'chat').sheet).toBe(null)
 })

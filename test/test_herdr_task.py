@@ -4686,7 +4686,9 @@ class Scheduled(unittest.TestCase):
         self.assertEqual(self.task(1)["added_by"], "person")
         with mock.patch.object(self.commands, "caller_who", lambda: "assistant"):
             self.add("Search", prompt="Find things.")
-        self.add("Remote", added_by="-")  # another machine's, which didn't know who
+        with mock.patch.dict(os.environ, {"HERDR_TASK_ADDED_BY": "-"}):  # another machine's, which didn't know who
+            self.add("Remote")
+            self.assertNotIn("HERDR_TASK_ADDED_BY", os.environ)  # not handed on to what starts from here
         self.assertEqual([self.task(n).get("added_by") for n in (2, 3)], ["assistant", None])
         self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it much faster.")
         self.assertNotIn("brief_changed_at", self.task(1))  # not started yet
@@ -4710,6 +4712,19 @@ class Scheduled(unittest.TestCase):
         with mock.patch.object(self.commands, "task_tabs", lambda s, t: []):
             self.run_cmd(self.commands.cmd_edit, id="1", title="A faster cart\nAnd a smaller one.")
         self.assertGreater(self.task(1)["brief_changed_at"], 0)
+
+    def test_who_is_adding_goes_to_another_machine(self):
+        """SF-292: in a variable an older copy there ignores, whichever copy that machine runs."""
+        from unittest import mock
+        from herdr_task import link
+        ran = []
+        with mock.patch.object(link, "run", lambda argv, **kw: ran.append(argv)), \
+                mock.patch.object(link, "adder", lambda: "assistant"):
+            link.start("vm-demo", "j1", ["add", "Cart"])
+            link.start("vm-demo", "j2", ["edit", "1"])
+        at = ran[0].index("--")
+        self.assertEqual(ran[0][at + 1:at + 4], ["env", "HERDR_TASK_ADDED_BY=assistant", "sh"])
+        self.assertNotIn("env", ran[1])
 
     def test_who_is_adding(self):
         from unittest import mock

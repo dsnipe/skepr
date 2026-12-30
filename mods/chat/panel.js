@@ -365,14 +365,14 @@ export class PanelHost {
       : div().id("task-brief-none").text_color(t.dim).child(NO_BRIEF);
     const facts = v_flex().id("task-brief-facts").w_full().gap(4).text_size(TEXT.label).text_color(t.muted)
       .children(v.facts.map((f) => this.briefFact(t, f, cx)));
-    if (!long) return root.child(v_flex().id("task-brief-scroll").flex_1().min_h(0).overflow_y_scrollbar().p(EDGE).gap(14)
+    if (!long) return root.child(v_flex().id("task-brief-scroll").flex_1().min_h(0).overflow_y_scroll().p(EDGE).gap(14)
       .when(Boolean(changed), (el) => el.child(changed))
       .child(div().w_full().flex_none().child(text))
       .child(div().w_full().flex_none().pt(10).border_t(1).border_color(t.border).child(facts)));
     return root
       .when(Boolean(changed), (el) => el.child(div().flex_none().px(EDGE).pt(EDGE).child(changed)))
       .child(div().flex_1().min_h(0).p(EDGE).child(text.scrollable(true)))
-      .child(v_flex().id("task-brief-under").flex_none().max_h(180).overflow_y_scrollbar().px(EDGE).py(10).border_t(1).border_color(t.border).child(facts));
+      .child(v_flex().id("task-brief-under").flex_none().max_h(180).overflow_y_scroll().px(EDGE).py(10).border_t(1).border_color(t.border).child(facts));
   }
 
   // One quiet line under the brief; the pull request and the proof open.

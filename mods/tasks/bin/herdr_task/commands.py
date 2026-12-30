@@ -184,8 +184,8 @@ def cmd_add(args):
         mode = "here" if args.here or not worktrees_on(s) else "worktree"
         t = s.new(args.title.strip(), prompt, mode)
         split = TITLE_SPLIT if title_lines(args.title)[1].strip() else ""
-        # "-": another machine said it doesn't know who (cli.remote)
-        who = getattr(args, "added_by", None) or caller_who()
+        # From another machine: who added it there (link.start). Taken out, so an agent started from here says its own.
+        who = os.environ.pop("HERDR_TASK_ADDED_BY", None) or caller_who()
         if who in ("person", "assistant", "task"):
             t["added_by"] = who
         space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())

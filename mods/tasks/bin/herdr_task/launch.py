@@ -597,6 +597,12 @@ def caller_who(labels=None):
     return "task" if labels.get("herdr.task") else None
 
 
+def adder():
+    """Who is adding a task that goes to another machine (SF-292): no terminal is around herdr-task there, so it would
+    read as the person's. Carried over in HERDR_TASK_ADDED_BY, which an older copy there ignores; "-": not known."""
+    return os.environ.get("HERDR_TASK_ADDED_BY") or caller_who() or "-"
+
+
 def caller_space():
     """The caller's own space from its labels (a pane's, a coordinator's behind a chat, a task
     agent's), or None."""
