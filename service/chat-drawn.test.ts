@@ -132,6 +132,8 @@ describe("lazy list layout", () => {
       timelineCards: () => [{ id: "card:plan", owner: cards, ask, strips: cards.strips(ask, { source: { folder: "/repo" } }) }],
       pills: () => [], mentioned: () => [], brief: () => null, replied: [], pending: [],
     });
+    c.rows();
+    while (c.unread.size) c.readLinks();
     const rows = c.rows();
     const i = rows.findIndex((r: any) => r.kind === "filelinks");
     expect(rows[i - 1].id).toBe("m");

@@ -73,10 +73,10 @@ test('remote or missing paths present Copy path, and remote links never invoke t
 test('a chat file-links row opens a dialog from clickRow, then uses the safe opener', async () => {
   noticeWindow()
   const c: any = Object.assign(Object.create(Chat.prototype), { addr: 't1', t: { cwd: '/repo' }, opened: new Set() })
-  const rows = c.withFileLinks([{ id: 'm', kind: 'agent', text: '[Report](report.md:12) and [Program](run.sh)', blk: 'm' }])
+  const read = (list: any[]) => { c.withFileLinks(list); while (c.unread?.size) c.readLinks(); return c.withFileLinks(list) }
+  const rows = read([{ id: 'm', kind: 'agent', text: '[Report](report.md:12) and [Program](run.sh)', blk: 'm' }])
   expect(rows.map((r: any) => r.kind)).toEqual(['agent', 'filelinks'])
   const action = rows[1]
-  expect(action.source).toEqual({ folder: '/repo', machine: undefined })
   built.length = 0
   c.clickRow(action.id, rows, { ...cx, notify() {} })
   expect(dialogs.length).toBe(1)
@@ -92,7 +92,7 @@ test('a chat file-links row opens a dialog from clickRow, then uses the safe ope
   ])
   // The dialog for another machine offers Copy path, preserving its originating folder.
   c.machine = 'vm-demo'
-  const news = c.withFileLinks([{ id: 'q', kind: 'tasknews', ask: true, text: '[Report](report.md)', task: { worktree: '/worktrees/shop' } }])
+  const news = read([{ id: 'q', kind: 'tasknews', ask: true, text: '[Report](report.md)', task: { worktree: '/worktrees/shop' } }])
   built.length = 0
   c.clickRow(news[1].id, news, { ...cx, notify() {} })
   handler(built.find((e) => e.kind === 'TextView')!, 'on_link_click')!('report.md', cx)
@@ -144,4 +144,69 @@ test('permission commands and diffs stay literal, even if they look like links',
   const shown = strip({}, preview, false, false)
   expect(shown.kids[0].kids[0].kids).toEqual(['handlers[key](arg)'])
   expect(built.some((e) => e.kind === 'TextView')).toBe(false)
+})
+
+// Herdr gives a render about 50 ms and reads words far slower than bun (SF-299), so this counts, not times: how often a
+// message's words are read for file links, and how often a render asks for a link's source.
+test('a render of a long chat never reads its words for links, and each is read once', () => {
+  // hasFileLinks() at work on one message is its split by code fences (other readers of the words split so too)
+  const split = String.prototype.split
+  let reads = 0
+  ;(String.prototype as any).split = function (this: string, by: any, limit?: number) {
+    if (by?.source?.startsWith('(^ {0,3}(?:') && new Error().stack!.includes('hasFileLinks')) reads++
+    return split.call(this, by, limit)
+  }
+  try {
+    let sources = 0, status = 'idle'
+    const items: any[] = []
+    for (let i = 0; i < 20; i++) items.push(
+      { kind: 'agent', id: `a${i}`, text: `[Report](report-${i}.md)` },
+      { kind: 'agent', id: `p${i}`, text: `Plain words ${i}, with \`code\` and [a note].` },
+      { kind: 'user', id: `f${i}`, from: 't2 worker', text: `[Sent](sent-${i}.md)` })
+    const c: any = Object.assign(Object.create(Chat.prototype), {
+      start: 1, addr: 't1', t: { cwd: '/repo' }, opened: new Set(), unfolded: new Set(), asSource: new Set(), results: new Map(), views: {}, width: 900,
+      conv: { items }, status: () => status, resolveArts: () => new Map(), newsLines: () => ({ extra: [], inline: new Map() }),
+      loadAskEnds() {}, askEnds: [], workerTasks: () => new Map(), timelineCards: () => [], pills: () => [], mentioned: () => [], findQuery: () => '',
+      brief: (x: any) => (x.from ? 'Message' : null), sender: () => 'SHOP-1', names: () => ({}), replied: [], pending: [],
+      linkSource: () => { sources++; return {} }, receivedLinkSource: () => { sources++; return {} },
+    })
+    const render = () => { for (let i = 0; i < 4; i++) c.rows(); return c.rows() }
+    const lines = (rows: any[]) => rows.filter((r) => r.kind === 'filelinks').length
+    expect(lines(render())).toBe(0)
+    expect(reads).toBe(0)
+    while (c.unread?.size) c.readLinks()
+    // only the words that could link are read at all, each once
+    expect(reads).toBe(20)
+    expect(lines(render())).toBe(20)
+    expect([reads, sources]).toEqual([20, 0])
+    // the reply being written isn't read on each piece; it is once, when it is done
+    status = 'working'
+    items.push({ kind: 'agent', id: 'now', text: '[Now](now.md)' })
+    for (let i = 0; i < 5; i++) { items.at(-1).text += ' more'; render(); c.readLinks() }
+    expect(reads).toBe(20)
+    status = 'idle'
+    render()
+    while (c.unread?.size) c.readLinks()
+    expect([reads, lines(render()), sources]).toEqual([21, 21, 0])
+  } finally { String.prototype.split = split }
+})
+
+test('the words are read after the render, and the chat is drawn again when a line comes', () => {
+  const c: any = Object.assign(Object.create(Chat.prototype), { opened: new Set() })
+  const rows = [{ id: 'm', kind: 'agent', text: '[Report](report.md)', blk: 'm' }]
+  const due: any[] = []
+  let drawn = 0
+  const later = { notify: () => { drawn++ }, timer: { after: (_ms: number, f: any) => due.push(f) } }
+  c.withFileLinks(rows)
+  c.readLinksSoon(later)
+  c.readLinksSoon(later)
+  expect(due.length).toBe(1)
+  due.shift()(later)
+  expect([drawn, due.length, c.withFileLinks(rows).length]).toEqual([1, 0, 2])
+  // changed words keep their line until they are read again
+  rows[0].text = '[Report](report.md) and more'
+  expect(c.withFileLinks(rows).length).toBe(2)
+  c.readLinksSoon(later)
+  due.shift()(later)
+  expect(drawn).toBe(1)
 })

@@ -41,6 +41,8 @@ export function literal(text) {
 // Only a hint for offering the chat's File links dialog. TextView parses the
 // actual links there; this never opens a destination. Ignore examples in code.
 export function hasFileLinks(text) {
+  // Most words link to nothing, and this tells so at once: every destination below has one of these.
+  if (!/\]\(|\]:|file:|href/i.test(text ?? "")) return false;
   const chunks = String(text ?? "").split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}(?:```|~~~)[^\n]*(?:\n|$)|$))/m);
   for (let i = 0; i < chunks.length; i += 2) {
     const words = chunks[i].split(/(`+[^`]*`+)/);
