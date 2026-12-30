@@ -617,7 +617,7 @@ def keep_unsaid(pr, v):
     kept = pr.get("unmergeable") or {}
     kept = dict(kept) if kept.get("head") == head else {"head": head}
     for key, word, bad, unsaid in (("mergeable", "conflict", "CONFLICTING", ("", "UNKNOWN")),
-                                   ("mergeStateStatus", "behind", "BEHIND", ("", "UNKNOWN", "DIRTY"))):
+                                   ("mergeStateStatus", "behind", "BEHIND", ("", "UNKNOWN", "DIRTY", "BLOCKED", "DRAFT"))):
         said = v.get(key) or ""
         if said == bad:
             kept[word] = True

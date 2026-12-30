@@ -10082,6 +10082,41 @@ class Systemic(unittest.TestCase):
         self.clock[0] += 3 * 60000
         self.assertIsNone(self.told(every))
 
+    def test_a_failed_check_is_told_once_whatever_else_is_left_out(self):
+        """SF-297: the checks told at a head are remembered by name: fewer or more of them in view (GitHub didn't say
+        which are required) is no news; one that passed and fails again is."""
+        self.ready_to_be_told()
+        self.patch(self.ghnews, "log_tail", lambda repo, rid: None)
+        red = lambda name: {"name": name, "conclusion": "FAILURE", "detailsUrl": "x"}
+        green = {"name": "test (a, b)", "conclusion": "SUCCESS"}
+        only = {"statusCheckRollup": [red("test (a, b)")], "optional_checks": ["extra"]}
+        every = {"statusCheckRollup": [red("test (a, b)"), red("extra")]}
+        self.assertTrue(self.told(only))
+        self.assertTrue(self.told(every))  # "extra" is new
+        for answer in (only, every, only):
+            self.clock[0] += 3 * 60000
+            self.assertIsNone(self.told(answer), answer)
+        self.assertIsNone(self.told({"statusCheckRollup": [green], "optional_checks": ["extra"]}))
+        self.assertTrue(self.told(only), "passed, then failed again")
+
+    def test_behind_stays_until_github_says_up_to_date(self):
+        """SF-297: BLOCKED or DRAFT don't say the branch is up to date."""
+        self.ready_to_be_told()
+        self.assertTrue(self.told({"mergeStateStatus": "BEHIND"}))
+        for other in ("BLOCKED", "DRAFT"):
+            self.assertIsNone(self.told({"mergeStateStatus": other}))
+            self.assertIsNone(self.told({"mergeStateStatus": "BEHIND"}), other)
+        self.assertIsNone(self.told({"mergeStateStatus": "UNSTABLE"}))
+        self.assertTrue(self.told({"mergeStateStatus": "BEHIND"}))
+
+    def test_a_conflict_gone_while_its_task_was_working_is_news_again(self):
+        self.ready_to_be_told()
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+        self.task["state"] = "running"
+        self.assertIsNone(self.told({"mergeable": "MERGEABLE"}))
+        self.task["state"] = "ready"
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+
     def seen(self, **v):
         """One tick over the task (its real pr_news): (its Needs you words, what it waits on, the report)."""
         self.patch(self.tick, "pr_view", lambda t: {"state": "OPEN", "headRefOid": "abc", "statusCheckRollup": [], **v})
