@@ -188,7 +188,10 @@ with no project, the list is grouped by machine as before. The grouping rule is 
   screen, and anything new anywhere that needs the person (a question, a secret, a task Ready), queued until the
   person and the voice are both quiet, several said as one. The window's call asks `POST /api/voice/hear` for the same.
   What the voice opens gets an "Opened by voice" tag for a few seconds.
-- Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop).
+- Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop). On a computer, with a
+  terminal shown in place of a chat, what you type goes to it without a click while it is in plain view, no menu or dialog
+  is open, and nothing outside its column has the focus. A field, a dialog, a menu, Settings or a panel beside it keeps
+  its keys; a click on the terminal gives them back. Ctrl+` goes back to the chat.
 
 ### Pictures in a reply
 
