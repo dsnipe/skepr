@@ -8,7 +8,8 @@
 # In a Herdr terminal ($HC_TERMINAL_ID), it leaves the request in data/chat-asks/req/ and waits for
 # the chat's answer in data/chat-asks/ans/, which it prints as it is: the hook's decision, or
 # nothing (answer in the terminal). Any error, or no answer in time, also means no decision. It
-# never decides by itself. It waits whether or not a chat shows the agent right now (SHEP-91: a
+# never decides by itself. A Codex session with "Approve for me" on gets no card: its own reviewer
+# decides (codex-review.py). It waits whether or not a chat shows the agent right now (SHEP-91: a
 # person away from the window still gets the card on the web); only without hc and jq, when it
 # can't tell the terminal answered, does it wait just while a chat's flag is fresh (the window's
 # chat touches data/chat-asks/open/<terminal> every few seconds while it shows the agent).
@@ -63,10 +64,16 @@ ended() { printf '%s\n' "$1" > "$end.tmp" 2>/dev/null && mv "$end.tmp" "$end" 2>
 trap 'ended "$(how declined)"' TERM INT HUP
 mkdir -p "$d/req" "$d/ans" "$d/end" 2>/dev/null || exit 0
 find "$d/end" "$d/seen" -type f -mmin +1440 -delete 2>/dev/null
-cat > "$req.tmp" 2>/dev/null && mv "$req.tmp" "$req" 2>/dev/null || done_
-# Codex's request (its turn_id): how long a card may go unread before Codex asks in its terminal.
+cat > "$req.tmp" 2>/dev/null || done_
+codex=0
+grep -q '"turn_id"' "$req.tmp" 2>/dev/null && codex=1
+# "Approve for me" is on in this Codex session (SF-289): no card and no decision, so its own reviewer decides at once
+# (Codex asks it only after this hook). Before the request shows anywhere: no count, no news, no sound for it.
+if [ "$codex" = 1 ] && python3 "$(dirname "$0")/codex-review.py" "$req.tmp" 2>/dev/null; then done_; fi
+mv "$req.tmp" "$req" 2>/dev/null || done_
+# Codex's request: how long a card may go unread before Codex asks in its terminal.
 unseen=-1
-if grep -q '"turn_id"' "$req" 2>/dev/null; then
+if [ "$codex" = 1 ]; then
   w="${HERDR_ASK_SEEN_WAIT:-20}"
   case "$w" in ''|*[!0-9]*) w=20 ;; esac
   unseen=$((w * 10 / 3))

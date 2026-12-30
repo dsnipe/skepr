@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOK = os.path.join(ROOT, "mods", "chat", "ask-hook.sh")
@@ -208,6 +209,81 @@ class AskHook(unittest.TestCase):
             f.write(ALLOW)
         self.assertEqual(json.loads(self.out(p)), json.loads(ALLOW))
         self.assertFalse(os.path.exists(os.path.join(self.asks, "seen", ask)), "its mark goes with it")
+
+    # SF-289: Codex runs its PermissionRequest hooks before its own reviewer ("Approve for me", approvals_reviewer
+    # auto_review), which gets the request only once the hook gave no decision. The lines are as Codex 0.180.0 writes them.
+    def rollout(self, *lines, end="\n"):
+        fd, path = tempfile.mkstemp(suffix=".jsonl", dir=self.tmp)   # its own: a test makes several before it runs them
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(x if isinstance(x, str) else json.dumps(x, separators=(",", ":")) for x in lines) + end)
+        return {**self.CODEX_REQ, "transcript_path": path}
+
+    @staticmethod
+    def turn(reviewer, turn="turn-1", policy="on-request"):
+        return {"type": "turn_context", "payload": {"turn_id": turn, "approval_policy": policy, **({"approvals_reviewer": reviewer} if reviewer else {})}}
+
+    @staticmethod
+    def switched(reviewer, policy="on-request"):
+        return {"type": "event_msg", "payload": {"type": "thread_settings_applied", "thread_settings": {
+            "approval_policy": policy, "approvals_reviewer": reviewer}}}
+
+    CALL = {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{}"}}
+
+    def left_to_codex(self, req, **env):
+        """The hook says nothing at once and leaves no trace of a card: no request, no end line."""
+        self.assertEqual(self.out(self.start(req=req, **env), timeout=30), b"")
+        for d in ("req", "end", "seen"):
+            at = os.path.join(self.asks, d)
+            self.assertEqual(os.listdir(at) if os.path.isdir(at) else [], [], d)
+
+    def cards(self, req, why):
+        p = self.start(req=req)
+        try:
+            self.assertIsNotNone(self.waiting(20), why)
+        finally:
+            p.kill()
+            p.wait()
+            p.stdout.close()
+            shutil.rmtree(self.asks, ignore_errors=True)
+
+    def test_approve_for_me_leaves_the_request_to_codexs_reviewer(self):
+        for lines in ([self.turn("auto_review"), self.switched("auto_review"), self.CALL],
+                      [self.turn("user", "turn-0"), self.CALL, self.switched("auto_review"), self.turn("auto_review"), self.CALL],
+                      [self.turn("auto_review", policy={"granular": {"sandbox_approval": True}}), self.CALL],
+                      [self.turn("guardian_subagent"), self.CALL],
+                      # long after its turn began: further back than one read of the log's end
+                      [self.turn("auto_review"), *[{"type": "response_item", "payload": {"type": "message", "text": "x" * 300_000}}] * 5]):
+            self.left_to_codex(self.rollout(*lines))
+        # a task worker's own hook hands it over the same way
+        self.left_to_codex(self.rollout(self.turn("auto_review")), HERDR_ASK_CHAINED="1")
+
+    def test_a_card_whenever_codexs_reviewer_may_not_decide(self):
+        on = self.turn("auto_review")
+        for why, req in {
+            "off": self.rollout(self.turn("user"), self.CALL),
+            "an older Codex, which doesn't say": self.rollout(self.turn(None), self.CALL),
+            "switched off while it runs": self.rollout(on, self.CALL, self.switched("user"), self.CALL),
+            "switched on while it runs: from the next turn only": self.rollout(self.turn("user"), self.switched("auto_review")),
+            "on only in an earlier turn": self.rollout(self.turn("auto_review", "turn-0"), self.CALL),
+            "a newer turn than the one asking": self.rollout(on, self.turn("auto_review", "turn-2")),
+            "a policy the reviewer has no part in": self.rollout(self.turn("auto_review", policy="untrusted")),
+            "a policy it doesn't know": self.rollout(self.turn("auto_review", policy="new")),
+            "a reviewer it doesn't know": self.rollout(self.turn("somebody")),
+            "a half-written switch": self.rollout(on, '{"type":"event_msg","payload":{"type":"thread_settings_applied","thr', end=""),
+            "words in a message that look like it": self.rollout(self.turn("user"), {"type": "response_item", "payload": {"text": json.dumps(on)}}),
+            "no log": {**self.CODEX_REQ, "transcript_path": os.path.join(self.tmp, "none.jsonl")},
+            "no path": {**self.CODEX_REQ, "transcript_path": None},
+            "an app's tool: each app can have a reviewer of its own": {**self.rollout(on), "tool_name": "mcp__codex_apps__mail__send"},
+        }.items():
+            with self.subTest(why):
+                self.cards(req, why)
+
+    def test_without_its_helper_a_card(self):
+        # a copy of the hook alone (an old sync): it can't tell, so the person is asked
+        alone = os.path.join(self.tmp, "ask-hook.sh")
+        shutil.copy(HOOK, alone)
+        with mock.patch(__name__ + ".HOOK", alone):
+            self.cards(self.rollout(self.turn("auto_review")), "no helper")
 
     def test_claude_ask_nobody_shows_keeps_waiting(self):
         # Claude shows its own prompt meanwhile: its card stays for a person who opens the chat later
