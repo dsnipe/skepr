@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parseHTML } from 'linkedom'
-import { keysReach, keysTerm, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
+import { keysReach, keysTerm, letGo, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
 
 // #786: a Claude Code or Codex tab switched to Chat kept showing its terminal: the Assistant's Chat | Terminal rule
 // matched it too, its chat key being its terminal
@@ -106,4 +106,29 @@ test('a screen nobody named: covering the terminal, or in its place, it gets no 
 test('a terminal shown for another chat is not this one', () => {
   const { document } = parseHTML(`<html><body>${chrome}</body></html>`)
   expect(keysReach(document.body as any, 't:t6', document as any)).toBe(false)
+})
+
+test('a second copy of the terminal, beside the column, keeps working once clicked into', () => {
+  const copy = '<aside><div data-term-inplace="c:vm:shop" id="copy"><textarea id="copy-own"></textarea></div></aside>'
+  expect(page(copy)('copy-own')).toBe(false) // the middle of the first copy is not the second's
+  const { document } = parseHTML(`<html><body>${chrome}${copy}</body></html>`)
+  document.querySelector('[role=menu]')!.remove()
+  for (const t of document.querySelectorAll('[data-term-inplace]') as any) t.getBoundingClientRect = () => ({ left: t.id === 'copy' ? 900 : 0, top: 0, width: 100, height: 100 })
+  ;(document as any).elementFromPoint = (x: number) => document.getElementById(x > 800 ? 'copy' : 'cell')
+  expect(keysReach(document.getElementById('copy-own') as any, 'c:vm:shop', document as any)).toBe(true)
+})
+
+test('a terminal showing takes the focus off a button beside it, not off a field, its column or a terminal', () => {
+  const let_ = (id: string) => {
+    const { document } = parseHTML(`<html><body>${chrome}</body></html>`)
+    const at = document.getElementById(id) as any
+    let blurred = false
+    at.blur = () => { blurred = true }
+    Object.defineProperty(document, 'activeElement', { value: at })
+    letGo(document.getElementById('screen') as any, document as any)
+    return blurred
+  }
+  expect(let_('row')).toBe(true)
+  expect(let_('side-button')).toBe(true)
+  for (const id of ['side-input', 'tab', 'xterm-own']) expect(let_(id)).toBe(false)
 })

@@ -23,24 +23,23 @@ const ON_TOP = '[role="menu"], [role="alertdialog"], [aria-modal="true"]'
  *  list of screens (SF-286): the terminal is in plain view, no menu or modal is open, and the focus is on nothing or
  *  in the terminal's own column, outside its fields and menus. */
 export function keysReach(focus: Element | null, chat: string, doc: Document = document) {
-  const term = doc.querySelector(`[data-term-inplace="${chat.replace(/["\\]/g, '\\$&')}"]`)
-  if (!term) return false
-  // the terminal's own insides are no field: a click in it focuses xterm's hidden textarea
-  if (focus && focus !== doc.body && focus !== doc.documentElement && !term.contains(focus)) {
-    const column = term.closest('[data-chat-column]')
-    if (!column?.contains(focus) || focus.closest(OWN)) return false
-  }
   if ([...doc.querySelectorAll(ON_TOP)].some((layer) => layer.getClientRects?.().length !== 0)) return false
-  const r = term.getBoundingClientRect()
-  const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-  return !!hit && term.contains(hit)
+  const nobody = !focus || focus === doc.body || focus === doc.documentElement
+  // a tab's terminal can be drawn more than once (split view, a task beside it): any copy may be the one in use
+  return [...doc.querySelectorAll(`[data-term-inplace="${chat.replace(/["\\]/g, '\\$&')}"]`)].some((term) => {
+    // the terminal's own insides are no field: a click in it focuses xterm's hidden textarea
+    if (!nobody && !term.contains(focus) && (!term.closest('[data-chat-column]')?.contains(focus) || focus!.closest(OWN))) return false
+    const r = term.getBoundingClientRect()
+    const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !!hit && term.contains(hit)
+  })
 }
 
 /** the focus left on a button or row lets go as a terminal shows in place of a chat: what's typed next is the
- *  terminal's, without a click. A field, menu or dialog keeps it. */
+ *  terminal's, without a click. A field, menu or dialog keeps it, and so does a terminal. */
 export function letGo(term: Element, doc: Document = document) {
   const at = doc.activeElement as HTMLElement | null
-  if (at && at !== doc.body && !at.closest(OWN) && !term.closest('[data-chat-column]')?.contains(at)) at.blur()
+  if (at && at !== doc.body && !at.closest(`${OWN}, [data-term-inplace]`) && !term.closest('[data-chat-column]')?.contains(at)) at.blur()
 }
 
 /** a touch screen, at any width: a landscape iPad is a desktop by its width, with no key to type with (#862). Any
