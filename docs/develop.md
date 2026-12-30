@@ -829,7 +829,7 @@ needs `--known`, and keeps no result. The limit stays 20 minutes.
 **The macOS job's time.** It runs on a push to `main` or a release branch and by hand, never on a pull request. Its
 tests are nearly all of its time: as one job it took 27 to 37 minutes (2503 tests, two at a time on the runner's 3
 cores, 2026-12-30), too close to its limit of 40. It now runs in two halves like `python`, `macOS (1/2)` and `(2/2)`,
-expected to take about 18 minutes each (not measured yet). The limit is 35 minutes, about twice that. When a half
+which took 17 and 18 minutes (the first run of the two, 2026-12-30). The limit is 35 minutes, about twice that. When a half
 comes near 25 minutes, make room again: the slowest files are `test_hang_points`, `test_install`, `test_planner` and
 `test_herdr_task` (`run_fork.py --times` on a Mac). Running it again is under *Run the macOS job again* above.
 
