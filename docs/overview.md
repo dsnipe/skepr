@@ -245,7 +245,8 @@ The search (Jump) finds the sessions you talk to, your tasks, spaces and artifac
 bottom: the session you were in before (Enter takes you back, and the same again returns), your leads and Assistants,
 the other sessions open in the left panel, the tasks that need you, the tasks at work, the queued ones, then spaces and
 artifacts. Typed, the groups keep that order, and a task's id or a session's or space's whole name goes to the very
-top. Done tasks show only when you type, folded into one line "Done · N"; archived ones are never listed. A task's
+top. Done tasks show only when you type, folded into one line "Done · N" (the web app finds the ones done in the last
+7 days); archived ones are never listed. A task's
 workers and reviewers aren't sessions here: open its row.
 
 A session's name says whose it is: "Project A › shop-site · Assistant", "Project A · Lead", a role you named
