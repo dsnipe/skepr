@@ -11,13 +11,15 @@ import json, os, re, sys
 AUTO = ("auto_review", "guardian_subagent")   # its name now, and in older logs
 BLOCK = 1 << 20
 # What stays the person's whatever that setting says: accepting, merging or closing a task, answering or speaking for them,
-# giving a round, using a secret, another agent's keys (they answer its dialogs), merging a pull request. Read loosely
+# giving a round, the planner board's yes or no, a public issue, looking for machines, using a secret, another agent's keys (they answer its dialogs), merging a pull request. Read loosely
 # (options may stand before the verb): a false hit only costs a card. A script that runs one goes around it.
 GAP = r"""['"]?(?:[\s\\]+-[^\s;|&]*(?:[\s\\]+[^-\s;|&][^\s;|&]*)??)*[\s\\]+['"]?"""
-PERSONS = re.compile(rf"""\bherdr[-_]task{GAP}(?:accept|merge|merge-run|done|answer|reply|review-more)\b
+PERSONS = re.compile(rf"""\bherdr[-_]task{GAP}(?:accept|merge|merge-run|done|answer|reply|review-more|plan)\b
+    |\bherdr[-_]task{GAP}(?:feedback\b.*?\s--file|machines\b.*?\s--go)\b
     |\bherdr-secret{GAP}(?:run|env|set|rm)\b
     |\bhc{GAP}keys\b
-    |\bgh{GAP}pr{GAP}merge\b""", re.X)
+    |\bgh{GAP}pr{GAP}merge\b""", re.X | re.S)
+MARK = "skepr_person"   # in the request's file: Skepr itself never sends such a card back (lib/inbox.js, the chat's close)
 
 
 def backwards(path):
@@ -97,4 +99,10 @@ if __name__ == "__main__":
         code = 0 if decides(req) else 3 if persons(req) and turn_reviews(req) is not False else 1
     except Exception:
         code = 1
+    if code == 3:
+        try:
+            with open(sys.argv[1], "w") as f:
+                json.dump({MARK: True, **req}, f)
+        except OSError:
+            pass
     sys.exit(code)

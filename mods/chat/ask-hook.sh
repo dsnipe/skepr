@@ -70,7 +70,8 @@ grep -q '"turn_id"' "$req.tmp" 2>/dev/null && codex=1
 # "Approve for me" is on in this Codex session (SF-289): no card and no decision, so its own reviewer decides at once
 # (Codex asks it only after this hook). Before the request shows anywhere: no count, no news, no sound for it.
 # The person's own decisions (accepting, merging, a secret...) still get their card there, and it never goes back without an
-# answer, which would leave them to that reviewer: it waits however long it goes unread, then refuses.
+# answer, which would leave them to that reviewer: marked in its file, so no part of Skepr sends it back by itself; it waits
+# however long it goes unread; sent back by the person, or at its end, it is refused.
 persons=0
 if [ "$codex" = 1 ]; then
   python3 "$(dirname "$0")/codex-review.py" "$req.tmp" 2>/dev/null
@@ -80,7 +81,7 @@ refuse() {
   [ "$persons" = 1 ] || return 0
   printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Only the person decides this, and they have not answered. Ask them in the chat; they can allow it on its card in Skepr."}}}'
 }
-mv "$req.tmp" "$req" 2>/dev/null || done_
+mv "$req.tmp" "$req" 2>/dev/null || { refuse; done_; }
 # Codex's request: how long a card may go unread before Codex asks in its terminal.
 unseen=-1
 if [ "$codex" = 1 ] && [ "$persons" = 0 ]; then

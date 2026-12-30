@@ -292,10 +292,11 @@ class AskHook(unittest.TestCase):
                   "herdr-task answer SHOP-2 --ask t1.1.2 --allow", "herdr-task reply SHOP-2 'Yes' --persons-words", "herdr-task review-more SHOP-2",
                   "cd /tmp/shop && herdr-task accept SHOP-2", "'/x/herdr-task' \"accept\" SHOP-2", "herdr-task \\\n  accept SHOP-2", "python3 -m herdr_task accept SHOP-2",
                   "herdr-secret run API_KEY -- ./deploy", "herdr-secret env API_KEY --file .env", "hc keys t7 enter", "hc keys vm-demo/t7 down enter",
-                  "gh pr merge 12 --squash", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
+                  "herdr-task plan SHOP-2 --confirm", "herdr-task --folder /tmp/shop plan SHOP-2 --keep", "herdr-task feedback SHOP-2 \\\n --file",
+                  "herdr-task machines find --go", "gh pr merge 12 --squash", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
             self.assertFalse(decides(c), c)
         self.assertFalse(decides("herdr-task accept SHOP-2\n", "write_stdin", "chars"), "typed into a shell it keeps open")
-        for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7",
+        for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7", "herdr-task feedback 'The list hangs' --details 'x'", "herdr-task list; ls --file",
                   "herdr-artifact publish /tmp/p --title 'How to accept a task'", "gh pr view 12", "git merge main"):
             self.assertTrue(decides(c), c)
         self.assertTrue(decides("+ run herdr-task accept SHOP-2", "apply_patch"), "a file that only says so")
@@ -311,6 +312,10 @@ class AskHook(unittest.TestCase):
             self.assertIsNotNone(ask)
             time.sleep(3)
             self.assertIsNone(p.poll(), "unread: it still waits for the person")
+            with open(os.path.join(self.asks, "req", ask + ".json")) as f:
+                text = f.read()
+            self.assertIn('"skepr_person":', text)   # what lib/inbox.js and the chat's close look for: never sent back by itself
+            self.assertEqual(json.loads(text)["tool_input"], self.ACCEPT)
             open(os.path.join(self.asks, "ans", ask + ".json"), "w").close()   # "Answer in terminal"
             self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
         p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT}, HERDR_ASK_WAIT="1")

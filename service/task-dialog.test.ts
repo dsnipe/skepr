@@ -1,5 +1,8 @@
 // SF-78: a task opens in its own dialog (lib/task-dialog.js; its head, chat and foot: mods/chat/panel.js).
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, element, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 import { unhurried } from "../test/limit";
@@ -403,6 +406,18 @@ describe("what a closed or switched dialog leaves as it was", () => {
     execs = [];
     await Object.assign(chat([]), { detaches: false }).close(cx);
     expect(execs[0].join(" ")).toContain("turn_id");
+  });
+
+  test("closing the chat leaves what only the person decides on its card (SF-289)", async () => {
+    await Object.assign(chat([]), { detaches: false }).close(cx);
+    const dir = mkdtempSync(join(tmpdir(), "asks-"));
+    try {
+      for (const d of ["req", "ans", "open"]) mkdirSync(join(dir, d));
+      writeFileSync(join(dir, "req", "t15.1.1.json"), '{"turn_id":"a","tool_input":{"command":"echo \\"skepr_person\\": x"}}');
+      writeFileSync(join(dir, "req", "t15.1.2.json"), '{"skepr_person": true, "turn_id":"a"}');
+      Bun.spawnSync(["sh", "-c", execs[0].find((a: string) => a.includes("turn_id"))!, "x", dir, "t15"]);
+      expect(readdirSync(join(dir, "ans"))).toEqual(["t15.1.1.json"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   // (kept as files of their own, and sent once by whichever chat shows next: chat-copies.test.ts)
