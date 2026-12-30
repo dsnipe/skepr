@@ -507,7 +507,10 @@ class Repo(unittest.TestCase):
         self.assertTrue(os.path.isfile(recipe), "RECIPE.md")
         self.assertTrue(os.path.isfile(preview), "preview.png")
         with open(preview, "rb") as f:
-            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n", "preview.png is a PNG: make-pictures/window.py draws it")
+            head = f.read(24)  # the signature, then the first chunk's width and height
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", "preview.png is a PNG")
+        size = tuple(int.from_bytes(head[at:at + 4], "big") for at in (16, 20))
+        self.assertEqual(size, (1600, 1000), "preview.png is the window's picture: make-pictures/window.py draws it")
         title, blurb = read("RECIPE.md").split("\n\n")[:2]
         self.assertEqual(title, "# Skepr")
         self.assertLessEqual(len(" ".join(blurb.split())), 490, "the gallery cuts a longer blurb")

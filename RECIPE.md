@@ -41,11 +41,11 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   Send. Panes and the side panel are one sheet with thin lines between them.
 - **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts. Tasks has a
   projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
-  A working task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third
-  line, when there is one, is what its agent is doing (at most 40 characters).
-  A click opens a task in a dialog over the window: its dot, id, title and status line over Chat, Brief, Terminal,
-  Pull request (once it has one) and Artifacts (where Herdr opens no dialog, it opens in the panel, under a 127px
-  head). A ready task's Review, on its row, opens the Accept card. Artifacts lists agents' reports and draft
+  A working task's dot fills like a pie with its % done, and its second line is its ref, what its agent is doing (at
+  most 40 characters) and where it runs. A row that waits for you has a third line: its state, how long and why.
+  A click opens a task in a dialog over the window (under Waits on you, a row with a card opens it in place): its
+  dot, id, title and status line over Chat, Brief, Terminal, Pull request (once it has one) and Artifacts (where Herdr
+  opens no dialog, it opens in the panel, under a 127px head). A ready task's Review, on its row, opens the Accept card. Artifacts lists agents' reports and draft
   screens; one opens in place under a 42px head.
 - No bottom row: the machine is in the sidebar, the branch in a pane's header.
 - Floating: a call's error note at the top center, toasts at the bottom right. On a call, the brand row's voice button
@@ -110,7 +110,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - `skepr doctor` says "whole", and `bin/sync-shared --check` passes.
 - Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces, the tab bar has Tasks,
   Artifacts and More, and there is no bottom row.
-- A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
-  and once ready its row has Review, which opens the Accept card.
+- A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a working mark
+  (a pie once it reports its % done), and once ready its row has Review, which opens the Accept card.
 - An agent's permission prompt shows as a card in its chat.
 - Turning Emoji reactions off in Settings › Agents hides the smiley on messages; turning it on brings it back.
