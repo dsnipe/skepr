@@ -151,6 +151,8 @@ const WAVE_BAR = 3, WAVE_GAP = 2;
 // of air under the bubble, then the actions' row (ACT tall, pills or not). Then every block (a
 // message with its band, a run of quiet lines, a card) is GAP from the next, so the row never
 // touches what follows and the room above a bubble is the room after a row.
+// How long one go at reading messages for file links takes (readLinks()).
+const LINKS_MS = 8;
 const ACT = 22, ACT_GAP = 2, BAND_IN = 4, ACT_ROW = BAND_IN + ACT, GAP = 16;
 // The "File links…" line's height on a message: 22 and the room above it.
 const FILES_ROW = 24;
@@ -670,6 +672,9 @@ export default class Chat extends View {
     this.start = null;
     this.end = 0;
     this.conv = null;
+    // (message ids are the log's offsets: another log's may repeat them)
+    this.linksSeen = new Map();
+    this.unread = new Map();
     // The helpers its files name (core/chat-log.js HELPERS), and when they were last looked at.
     this.helperList = [];
     this.helpersAt = 0;
@@ -1250,9 +1255,9 @@ export default class Chat extends View {
   // { id, at, strips, owner (its AskCards, for keys), ask, question (a questions card) }.
   timelineCards() {
     const out = [];
-    for (const a of this.asks) out.push({ id: `card:${a.id}`, at: askAt(a.id), strips: this.cards.strips(a, { who: this.cli(), source: this.linkSource() }), owner: this.cards, ask: a, question: a.words.kind === "questions" });
+    for (const a of this.asks) out.push({ id: `card:${a.id}`, at: askAt(a.id), strips: this.cards.strips(a, { who: this.cli(), source: {} }), owner: this.cards, ask: a, question: a.words.kind === "questions" });
     const cq = this.codexCard();
-    if (cq) out.push({ id: `card:${cq.id}`, at: cq.at, strips: this.codexCards.strips(cq, { who: "Codex", source: this.linkSource() }), owner: this.codexCards, ask: cq, question: true });
+    if (cq) out.push({ id: `card:${cq.id}`, at: cq.at, strips: this.codexCards.strips(cq, { who: "Codex", source: {} }), owner: this.codexCards, ask: cq, question: true });
     for (const a of this.sasks ?? []) {
       if (!a.kept) out.push({ id: `card:s:${a.name}`, at: this.seenAt(`s:${a.address}|${a.name}`), strips: this.secretCards.strips(a, { who: this.cli() }) });
     }
@@ -1267,7 +1272,7 @@ export default class Chat extends View {
         if (!a.secret.kept) out.push({ id: `card:${a.id}`, at: this.afterNews(a.ref, this.seenAt(`s:${a.secret.address}|${a.secret.name}`)),
           strips: this.secretCards.strips(a.secret, { who: a.ref, links: open(a.id, a.ref, a.title, a.terminal) }) });
       } else out.push({ id: `card:${a.id}`, at: this.afterNews(a.ref, askAt(a.id)), owner: this.workerCards, ask: a,
-        strips: this.workerCards.strips(a, { who: a.ref, source: this.linkSource(a.terminal), links: open(a.id, a.ref, a.title, a.terminal), terminal: false, chatHint: "Or write to it in its own chat." }) });
+        strips: this.workerCards.strips(a, { who: a.ref, source: { terminal: a.terminal }, links: open(a.id, a.ref, a.title, a.terminal), terminal: false, chatHint: "Or write to it in its own chat." }) });
     }
     for (const [addr, x] of this.workerTasks()) {
       // Its secret asks' moments, noted even while a question of its hides them (seenAt()).
@@ -3930,12 +3935,13 @@ export default class Chat extends View {
       ...cards.filter((c) => !(c === ownQ && qAt >= 0)).map((c) => ({ at: c.at, card: c }))]
       .sort((a, b) => a.at - b.at);
     // A card is a run of strips, one list row each (strips.js), kept together as one block.
+    // (a source here only names whose terminal it is: linkSource() asks Herdr, so only at a press)
     const putCard = (c) => {
       const ss = c.strips.flatMap((s) => {
         const text = s.source && (s.kind === "title" ? s.text : s.kind === "detail" ? s.lines.join("\n") : "");
-        if (!text || !hasFileLinks(text)) return [s];
+        if (!text || !this.hasLinks(`${c.id}:${s.key}`, text)) return [s];
         return [s, { key: `${s.key}-files`, kind: "controls", align: "start", ctls: [
-          linkCtl(`${c.id}-${s.key}-files`, "File links…", () => fileLinksDialog(text, s.source, false))] }];
+          linkCtl(`${c.id}-${s.key}-files`, "File links…", () => fileLinksDialog(text, this.linkSource(s.source.terminal), false))] }];
       });
       ss.forEach((s, j) => out.push({ kind: "cardstrip", id: `cs:${c.id}:${s.key}`, s, blk: c.id, first: j === 0, last: j === ss.length - 1,
         sig: strips.sig(s), owner: c.owner, ask: c.ask }));
@@ -3987,7 +3993,7 @@ export default class Chat extends View {
         // A fresh start's handover says it all in its label.
         const restart = /^<restart>/.test(x.text ?? "");
         // Another agent's message (who: its sender) is drawn as a message (SHEP-12).
-        out.push({ kind: "brief", id: x.id, label: this.brief(x, i, first), text: restart ? x.text.replace(/<\/?restart>/g, "") : x.from ? unsigned(x.text) : x.text, bare: restart, ...(x.from ? { who: fromName(x, (f, t) => this.sender(f, t), this.names()), at: x.at, fileSource: this.receivedLinkSource(x) } : {}) });
+        out.push({ kind: "brief", id: x.id, label: this.brief(x, i, first), text: restart ? x.text.replace(/<\/?restart>/g, "") : x.from ? unsigned(x.text) : x.text, bare: restart, ...(x.from ? { who: fromName(x, (f, t) => this.sender(f, t), this.names()), at: x.at, sent: x } : {}) });
         continue;
       }
       if (x.kind === "user") {
@@ -4076,21 +4082,61 @@ export default class Chat extends View {
     }
     if (this.note) out.push({ kind: "note", id: this.note.id, text: this.note.text });
     if (out.length) out.push({ kind: "end", id: "end" });
-    return this.spaced(this.withFileLinks(out));
+    // The newest reply while it's written has no line yet, as it has no actions: its words aren't read on each piece.
+    const last = items[items.length - 1];
+    return this.spaced(this.withFileLinks(out, working && last?.kind === "agent" ? last.id : null));
+  }
+
+  // Whether these words link to a file, as far as they are read yet. A render never reads them: Herdr gives it about
+  // 50 ms, and reading every message of a long chat takes longer than that (SF-299). New words wait in `unread` for
+  // readLinks(), and until then the last answer for their message stands.
+  hasLinks(id, text) {
+    const known = (this.linksSeen ??= new Map()).get(id);
+    if (known?.text !== text) (this.unread ??= new Map()).set(id, text);
+    return known?.on ?? false;
+  }
+
+  // Reads the waiting words, the newest first (they are in view), a few ms at a time. True when a line has come or gone.
+  readLinks() {
+    const until = Date.now() + LINKS_MS;
+    let changed = false;
+    for (const [id, text] of [...(this.unread ?? [])].reverse()) {
+      const on = hasFileLinks(text);
+      changed ||= on !== (this.linksSeen.get(id)?.on ?? false);
+      this.linksSeen.set(id, { text, on });
+      this.unread.delete(id);
+      if (Date.now() >= until) break;
+    }
+    return changed;
+  }
+
+  // After a render, outside it, until nothing waits.
+  readLinksSoon(cx) {
+    if (this.linksDue || !this.unread?.size) return;
+    this.linksDue = true;
+    cx.timer.after(0, (cx) => {
+      this.linksDue = false;
+      if (this.readLinks()) cx.notify();
+      this.readLinksSoon(cx);
+    });
   }
 
   // The native TextView default only opens HTTP(S). A separate list item gives
   // file links a press of their own, without asking the lazy renderer to make
   // a handler or guessing which span of wrapped Markdown someone pressed.
-  withFileLinks(rows) {
+  withFileLinks(rows, writing = null) {
+    // (more kept than this chat now shows: read anew)
+    if (this.linksSeen?.size > 2 * rows.length + 100) { this.linksSeen.clear(); this.unread?.clear(); }
+    // Only what is cheap here: mentionsIn() and the link sources are worked out at a press (clickRow()).
     return rows.flatMap((r) => {
-      let text, source, rawHtml = true;
-      if (r.kind === "agent") text = this.mentionsIn(r.text);
-      else if (r.kind === "user" || r.kind === "pending") { text = this.mentionsIn(r.text ?? ""); rawHtml = false; }
+      let text, source, sent, mention = false, rawHtml = true;
+      if (writing && r.blk === writing) return [r];
+      if (r.kind === "agent") { text = r.text; mention = true; }
+      else if (r.kind === "user" || r.kind === "pending") { text = r.text; mention = true; rawHtml = false; }
       else if (r.kind === "brief" && this.opened.has(r.id)) {
         text = r.text;
         rawHtml = Boolean(r.who);
-        source = r.fileSource;
+        sent = r.sent;
       }
       else if (r.kind === "ask") text = r.text;
       else if (r.kind === "tasknews" && r.ask) {
@@ -4098,12 +4144,12 @@ export default class Chat extends View {
         rawHtml = false;
         source = { machine: this.machine, folder: r.task?.worktree ?? r.folder };
       }
-      if (!hasFileLinks(text)) return [r];
+      if (!text || !this.hasLinks(r.id, text)) return [r];
       const { bar, ...row } = r;
       const blk = r.blk ?? r.id;
       // The message's actions sit under the new line now; its words still show them on hover.
-      return [{ ...row, blk, ...(bar ? { under: bar } : {}) }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text, rawHtml,
-        source: source ?? this.linkSource(), right: r.kind === "user" || r.kind === "pending", ...(bar ? { bar } : {}) }];
+      return [{ ...row, blk, ...(bar ? { under: bar } : {}) }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text, mention, rawHtml,
+        source, sent, right: r.kind === "user" || r.kind === "pending", ...(bar ? { bar } : {}) }];
     });
   }
 
@@ -4676,7 +4722,8 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
-    else if (row.kind === "filelinks") fileLinksDialog(row.md, row.source, row.rawHtml);
+    else if (row.kind === "filelinks") fileLinksDialog(row.mention ? this.mentionsIn(row.md) : row.md,
+      row.source ?? (row.sent ? this.receivedLinkSource(row.sent) : this.linkSource()), row.rawHtml);
     else if (row.kind === "openbrowser") {
       // only on the pill (the column's edge, then its width)
       const off = (this.press?.x ?? -1) - this.edges().left;
@@ -6038,6 +6085,7 @@ export default class Chat extends View {
       else if (ask && this.secretCards.ready(ask)) { this.focusSecret = null; cx.timer.after(0, (cx) => takeKeys(cx, this.secretCards, () => this.secretCards.focus(ask))); }
     }
     const rows = this.rows();
+    this.readLinksSoon(cx);
     // First-seen times this render found (seenAt()), shared once it's done; the newest 60 kept.
     if (this.seenNew && !this.seenFlush) {
       this.seenFlush = true;

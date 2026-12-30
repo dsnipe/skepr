@@ -43,6 +43,14 @@ test("a document's links resolve beside the document", () => {
   expect(documentFolder(undefined, "docs/overview.md")).toBeUndefined();
 });
 
+test("words with none of a destination's marks are answered at once, without reading them", () => {
+  const split = String.prototype.split;
+  String.prototype.split = () => { throw new Error("read"); };
+  try { expect(hasFileLinks("Plain words with [a note] and `code`.")).toBe(false); }
+  finally { String.prototype.split = split; }
+  for (const link of ["<FILE:///repo/a.md>", "<a HREF='a.md'>a</a>", "[a][b]\n\n[b]: a.md"]) expect(hasFileLinks(link)).toBe(true);
+});
+
 test("the file-links dialog is offered for file destinations, including references and autolinks", () => {
   for (const text of [
     "[Report](docs/report.md)", "[`source.ts`](src/source.ts:12:3)", "[Report](<docs/my report.md> \"Title\")",
