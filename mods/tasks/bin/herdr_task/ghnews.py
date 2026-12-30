@@ -104,12 +104,14 @@ def still_told(w, v):
         marks = [m for m in marks if not m.endswith(":conflict")]
     if v.get("mergeStateStatus") in UP_TO_DATE:
         marks = [m for m in marks if not m.endswith(":behind")]
+    rows = [(c.get("name") or c.get("context") or "check", (c.get("conclusion") or c.get("state") or "").lower() in GREEN)
+            for c in v.get("statusCheckRollup") or []]
     failed = w.get("failed") or {}
-    if isinstance(failed, str):  # an earlier herdr-task's "head:name,name"
+    if isinstance(failed, str):  # an earlier herdr-task's "head:name,name" (a name may hold commas)
         at, _, names = failed.partition(":")
-        failed = {"head": at, "names": names.split(",")}
-    passed = {c.get("name") or c.get("context") or "check" for c in v.get("statusCheckRollup") or []
-              if (c.get("conclusion") or c.get("state") or "").lower() in GREEN}
+        failed = {"head": at, "names": [n for n, _ in rows if f",{n}," in f",{names},"]}
+    # A name has passed only when every check of it has (two workflows' jobs may share one).
+    passed = {n for n, _ in rows} - {n for n, green in rows if not green}
     names = set(failed.get("names") or []) - passed if not head or failed.get("head") == head else set()
     return marks, names
 

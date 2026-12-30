@@ -10099,6 +10099,25 @@ class Systemic(unittest.TestCase):
         self.assertIsNone(self.told({"statusCheckRollup": [green], "optional_checks": ["extra"]}))
         self.assertTrue(self.told(only), "passed, then failed again")
 
+    def test_two_checks_of_one_name_keep_the_red_one_told(self):
+        """SF-297: two workflows' checks of one name, one red: a name has passed only when every check of it has."""
+        self.ready_to_be_told()
+        self.patch(self.ghnews, "log_tail", lambda repo, rid: None)
+        green = {"name": "test", "workflowName": "Nightly", "conclusion": "SUCCESS"}
+        red = {"name": "test", "workflowName": "CI", "conclusion": "FAILURE", "detailsUrl": "x"}
+        self.assertTrue(self.told({"statusCheckRollup": [red, green]}))
+        running = {"name": "test", "workflowName": "CI", "status": "IN_PROGRESS"}
+        for rows in ([red, green], [running, green], [red, green]):
+            self.clock[0] += 3 * 60000
+            self.assertIsNone(self.told({"statusCheckRollup": rows}), rows)
+
+    def test_an_earlier_mark_of_a_name_with_a_comma_stays_told(self):
+        """SF-297: a task's mark kept by the herdr-task before this one, "head:name,name"."""
+        self.ready_to_be_told()
+        self.task["pr"]["watch"] = {"since": 1, "seen": [], "checked": 0, "failed": "abc:lint,test (a, b)"}
+        rows = [{"name": n, "conclusion": "FAILURE", "detailsUrl": "x"} for n in ("test (a, b)", "lint")]
+        self.assertIsNone(self.told({"statusCheckRollup": rows}))
+
     def test_behind_stays_until_github_says_up_to_date(self):
         """SF-297: BLOCKED or DRAFT don't say the branch is up to date."""
         self.ready_to_be_told()
@@ -10141,6 +10160,14 @@ class Systemic(unittest.TestCase):
             self.clock[0] += 3 * 60000
             self.assertEqual(self.seen(**{**fine, field: good})[0], None)
             self.assertEqual(self.seen(**{**fine, field: "UNKNOWN"})[0], None)  # cleared: nothing kept
+
+    def test_needs_you_stays_while_a_behind_branch_reads_blocked(self):
+        self.task.update(state="ready", ready_at=1)
+        words = self.seen(mergeable="MERGEABLE", mergeStateStatus="BEHIND")[0]
+        self.assertTrue(words)
+        for other in ("BLOCKED", "DRAFT"):
+            self.assertEqual(self.seen(mergeable="MERGEABLE", mergeStateStatus=other)[0], words, other)
+        self.assertIsNone(self.seen(mergeable="MERGEABLE", mergeStateStatus="CLEAN")[0])
 
     def test_a_conflict_is_forgotten_on_a_new_commit(self):
         """SF-297: the kept answer is one commit's only."""
