@@ -293,13 +293,22 @@ class AskHook(unittest.TestCase):
                   "cd /tmp/shop && herdr-task accept SHOP-2", "'/x/herdr-task' \"accept\" SHOP-2", "herdr-task \\\n  accept SHOP-2", "python3 -m herdr_task accept SHOP-2",
                   "herdr-secret run API_KEY -- ./deploy", "herdr-secret env API_KEY --file .env", "hc keys t7 enter", "hc keys vm-demo/t7 down enter",
                   "herdr-task plan SHOP-2 --confirm", "herdr-task --folder /tmp/shop plan SHOP-2 --keep", "herdr-task feedback SHOP-2 \\\n --file",
-                  "herdr-task machines find --go", "gh pr merge 12 --squash", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
+                  "herdr-task machines find --go", "gh pr merge 12 --squash",
+                  # a task that then merges by itself, and shortened flags (argparse takes them)
+                  "herdr-task edit SHOP-2 --set merge='on its own'", "herdr-task add 'Fix a; then b' --set brief.merge=x", "herdr-task edit SHOP-2 --se review.rounds=9",
+                  "herdr-task auto add 'Weekly' --every 'mon 9:00'", "herdr-task feedback SHOP-2 --fi", "herdr-task feedback 'x' --key k --no", "herdr-task tell deployer 'Go' --persons 'yes'",
+                  "herdr-task start SHOP-2 --flags='--x'", "herdr-task config --prefix AB", "herdr-task some-new-verb", "herdr-task acc'ep't SHOP-2",
+                  "herdr-task show SHOP-2 && herdr-task accept SHOP-2", "gh api -X PUT repos/demo/shop/pulls/12/merge", "herdr-secret rm API_KEY", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
             self.assertFalse(decides(c), c)
         self.assertFalse(decides("herdr-task accept SHOP-2\n", "write_stdin", "chars"), "typed into a shell it keeps open")
-        for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7", "herdr-task feedback 'The list hangs' --details 'x'", "herdr-task list; ls --file",
+        for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7", "herdr-task feedback 'The list hangs' --details 'x'", "herdr-task --on vm-demo list --all",
+                  "herdr-task add 'Fix the menu' --folder /tmp/shop --after 3", "herdr-task start SHOP-2 --space sp1", "/x/bin/herdr-task ready SHOP-2 --summary 'Merges cleanly'",
+                  "herdr-task tell deployer 'Done'", "sed -n 1,20p mods/tasks/bin/herdr_task/cli.py", "herdr-secret ask API_KEY --why 'deploy'",
                   "herdr-artifact publish /tmp/p --title 'How to accept a task'", "gh pr view 12", "git merge main"):
             self.assertTrue(decides(c), c)
         self.assertTrue(decides("+ run herdr-task accept SHOP-2", "apply_patch"), "a file that only says so")
+        self.assertFalse(decides("", "mcp__github__merge_pull_request"))
+        self.assertTrue(decides("", "mcp__github__get_pull_request"))
 
     ACCEPT = {"command": "herdr-task accept SHOP-2"}
 
@@ -319,6 +328,18 @@ class AskHook(unittest.TestCase):
             open(os.path.join(self.asks, "ans", ask + ".json"), "w").close()   # "Answer in terminal"
             self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
         p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT}, HERDR_ASK_WAIT="1")
+        self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        # its terminal read as blocked for a moment (another prompt there) is no answer to this card
+        p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT})
+        ask = self.waiting()
+        for state in ("blocked", "working"):
+            n = len(self.served())
+            self.term({"state": "live", "status": state, "argv": ["codex"]})
+            end = time.time() + 30
+            while time.time() < end and len(self.served()) < n + 3:
+                time.sleep(0.05)
+        self.assertIsNone(p.poll())
+        open(os.path.join(self.asks, "ans", ask + ".json"), "w").close()
         self.assertEqual(json.loads(self.out(p))["hookSpecificOutput"]["decision"]["behavior"], "deny")
         # the person's own answer goes through as it is
         p = self.start(req={**self.rollout(self.turn("auto_review")), "tool_input": self.ACCEPT})

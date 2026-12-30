@@ -127,7 +127,7 @@ while [ $(( $(date +%s) - began )) -lt "$limit" ]; do
     case "$(status)" in
       blocked) armed=1 ;;
       gone) ended "Agent stopped" ;;
-      working|idle|done) [ "$armed" = 1 ] && ended "$(how answered)" ;;
+      working|idle|done) [ "$armed" = 1 ] && [ "$persons" = 0 ] && ended "$(how answered)" ;;
     esac
   else
     fresh || done_

@@ -314,9 +314,10 @@ steps aside, and Codex's reviewer says yes or no.
   type `/approve` in Codex. One case asks you all the same: a company's managed rule that wants a person for a command. Codex asks
   that in its terminal, so it is a wait without a card (**Answer in the terminal**).
 - **Still yours with *Approve for me* on**: questions, plans, folder trust, and a card for a command that
-  - accepts, merges or closes a task, or merges a pull request (`gh pr merge`);
+  - accepts, merges or closes a task, sets how it merges or how many review rounds it has, or merges a pull request;
   - answers or speaks for you, gives a review round, or says yes or no for the planner board;
-  - files public feedback, looks for machines, uses a secret, or presses keys in another agent's terminal.
+  - uses a secret, or presses keys in another agent's terminal;
+  - is any other `herdr-task` or `herdr-secret` command than the everyday ones (list, show, add, start, status, tell and the like).
 
   That card waits until you answer it, also while you look at the agent's terminal. Sent back to the terminal it is refused, never
   left to the reviewer; to answer there, switch to *Ask for approval*. Skepr knows these commands by their words: a guard, not a

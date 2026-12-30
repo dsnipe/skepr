@@ -1,6 +1,6 @@
 # Whether Codex's own reviewer ("Approve for me") decides the request in argv[1], by what the session has now: exit 0
 # only when its log says so for the very turn that asks; any doubt, or any error, exits 1 and the person gets the card.
-# Exits 3 for one of the person's own decisions (PERSONS) in a turn whose reviewer would, or may, decide it if the card
+# Exits 3 for one of the person's own decisions (SAFE) in a turn whose reviewer would, or may, decide it if the card
 # came back without an answer: the hook then never leaves it without a decision.
 # Codex (0.180.0) runs its PermissionRequest hooks first and its reviewer only once they gave no decision, and the
 # hook's input doesn't name the reviewer. The log does: a turn_context line for each turn, with the reviewer that turn
@@ -10,15 +10,20 @@ import json, os, re, sys
 
 AUTO = ("auto_review", "guardian_subagent")   # its name now, and in older logs
 BLOCK = 1 << 20
-# What stays the person's whatever that setting says: accepting, merging or closing a task, answering or speaking for them,
-# giving a round, the planner board's yes or no, a public issue, looking for machines, using a secret, another agent's keys (they answer its dialogs), merging a pull request. Read loosely
-# (options may stand before the verb): a false hit only costs a card. A script that runs one goes around it.
-GAP = r"""['"]?(?:[\s\\]+-[^\s;|&]*(?:[\s\\]+[^-\s;|&][^\s;|&]*)??)*[\s\\]+['"]?"""
-PERSONS = re.compile(rf"""\bherdr[-_]task{GAP}(?:accept|merge|merge-run|done|answer|reply|review-more|plan)\b
-    |\bherdr[-_]task{GAP}(?:feedback\b.*?\s--file|machines\b.*?\s--go)\b
-    |\bherdr-secret{GAP}(?:run|env|set|rm)\b
-    |\bhc{GAP}keys\b
-    |\bgh{GAP}pr{GAP}merge\b""", re.X | re.S)
+# What stays the person's whatever that setting says: accepting, merging or closing a task, how it merges, answering or
+# speaking for them, giving a round, a secret, another agent's keys (they answer its dialogs), merging a pull request...
+# So of Skepr's own commands only these go to Codex's reviewer, and each other one, a new one too, gets a card. The
+# pattern: flags that make one the person's after all, as short as argparse still takes them (--set, --flags; a public issue's
+# --file, or their no to it; --persons-words). Read loosely, with the quotes taken out: a false hit only costs a card. A script, or a name
+# in a variable, goes around it.
+SAFE = {
+    "task": {**dict.fromkeys(("ready", "reviewed", "status", "ask", "alert", "show", "list", "where", "tell-assistant", "told", "help", "stats",
+                              "sessions", "assistants", "undelivered", "models")),
+             **dict.fromkeys(("add", "edit", "start"), r"--(?:se|fl)"), "feedback": r"--(?:fi|n)", "tell": r"--p"},
+    "secret": dict.fromkeys(("ask", "list")),
+}
+OWN = re.compile(r"\bherdr[-_](task|secret)(?:\s+--(?:on|folder)(?:=|\s+)\S+|\s+-\S+)*\s+([^\s;|&<>()-][^\s;|&<>()]*)")
+OTHER = re.compile(r"\bhc(?:\s+-\S+(?:\s+[^-\s]\S*)??)*\s+keys\b|\bgh\s[^\n]*\bmerge\b")
 MARK = "skepr_person"   # in the request's file: Skepr itself never sends such a card back (lib/inbox.js, the chat's close)
 
 
@@ -48,11 +53,22 @@ def reviews(settings):
 
 def persons(req):
     """The command it asks to run (or types into a shell it keeps open) is one of the person's own decisions."""
-    given = req.get("tool_input")
-    if req.get("tool_name") == "apply_patch" or not isinstance(given, dict):
+    tool, given = str(req.get("tool_name")), req.get("tool_input")
+    if tool.startswith("mcp__"):
+        return "merge" in tool.lower()
+    if tool == "apply_patch" or not isinstance(given, dict):
         return False
     said = [x for v in (given.get("command"), given.get("chars")) for x in (v if isinstance(v, list) else [v])]
-    return any(PERSONS.search(x) for x in said if isinstance(x, str))
+    return any(persons_words(x) for x in said if isinstance(x, str))
+
+
+def persons_words(text):
+    text = re.sub(r"['\"\\]", "", re.sub(r"\\\r?\n", " ", text))
+    for m in OWN.finditer(text):
+        safe, verb = SAFE[m.group(1)], m.group(2)
+        if verb not in safe or safe[verb] and re.search(r"\s" + safe[verb], text[m.end():]):
+            return True
+    return bool(OTHER.search(text))
 
 
 def turn_reviews(req):
