@@ -394,7 +394,7 @@ class Installed(unittest.TestCase):
         self.assertIn("Skepr's new look", self.update("--dry-run"))
         self.assertEqual((self.text(), self.copies(), self.beside()), (given, [], []), "a dry run only says it")
         said = self.update()
-        self.assertIn("in your .config/herdr-app/layouts/skepr.json: the sidebar's footer is one row, Skepr's new look. Your sizes, blocks and order stay", said)
+        self.assertIn("in your .config/herdr-app/layouts/skepr.json: the sidebar's footer is one row, a task's Brief tab is in the Tasks panel's task view, Skepr's new look. Your sizes, blocks and order stay", said)
         got = self.text()
         want = load("skepr")
         by_id(want)["sidebar"]["size"] = {"px": 321}
@@ -518,6 +518,8 @@ class Installed(unittest.TestCase):
         n = by_id(plainly)   # nor do SF-232's left panel and footer wait for the look
         n["spaces"]["content"] = sh.PANELS[True]
         n["sidebar-footer"]["content"]["props"]["row"], n["sidebar-footer"]["size"] = True, {"px": 36}
+        if not any(c["id"] == "tasks-thread-brief" for c in n["tasks-thread-body"]["children"]):   # nor does SF-292's block
+            n["tasks-thread-body"]["children"].append(next(a[2] for a in sh.LAYOUT_ADDS if a[1] == "tasks-thread-body"))
         broken = b'{\n  "id": "root",\n  oops\n'
         for given, left, word in ((d, plainly, "its block main doesn't show the tab's panes"), (broken, broken, "it isn't valid JSON (line 3)")):
             self.put(given)

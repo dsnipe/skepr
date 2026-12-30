@@ -12,7 +12,8 @@ import { BackIcon, Head, ic, IconButton, Menu, MenuItem, MenuSeparator, MoreIcon
 function itemOf(id: string | null): PanelItem | undefined {
   // one with no tab (the Browser) is never the panel's: a device that last had it open gets the first
   const tabbed = registry.taskPanel.filter((i) => !i.hidden)
-  return tabbed.find((i) => i.id === id) ?? tabbed[0]
+  // the Brief comes right after the chat, which this column stands beside: never what it opens on by itself
+  return tabbed.find((i) => i.id === id) ?? tabbed.find((i) => i.id !== 'brief') ?? tabbed[0]
 }
 
 /** The task header's toggle for the side panel (desktop) */

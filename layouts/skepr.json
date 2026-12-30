@@ -224,6 +224,17 @@
                                       "content": {
                                         "mod": "task-artifacts"
                                       }
+                                    },
+                                    {
+                                      "id": "tasks-thread-brief",
+                                      "type": "block",
+                                      "content": {
+                                        "mod": "chat",
+                                        "props": {
+                                          "panel": true,
+                                          "brief": true
+                                        }
+                                      }
                                     }
                                   ],
                                   "active": "tasks-thread-chat"

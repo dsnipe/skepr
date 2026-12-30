@@ -5,7 +5,8 @@
 // folds. ⋯ narrows it all to the space picked. A Ready row has Review. A row's menu only pins it (core/menus.js taskMenu,
 // the window's too); the Assistant does the rest. Done tasks archive themselves: the Archived row at the bottom opens them.
 import clsx from 'clsx'
-import { CalendarIcon, LockClosedIcon } from '@heroicons/react/16/solid'
+import { CalendarIcon, DocumentTextIcon, LockClosedIcon } from '@heroicons/react/16/solid'
+import { BriefView } from './brief.tsx'
 import { openAccept, useAccepting } from '@client/screens/Accept.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import {
@@ -1179,6 +1180,8 @@ function TasksMenu(_: { place: Place }) {
 export default definePlugin({
   name: 'tasks',
   setup(reg) {
+    // a task's brief, the tab right after its chat (SF-292)
+    reg.taskPanel.push({ id: 'brief', order: 5, label: 'Brief', Icon: DocumentTextIcon, View: BriefView })
     reg.views.tasks = TaskList
     reg.views.tasksMenu = TasksMenu
     reg.views.tasksTitle = TasksTitle

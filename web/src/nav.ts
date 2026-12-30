@@ -83,6 +83,12 @@ export function urlOf(s: Screen, phone: boolean, path = location.pathname, slug:
  *  only), so an old link to them opens its Pull request (its changes on GitHub), else its chat */
 export const itemOfUrl = (id: string | null) => (id === 'files' || id === 'diff' ? 'pr' : id)
 
+/** the task tab an address opens: on a phone or tablet the one it names; a desktop's items stand beside the chat, but the
+ *  Brief is what a task that hasn't started shows (SF-292), so that one is kept. Page load and Back read it alike */
+export function sheetOfUrl(q: URLSearchParams, desktop: boolean): string | null {
+  return q.get('task') && (!desktop || q.get('item') === 'brief') ? itemOfUrl(q.get('item')) : null
+}
+
 /** a screen from an address the app didn't write (an old bookmark, a link): what it names, nothing else open */
 export function screenOfUrl(search: string, desktop: boolean, tabOf: (t: string | null) => UI['tab']): Partial<UI> {
   const q = new URLSearchParams(search)
@@ -91,7 +97,7 @@ export function screenOfUrl(search: string, desktop: boolean, tabOf: (t: string 
     task: q.get('task'),
     tab: tabOf(q.get('tab')),
     viewer: q.get('artifact') ? { artifact: q.get('artifact')! } : null,
-    sheet: q.get('task') && !desktop ? itemOfUrl(q.get('item')) : null,
+    sheet: sheetOfUrl(q, desktop),
     settings: null,
     search: false,
     drawer: false,

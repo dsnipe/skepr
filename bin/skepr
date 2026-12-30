@@ -250,7 +250,10 @@ LAYOUT_PROPS = [
 
 # Blocks a newer Skepr layout has and a kept one lacks: (layout, stack node id, the block, why). Added to that
 # stack, after its other children, only while no node there has the block's id.
-LAYOUT_ADDS = []
+LAYOUT_ADDS = [
+    ("skepr", "tasks-thread-body", {"id": "tasks-thread-brief", "type": "block", "content": {"mod": "chat", "props": {"panel": True, "brief": True}}},
+     "a task's Brief tab is in the Tasks panel's task view"),
+]
 
 
 # Blocks an older Skepr layout had whose mod is gone since: (layout, node id, its mod, why). Taken out of a kept layout only

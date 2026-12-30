@@ -21,6 +21,7 @@ import sys
 import time
 
 from .base import run
+from .launch import adder
 
 # What the person does from the window, the web app or a menu: run there whole, result read back.
 ACTIONS = {"add", "start", "done", "accept", "reopen", "unarchive", "edit", "rm", "review", "review-more", "star",
@@ -99,7 +100,8 @@ def _say(argv, rc, data):
 
 def start(machine, job, argv):
     return run(["hc", "run", "--bg", "--rm", "--no-parent", "--no-notify", "--json", "--label", "herdr.role=action",
-                "--label", f"herdr.action={job}", "--on", machine, "--", "sh", "-c", RUN, "sh", job,
+                "--label", f"herdr.action={job}", "--on", machine, "--",
+                *(["env", f"HERDR_TASK_ADDED_BY={adder()}"] if argv[:1] == ["add"] else []), "sh", "-c", RUN, "sh", job,
                 os.environ.get("HERDR_TASK_REMOTE_BIN", ""), *argv])
 
 

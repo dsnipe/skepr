@@ -13,7 +13,7 @@ import { hush } from './motion.ts'
 import { closed, loadPanes, MAX_PANES, normal, only, opened, PANE_MIN, replaced, samePane, savePanes, type Pane, type Panes } from './panes.ts'
 import { setupGuarded } from './guard.tsx'
 import { followOff, note as noteUsage, noteAct, noteView, startUsage } from './usage.ts'
-import { decide, itemOfUrl, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
+import { sheetOfUrl, decide, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
 import { machineName, taskChatId, type Action, type Chat, type Machine, type Message, type Place, type PlanData, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
 
 /* ---------- slots ---------- */
@@ -457,7 +457,7 @@ let state: State = {
     adding: false,
     term: null,
     arts: null,
-    sheet: params.get('task') && deviceFor(innerWidth) !== 'desktop' ? itemOfUrl(params.get('item')) : null,
+    sheet: sheetOfUrl(params, deviceFor(innerWidth) === 'desktop'),
     taskMenu: false,
     picked: {},
     call: false,
@@ -1580,6 +1580,8 @@ export function openTask(id: string) {
   setUI((ui) => ({
     ...(panesHere(ui).length ? { split: { ...ui.split, pane: -1 } } : {}),
     task: id,
+    // one that hasn't started has no chat: it opens on its Brief (SF-292)
+    ...(t && !t.agent && !t.started && !t.summary && registry.taskPanel.some((i) => i.id === 'brief') ? { sheet: 'brief' } : {}),
     pick: null,
     cur: 0,
     drawer: false,

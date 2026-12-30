@@ -13,6 +13,7 @@ export type SourceArgs = { task?: string; place?: string; chat?: string; artifac
  *  (found from the look's id); rest: the path's rest is its own path (a file, a folder) instead of a drill into it.
  *  serves: the web app's reads it covers ("api:<path>" a GET, "action:<type>" a read action). */
 export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-space" | "space" | "chat" | "artifact" | "machine" | "role"; rest?: boolean; serves: string[] }> = {
+  brief: { about: "a task's Brief tab: what it was asked to do, who asked, its agent and reviewer, review rounds, pull request, proof", arg: "task", serves: ["action:brief"] },
   evidence: { about: "a task's Accept card: commits, files, checks, proof", arg: "task", serves: ["action:evidence"] },
   waits: { about: "what a task waiting for a reply asks: its words, the suggested answer, the last review's findings", arg: "task", serves: ["action:waits"] },
   changes: { about: "a task's or space's Changes: files changed, lines added and removed", arg: "task-or-space", serves: ["api:worktree"] },
