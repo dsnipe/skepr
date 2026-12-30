@@ -78,6 +78,14 @@ export const backToTasks = () => { closeTaskDialog(); run("layout.select", { sta
 // Chat / Terminal: which the view shows now (the body stack's child).
 export const terminalShown = () => find(layout(), BODY)?.active === TERM;
 export const showWorkerChat = () => run("layout.select", { stack: BODY, child: CHAT });
+// A task's browser, where its agent asks for the person (the chat's "Open browser"): in the open dialog or the panel's
+// task view when that shows this task, else its dialog opened on it. It has no tab (SF-291): the head leads back.
+export function openTaskBrowser(terminal, task = null, title = null) {
+  const shownTask = shared("tasks.thread")?.terminal === terminal;
+  if (openDialog() && shownTask) return void showTab("browser");
+  if (shownTask && !shared("tasks.thread")?.dialog && find(layout(), THREAD)) return void run("layout.select", { stack: BODY, child: BROWSER });
+  openTaskDialog({ terminal, task, title }, "browser");
+}
 // Asks the header for the worker's terminal (the chat's own "Open terminal", a slash menu): it
 // has the timers the swap waits on. Shared "tasks.thread.termreq" = { terminal, at }.
 export function requestWorkerTerminal(terminal) {
@@ -285,7 +293,18 @@ export class PanelHost {
     });
   }
 
-  // Chat | Terminal | Pull request | Artifacts | Browser: the main chat's header switch
+  // In place of the switcher while the task's browser shows (no tab of its own, SF-291): the way back to its chat.
+  awayRow(t, back) {
+    return h_flex().id("thread-away").h(28).gap(8).items_center()
+      .child(h_flex().id("thread-away-back").h(26).pl(4).pr(10).gap(2).flex_none().items_center().rounded(13).cursor_pointer()
+        .text_size(TEXT.label).text_color(t.foreground).bg(t.hover).hover((s) => s.bg(t.selected))
+        .on_click((_e, cx) => { cx.stop_propagation(); back(cx); })
+        .child(svg("mods/workspace-chrome/chevron-left.svg").size(14).flex_none())
+        .child("Chat"))
+      .child(div().flex_none().text_size(TEXT.label).text_color(t.dim).child("Browser"));
+  }
+
+  // Chat | Terminal | Pull request | Artifacts: the main chat's header switch
   // (ui.js segmented, as mods/pane-chat). segs: { key, label, on, dead (can't open now), fn }.
   switcher(t, segs) {
     return segmented("thread-mode", segs.map((x) => [x.key, x.label, { disabled: x.dead }]),
@@ -372,7 +391,6 @@ export class PanelHost {
       { key: "term", label: "Terminal", on: tab === "term", dead: !live, fn: to("term") },
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: tab === "pr", fn: to("pr") }] : []),
       ...(addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: tab === "artifacts", fn: to("artifacts") }] : []),
-      ...(addonOn("browser") ? [{ key: "browser", label: "Browser", on: tab === "browser", fn: to("browser") }] : []),
     ];
     const r = this.rec;
     const title = titleLine(want?.title) || r?.title || "";   // the id beside it stands in for none
@@ -393,7 +411,7 @@ export class PanelHost {
         .child(h_flex().h(16).pl(24).min_w(0).items_center()
           .child(div().flex_1().min_w(0).when(Boolean(says), (el) => el.child(says)))))
       .child(h_flex().id("task-dialog-tabs").flex_none().px(EDGE).overflow_x_scroll()
-        .child(this.switcher(t, segs)));
+        .child(tab === "browser" ? this.awayRow(t, () => showTab("chat", null, false)) : this.switcher(t, segs)));
   }
 
   // The body: the worker's chat (its terminal is the layout's own block beside it).
@@ -457,6 +475,8 @@ export class PanelHost {
     if (wantId(want) !== wantId(this.cur)) {
       this.cur = want;
       this.rec = null;
+      // another task, or a layout saved on the Browser (it had a tab once): its chat
+      if (find(layout(), BODY)?.active === BROWSER) cx.timer.after(0, () => showWorkerChat());
       cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadTask(want?.terminal, cx)));
     }
     this.watch(cx);
@@ -487,8 +507,6 @@ export class PanelHost {
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: shownNow === PR, fn: pick(PR) }] : []),
       // What its agent made (mods/task-artifacts): always there, counted once it has some.
       ...(find(layout(), ARTIFACTS) && addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: shownNow === ARTIFACTS, fn: pick(ARTIFACTS) }] : []),
-      // The task's own browser, watched live (mods/task-browser), when the layout has it.
-      ...(find(layout(), BROWSER) && addonOn("browser") ? [{ key: "browser", label: "Browser", on: shownNow === BROWSER, fn: pick(BROWSER) }] : []),
     ];
     // Three rows on one left edge (EDGE): a slim bar (‹ Tasks; base, Accept), the task (its
     // dot, id and title, and under them what its agent is doing), then the switcher.
@@ -498,7 +516,8 @@ export class PanelHost {
         .child(this.barRow(t, st, addr))
         .child(this.taskBlock(t, { want, st, addr })))
       .child(h_flex().id("thread-views").flex_none().px(EDGE).overflow_x_scroll()
-        .child(this.switcher(t, segs)));
+        // The task's own browser, watched live (mods/task-browser): no tab, so the way back
+        .child(shownNow === BROWSER ? this.awayRow(t, () => showWorkerChat()) : this.switcher(t, segs)));
   }
 
   // "Artifacts", with how many once the shown task has some ("Artifacts 3").

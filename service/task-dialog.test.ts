@@ -36,6 +36,7 @@ unhurried(Tasks);
 const { default: Jump } = await import("../mods/jump/main.js");
 const { default: Chat } = await import("../mods/chat/main.js");
 const { PanelHost, openTaskThread, requestWorkerTerminal } = await import("../mods/chat/panel.js");
+const { openTaskBrowser }: any = await import("../mods/chat/panel.js");
 const taskwhere: any = await import("../lib/taskwhere.js");
 const drillTree = { id: "root", children: [{ id: "panel", children: [{ id: "panel-body", active: "tasks", children: [{ id: "tasks", active: "tasks-thread", children: [{ id: "tasks-thread", children: [{ id: "tasks-thread-body", active: "tasks-thread-pr", children: [] }] }] }] }] }] };
 
@@ -326,8 +327,37 @@ describe("the head and the way out", () => {
 
   test("Pull request only once the task has one", () => {
     D.openTaskDialog({ terminal: "t15", task: "SHOP-3" });
-    expect(head(rec).segs().map((s) => s.key)).toEqual(["chat", "term", "artifacts", "browser"]);
-    expect(head({ ...rec, pr: { number: 7 } }).segs().map((s) => s.key)).toEqual(["chat", "term", "pr", "artifacts", "browser"]);
+    expect(head(rec).segs().map((s) => s.key)).toEqual(["chat", "term", "artifacts"]);
+    expect(head({ ...rec, pr: { number: 7 } }).segs().map((s) => s.key)).toEqual(["chat", "term", "pr", "artifacts"]);
+  });
+
+  // SF-291: no Browser tab; while the browser shows, the tabs give way to the way back
+  test("the browser has no tab, and while it shows the head leads back to the chat", () => {
+    D.openTaskDialog({ terminal: "t15", task: "SHOP-3" }, "browser");
+    expect(head(rec).segs()).toEqual([]);
+    expect(byId("thread-away-back")).toBeDefined();
+    handler(byId("thread-away-back")!, "on_click")!({}, { stop_propagation() {} });
+    expect(shared.get("tasks.dialog").tab).toBe("chat");
+  });
+
+  test("the chat's Open browser: in the open dialog, else a dialog on it", () => {
+    openTaskBrowser("t15", "SHOP-3", "Third");
+    expect(shared.get("tasks.dialog").tab).toBe("browser");
+    D.showTab("chat");
+    openTaskBrowser("t15");
+    expect(shared.get("tasks.dialog").tab).toBe("browser");
+    openTaskBrowser("t16", "SHOP-4");
+    expect(shared.get("tasks.thread")).toMatchObject({ terminal: "t16", task: "SHOP-4" });
+  });
+
+  test("a layout saved on the Browser shows the task's chat", () => {
+    tree = { id: "root", children: [{ id: "tasks-thread-body", active: "tasks-thread-browser", children: [] }] };
+    shared.set("tasks.thread", { terminal: "t15", dialog: false });
+    const h: any = new PanelHost(Chat, { panel: true, head: true });
+    const later: any[] = [];
+    h.renderHead(new Proxy(cx, { get: (t: any, k) => (k === "timer" ? { every() {}, after: (_ms: number, f: any) => later.push(f) } : t[k]) }));
+    later[0](cx);
+    expect(ran).toContainEqual(["layout.select", { stack: "tasks-thread-body", child: "tasks-thread-chat" }]);
   });
 
   test("with the Terminal tab, the dialog has a foot that says how to close; the Chat tab has none", () => {

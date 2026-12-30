@@ -56,7 +56,7 @@ function sections() {
 function rowSections(p) {
   const out = [];
   let cur = null;
-  for (const it of taskMenu({ pinned: p.on, status: p.status ?? null })) {
+  for (const it of taskMenu({ pinned: p.on, status: p.status ?? null, browser: Boolean(p.watch) })) {
     if (it.typed || it.web) continue;
     if (it.sep || it.heading || !cur) out.push(cur = { title: it.heading ? (p.status === "scheduled" && p.sub ? `${it.heading} · ${p.sub}` : it.heading) : null,
       checks: false, current: null, items: [], pick: (key) => rowPick(p, key) });
@@ -70,6 +70,7 @@ function rowSections(p) {
 function rowPick(p, key) {
   const it = rowSections(p).flatMap((s) => s.items).find((x) => x.key === key);
   if (!it) return;
+  if (it.id === "browser") return void setShared("tasks.menureq", { key: "browser", at: Date.now(), watch: p.watch, ref: p.ref, folder: p.folder });
   if (it.id === "pin" || it.id === "unpin") {
     const v = shared("tasks.pinned");
     const rest = (Array.isArray(v) ? v : []).filter((k) => k !== p.key);

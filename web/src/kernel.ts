@@ -72,6 +72,8 @@ export interface PanelItem {
   /** how many it holds for this task, shown quietly after its label (Artifacts 3); none or 0: no number */
   count?: (task: Task) => number
   View: FC<{ task: Task; chatKey: string }>
+  /** no tab of its own: it opens only where it is needed (the Browser, SF-291), with a way back to the chat */
+  hidden?: boolean
 }
 
 export interface Registry {
@@ -1501,6 +1503,18 @@ export function placesDrawn(ui: UI, snap: Snapshot | null, width = innerWidth) {
 export function openItem(id: string) {
   // as 3.0's task view: the open task's tab, in place (on every device)
   setUI({ sheet: id, taskMenu: false, plus: null, pick: null })
+}
+
+/** a task's browser, from where its agent asks for the person or its "…" menu */
+export function openBrowser(task: string) {
+  setUI((ui) => {
+    // split: a pane draws no views, so its task leaves it for the right, as paneToPanel's does
+    const split = panesHere(ui).length
+    const at = panesHere(ui).findIndex((p) => p.kind === 'task' && p.id === task)
+    const out: Partial<UI> = at >= 0 ? closing(ui, at) : {}
+    const panes = out.split ?? ui.split
+    return { ...out, ...(split && panes.panes.length ? { split: { ...panes, pane: -1 } } : {}), task, sheet: 'browser', taskMenu: false, plus: null, pick: null, plan: false, settings: null, search: false, drawer: false }
+  })
 }
 
 /** close the sheet (its step in the history goes too) */

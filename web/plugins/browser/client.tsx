@@ -442,6 +442,6 @@ export function browserOff(t: Task): string | null {
 export default definePlugin({
   name: 'browser',
   setup(reg) {
-    reg.taskPanel.push({ id: 'browser', order: 50, label: 'Browser', Icon: GlobeIcon, useOff: browserOff, View: BrowserView })
+    reg.taskPanel.push({ id: 'browser', order: 50, label: 'Browser', Icon: GlobeIcon, useOff: browserOff, View: BrowserView, hidden: true })
   },
 })

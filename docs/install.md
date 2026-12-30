@@ -145,7 +145,7 @@ against the pinned version's checksum, into `~/.local/share/skepr/agent-browser/
 nothing global. When Chrome isn't found it runs `agent-browser install` for Chrome for Testing. A new pin in an
 update installs the new version and removes the old copy; `skepr uninstall` removes it.
 
-When it can't (offline, no `curl`, a download that isn't the release), the Browser tab, `herdr-browser` and
+When it can't (offline, no `curl`, a download that isn't the release), the browser view, `herdr-browser` and
 `skepr doctor` say why, in full, with the one command that fixes it:
 
 ```bash

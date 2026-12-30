@@ -69,7 +69,8 @@ export class CallScreen {
     if (open && body?.active === TASKS && find(tree, TASKS)?.active === THREAD) {
       add("thread:back", { role: "button", name: "Back to the task list", depth: 1 }, () => backToTasks());
       const shownTab = find(tree, BODY)?.active;
-      for (const [id, name] of THREAD_TABS) if (find(tree, id)) add(`thread:${id}`, { role: "tab", name: `Task's ${name}`, selected: shownTab === id, depth: 1 }, () => {
+      // the Browser has no tab (SF-291): listed only while it shows
+      for (const [id, name] of THREAD_TABS) if (find(tree, id) && (id !== BROWSER || shownTab === BROWSER)) add(`thread:${id}`, { role: "tab", name: `Task's ${name}`, selected: shownTab === id, depth: 1 }, () => {
         const term = shared("tasks.thread")?.terminal;
         if (id === TERM && term) requestWorkerTerminal(term);
         run("layout.select", { stack: BODY, child: id });

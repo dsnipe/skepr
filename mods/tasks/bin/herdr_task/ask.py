@@ -218,14 +218,53 @@ def waiting_words(task, address=None):
     return "", None
 
 
+# SF-291: the line that asks the person into the task's browser (core/chat-log.js reads the same one in the chat)
+BROWSER_ASK = re.compile(r'^\s*<hc\s+open="browser"\s*/>\s*$')
+
+
+def split_browser_ask(text):
+    """(text without the ask's lines, whether it had one). Code blocks as core/chat-log.js walks them: a line that
+    starts with three backticks, indented or not, opens or closes one, and a tag inside is just words."""
+    kept, asks, fenced = [], False, False
+    for line in str(text or "").split("\n"):
+        if line.strip().startswith("```"):
+            fenced = not fenced
+        if not fenced and BROWSER_ASK.match(line):
+            asks = True
+        else:
+            kept.append(line)
+    return "\n".join(kept).strip(), asks
+
+
+def asks_browser(task, address=None):
+    """Whether its last words (since the person wrote) ask them to open its browser; a code block's line is just words.
+    It reads the log as waiting_words does, so a card never keeps the question and loses its button."""
+    from .agents import spoken
+    for d in reversed(log_tail(agent_log(task, address), 262144)):
+        if wrote(d) is not None:
+            break
+        text = said(d) or narration(d)
+        if not text:
+            continue
+        if split_browser_ask(text)[1]:
+            return True
+        if spoken(text):
+            return False
+    return False
+
+
 def card(task, address, rounds=None, findings=None):
     """The reply, question and review cards' own words (show's waits[0]): {text?, source?, suggest?, want?,
-    rounds?, findings?}. rounds: (used, of) for a review card."""
+    rounds?, findings?, browser?}. rounds: (used, of) for a review card."""
     a, out = task.get("ask"), {}
     if a:
         text, source = a.get("text") or "", "to the Assistant" if a.get("to") == "assistant" else None
+        text, browser = split_browser_ask(text)
     else:
         text, source = waiting_words(task, address)
+        browser = asks_browser(task, address)
+    if browser:
+        out["browser"] = True
     if text:
         out["text"] = text
         if source:
