@@ -364,6 +364,19 @@ describe("the Brief tab", () => {
     expect(drawn()).toContain("No brief: only a title");
   });
 
+  test("closing the Brief's copy leaves the chat, which it doesn't own", async () => {
+    let closed = 0;
+    const { inner } = await import("../mods/chat/panel.js");
+    const was = inner.chat;
+    inner.chat = { close: async () => { closed++; } } as any;
+    try {
+      await new (PanelHost as any)(Chat, { panel: true, brief: true, dialog: true }).close(cx);
+      expect(closed).toBe(0);
+      await new (PanelHost as any)(Chat, { panel: true }).close(cx);
+      expect(closed).toBe(1);
+    } finally { inner.chat = was; }
+  });
+
   test("on another machine it is read there, and a failed read says why", async () => {
     const h: any = new PanelHost(Chat, { panel: true, brief: true, dialog: true });
     h.cur = { terminal: null, task: "SHOP-3", key: { ...key, machine: "vm-demo", slug: null } };

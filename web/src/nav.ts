@@ -91,7 +91,8 @@ export function screenOfUrl(search: string, desktop: boolean, tabOf: (t: string 
     task: q.get('task'),
     tab: tabOf(q.get('tab')),
     viewer: q.get('artifact') ? { artifact: q.get('artifact')! } : null,
-    sheet: q.get('task') && !desktop ? itemOfUrl(q.get('item')) : null,
+    // a desktop's items stand beside the chat, but the Brief is what a task that hasn't started shows (SF-292): kept
+    sheet: q.get('task') && (!desktop || q.get('item') === 'brief') ? itemOfUrl(q.get('item')) : null,
     settings: null,
     search: false,
     drawer: false,

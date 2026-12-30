@@ -4703,6 +4703,13 @@ class Scheduled(unittest.TestCase):
         shown = self.run_cmd(self.commands.cmd_show, id="1", evidence=False)
         self.assertEqual(shown["prompt"], "Make it instant.")
         self.assertIn("Agent", [x["label"] for x in shown["settings"]])
+        # a title of several lines moves the rest into the brief: that changes it too
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).pop("brief_changed_at")
+            s.dirty = True
+        with mock.patch.object(self.commands, "task_tabs", lambda s, t: []):
+            self.run_cmd(self.commands.cmd_edit, id="1", title="A faster cart\nAnd a smaller one.")
+        self.assertGreater(self.task(1)["brief_changed_at"], 0)
 
     def test_who_is_adding(self):
         from unittest import mock

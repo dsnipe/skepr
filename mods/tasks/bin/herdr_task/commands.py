@@ -1415,14 +1415,15 @@ def cmd_edit(args):
         if args.prompt_file:
             with open(args.prompt_file) as f:
                 t["prompt"] = f.read()
-        # The task's Brief tab says so: its agent started from other words than these (a title's change isn't one).
-        if t.get("started") and (t.get("prompt") or "").strip() != brief_was.strip():
-            t["brief_changed_at"] = now()
         split = ""
         if args.title is not None and title_line(args.title):
             before = t.get("prompt") or ""
             retitle(t, args.title)
             split = TITLE_SPLIT if t["prompt"] != before else ""
+        # The task's Brief tab says so: its agent started from other words than these. After the title: its further
+        # lines go to the brief (retitle).
+        if t.get("started") and (t.get("prompt") or "").strip() != brief_was.strip():
+            t["brief_changed_at"] = now()
         pick = [t.get(k) for k in ("agent", "model", "effort", "flags")]
         set_opts(t, args, s)
         if [t.get(k) for k in ("agent", "model", "effort", "flags")] != pick:

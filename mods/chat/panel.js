@@ -260,7 +260,7 @@ export class PanelHost {
 
   async close(cx) {
     if (this.head && this.dialog) dialogClosed(this.overlay);
-    if (!this.head && !this.foot) await inner.chat?.close(cx);
+    if (!this.head && !this.foot && !this.brief) await inner.chat?.close(cx);
   }
 
   // The task's status dot, by the Tasks list's rules (mods/tasks place()): its record, then its
