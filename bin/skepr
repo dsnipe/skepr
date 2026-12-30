@@ -1279,6 +1279,8 @@ def run_update(root):
             # only a whole install lets the sync to other machines go again
             put(step="Checking the install…")
             put(state="done", version=now, step="", why=doctor_finds(where))
+        elif code == 0:
+            put(state="failed", why=f"skepr update ran, but installed no release {state.get('version')}", step="")
         else:
             at = max((i for i, x in enumerate(said) if x.startswith("skepr: ")), default=max(len(said) - 2, 0))
             why = " ".join(said[at:]).removeprefix("skepr: ") if said else ""

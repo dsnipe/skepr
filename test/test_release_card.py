@@ -256,6 +256,13 @@ class ReleaseCard(C.Channels):
         for d in (os.path.join(os.path.realpath(self.root), ".local/bin"), "/usr/local/bin", "/opt/homebrew/bin"):
             self.assertIn(d, path)
 
+    def test_an_update_that_installs_no_newer_release_says_so(self):
+        # a card for a release that is gone again (or written by hand to try the button)
+        self.put_state("release.json", {"at": 0, "current": "0.1.0", "newer": {"version": "0.1.1", "notes": []}})
+        self.skepr("release", "update")
+        end = self.ended()
+        self.assertEqual((end["state"], end["why"]), ("failed", "skepr update ran, but installed no release 0.1.1"), end)
+
     def test_launchd_and_systemd_get_a_job_of_its_own(self):
         self.newer()
         self.check()
