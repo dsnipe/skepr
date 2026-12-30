@@ -9,3 +9,9 @@ html{overflow-wrap:anywhere}body{padding-bottom:44px}.contents{margin-left:auto;
 @media(max-width:360px){header img{width:78px}header{gap:9px}#theme{padding:5px 8px}h1{font-size:36px}}
 [hidden]{display:none!important}
 .player{position:relative}.play,.play:hover{position:absolute;inset:0;background:transparent;border:none;padding:0;border-radius:18px}.play span{position:absolute;bottom:2.4%;left:3%;background:var(--fg);color:var(--bg);border-radius:8px;padding:5px 13px;font-size:clamp(12px,1vw,15px);font-weight:620}.play:hover span,.play:focus-visible span{background:var(--accent)}.route{display:flex;align-items:center;gap:12px;flex-wrap:wrap;list-style:none;padding-left:0}.route li{padding:9px 14px;border:1px solid var(--line);border-radius:8px;margin:0;font-size:14px}.route li+li:before{content:'→';padding-right:10px;color:var(--accent)}.route li:first-child{background:var(--active)}
+
+footer{max-width:1160px;margin:36px auto 0;padding:0 40px;color:var(--dim);font-size:14px}
+footer a{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.setup a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+footer a:hover,.setup a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:780px){footer{padding:0 20px}}
