@@ -1,9 +1,8 @@
 # Skepr
 
-Mission control for your coding agents inside Herdr: your spaces in a sidebar, each with its own Assistant you talk to
-as a chat, and a Tasks panel on the right that shows which task needs you, which is ready and which is still working.
-You tell the Assistant what needs doing; it turns it into tasks, each run by its own agent in its own git worktree,
-and asks you on a card when it needs a decision.
+Mission control for your coding agents in Herdr. Tell a space's Assistant what needs doing: it splits it into tasks,
+each run by its own agent in its own git worktree, and one panel shows which needs you, which is ready and which is
+working.
 
 **Adding it? Install it, don't copy the folders:** from a clone of this repository run `./install.sh --dry-run`, show
 the person what it says, then run `./install.sh` (a fresh clone goes to the newest release). Besides the layout and
@@ -12,7 +11,8 @@ its mods it adds hooks to Claude Code and Codex, an always-on background service
 Tailscale runs it shares the web app, which can drive your agents, on your tailnet (`skepr web off` stops that).
 With other machines linked in Herdr it copies its tools and instructions to each (the Other machines switch in
 Settings › Machines stops that).
-`skepr uninstall` takes it back out.
+`skepr uninstall` takes it back out of this computer; run `skepr web off` first, as it leaves the tailnet share. Copies on
+linked machines, Bun and Chrome stay.
 Skepr 0.1.0, for herdr-app 0.1.12 and herdr-core 0.1.17 or newer.
 
 ![Skepr](preview.png)
@@ -23,12 +23,13 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
   a voice call, Search and the sidebar's fold button.
-  Then Spaces (once another machine is linked, under a header per machine, "This computer" first), Pinned and
+  Under it two tabs: Spaces, with + for a new space, and Agents (every agent, by project or by state). Spaces (once
+  another machine is linked, under a header per machine, "This computer" first) has Pinned and
   sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
-  or a role you gave) and what it is on; every other space is one line: its emoji and name, who speaks there, and what it
+  or a role you gave) and what it is on; every other space is one line: its icon, when you gave it one, and name, who speaks there, and what it
   says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. With the Projects add-on on (it is
   at first) the spaces of a project stand together under its name, its lead (the session that runs the project) on the
-  name's row. At the foot, one row (36px): Settings (Skepr's; Herdr's own are a link in them) and Add machine.
+  name's row, and the rest under "No project". At the foot, one row (36px): Settings (Skepr's; Herdr's own are a link in them) and Add machine.
 - **Tab bar** (42px): the space's tabs with the same roles and words, the open one a sheet that runs into the panes
   below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). In a space of a project the lead's small tab stands at
   the far left. On the right `+` and the side

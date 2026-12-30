@@ -4,7 +4,7 @@ Test tips, ways to try a change and known traps: [Testing](testing.md).
 
 ```text
 layouts/skepr.json       the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
-mods/<name>/             the 32 mods, installed as they are (names fixed: data/<mod> state follows them)
+mods/<name>/             the 33 mods, installed as they are (names fixed: data/<mod> state follows them)
 lib/                     shared modules, one source each; bin/sync-shared copies them into the mods in lib/COPIES
 lib/addons.json          the add-ons: mods, blocks, keys, helpers, needs, web plugins (docs/addons.md)
 lib/features.json        every feature: its Herdr side, its web side and its shared logic (test/test_repo.py checks all three)
@@ -955,6 +955,6 @@ The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIP
 herdr.dev lists public repositories with the topic `herdr-layout`; the listing's name is the recipe's title and its
 blurb the first paragraph (cut at about 500 characters).
 
-`preview.png` is `docs/overview/main.png` (the web app with made-up data, 1280×800): `docs/overview/make-pictures/crop.py`
-writes both, so they are renewed together ([how](overview.md#how-the-pictures-are-made)). `test/test_repo.py` holds that
-the two files are the same and that the blurb fits.
+`preview.png` is the real Herdr window with made-up data (1600×1000, the gallery's 16:10), drawn in a container by
+`docs/overview/make-pictures/window.py` ([how](overview.md#how-the-pictures-are-made)). Renew it together with the
+overview's main picture. `test/test_repo.py` holds that both files of the listing exist and that the blurb fits.

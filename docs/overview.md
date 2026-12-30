@@ -285,8 +285,19 @@ with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat
 python3 docs/overview/make-pictures/crop.py <that folder>
 ```
 
-The same script copies `main.png` to `preview.png` in the repository's root, the picture of the [herdr.dev
-listing](develop.md#the-herdrdev-listing): the two are renewed together, never by hand.
+**The gallery's picture** (`preview.png` in the repository's root, for the [herdr.dev
+listing](develop.md#the-herdrdev-listing)) is the desktop window, not the web app: the gallery lists Herdr windows. One
+script draws it for real, in a Linux container it builds and removes (Docker, Xvfb at 1600×1000, software rendering,
+Herdr's own installer), with this checkout installed, invented spaces and tasks and a stand-in agent
+(`make-pictures/window_agent.py`: no model, no login, nothing of your computer mounted). Takes a few minutes the first
+time and needs the network. It installs the last commit, so commit a change of the window first:
+
+```bash
+python3 docs/overview/make-pictures/window.py
+```
+
+It clicks at fixed places of that window size, so look at the picture before you commit it; `--keep` leaves the
+container to look around in. Renew it whenever `main.png` is renewed for a change the window shows too.
 
 **The window's Tasks** (`overview/tasks-panel.png`) is the mod's own code drawn with the bun tests' gpui stand-ins
 into HTML pages, with made-up data (no window runs it). Write the pages, screenshot each at 380×640 in a task's browser into

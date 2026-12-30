@@ -502,12 +502,12 @@ class Repo(unittest.TestCase):
         self.assertIn(changelog.UPSTREAM, open(J("CHANGELOG.md")).read(), "the release command inserts above it")
 
     def test_the_gallery_listing_has_its_files(self):
-        """herdr.dev reads the root's RECIPE.md (title, first paragraph) and preview.png, the overview's main picture."""
+        """herdr.dev reads the root's RECIPE.md (title, first paragraph) and preview.png, the window's picture."""
         recipe, preview = J("RECIPE.md"), J("preview.png")
         self.assertTrue(os.path.isfile(recipe), "RECIPE.md")
         self.assertTrue(os.path.isfile(preview), "preview.png")
-        with open(preview, "rb") as a, open(J("docs", "overview", "main.png"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "preview.png is docs/overview/main.png: run make-pictures/crop.py")
+        with open(preview, "rb") as f:
+            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n", "preview.png is a PNG: make-pictures/window.py draws it")
         title, blurb = read("RECIPE.md").split("\n\n")[:2]
         self.assertEqual(title, "# Skepr")
         self.assertLessEqual(len(" ".join(blurb.split())), 490, "the gallery cuts a longer blurb")
