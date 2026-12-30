@@ -161,6 +161,22 @@ export const itemsFor = (task: Task) => registry.taskPanel.filter((i) => i.id !=
 /** those with a tab of their own */
 export const tabsFor = (task: Task) => itemsFor(task).filter((i) => !i.hidden)
 
+/** the view open with no tab of its own (the Browser), if one is */
+export const awayItem = (task: Task, sheet: string | null) => itemsFor(task).find((i) => i.hidden && i.id === sheet)
+
+/** in the tabs' place while it shows: which view it is, and the way back to the chat */
+export function AwayRow({ item, head }: { item: PanelItem; head?: boolean }) {
+  return (
+    <div data-away={item.id} className={clsx('flex items-center gap-2', head ? 'max-w-full min-w-0' : 'shrink-0 border-b border-line px-3 py-1.5 phone:px-4')}>
+      <button type="button" onClick={closeSheet} className="press-dim inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-hover pr-3 pl-2 text-[0.8125rem] text-fg coarse:h-9 phone:h-9 phone:text-[0.875rem]">
+        <BackIcon className={ic} />
+        Chat
+      </button>
+      <span className="truncate text-[0.8125rem] text-fg3">{item.label}</span>
+    </div>
+  )
+}
+
 /** The task view's tabs, as 3.0's (Chat, Terminal, Pull request, Artifacts, Browser): Chat is its chat; another
  *  opens its view, in the side panel on a desktop and over the chat on a phone or tablet */
 /** A task's views. In a desktop's header (head): a segmented control, as the Assistant's Chat | Terminal, on the header's
@@ -168,8 +184,7 @@ export const tabsFor = (task: Task) => itemsFor(task).filter((i) => !i.hidden)
 export function TaskTabs({ task, head }: { task: Task; head?: boolean }) {
   const ui = useUI()
   const items = tabsFor(task)
-  // the view open with no tab of its own: the row says which, and leads back
-  const away = itemsFor(task).find((i) => i.hidden && i.id === ui.sheet)
+  const away = awayItem(task, ui.sheet)
   const bar = useRef<HTMLDivElement>(null)
   // as 3.0's: a tab switches the view in place, under the same header (never another panel)
   const on = ui.sheet && items.some((i) => i.id === ui.sheet) && !(ui.sheet === 'terminal' && !termRunning(task)) ? ui.sheet : 'chat'
@@ -190,16 +205,7 @@ export function TaskTabs({ task, head }: { task: Task; head?: boolean }) {
       <Count n={n} />
     </button>
   )
-  if (away)
-    return (
-      <div data-away={away.id} className={clsx('flex items-center gap-2', head ? 'max-w-full min-w-0' : 'shrink-0 border-b border-line px-3 py-1.5 phone:px-4')}>
-        <button type="button" onClick={closeSheet} className="press-dim inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-hover pr-3 pl-2 text-[0.8125rem] text-fg coarse:h-9 phone:h-9 phone:text-[0.875rem]">
-          <BackIcon className={ic} />
-          Chat
-        </button>
-        <span className="truncate text-[0.8125rem] text-fg3">{away.label}</span>
-      </div>
-    )
+  if (away) return <AwayRow item={away} head={head} />
   return (
     <div ref={bar} role="tablist" aria-label={`${task.id} views`} className={clsx('scroll-x flex items-center gap-0.5', head ? 'max-w-full min-w-0 rounded-full bg-hover p-0.5' : 'shrink-0 border-b border-line px-3 py-1.5 phone:px-4')}>
       {tab('chat', 'Chat', null, closeSheet)}

@@ -2644,6 +2644,21 @@ class WaitsOnYou(unittest.TestCase):
         (w,) = self.view()["waits"]
         self.assertNotIn("browser", w)
 
+    def test_the_browser_button_stays_as_long_as_the_question_it_came_with(self):
+        """A reaction answered with no words, a finished background job or a tag line alone don't drop it; the
+        person writing does."""
+        self.say(-300_000, 'Can you sign in to the shop?\n<hc open="browser"/>')
+        self.stamp(-250_000, {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Stop hook feedback"}})
+        self.stamp(-240_000, {"type": "user", "message": {"role": "user", "content": "<task-notification><task-id>b1</task-id></task-notification>"}})
+        self.say(-200_000, '<hc no-reply/>')
+        (w,) = self.view()["waits"]
+        self.assertEqual((w["text"], w.get("browser")), ("Can you sign in to the shop?", True))
+        self.say(-150_000, '<hc open="browser"/>')
+        self.assertIs(self.view()["waits"][0].get("browser"), True)
+        self.stamp(-100_000, {"type": "user", "message": {"role": "user", "content": "Done, I signed in"}})
+        self.say(-90_000, "Thanks. Which colour?")
+        self.assertNotIn("browser", self.view()["waits"][0])
+
     def test_the_stored_words_stay_a_string_in_the_file(self):
         """news_pass keeps task["waits"] as words for the Tasks panel (core/tasks.js place()); only the view lists waits."""
         t = dict(self.task, waits="Pick a colour")

@@ -2,7 +2,7 @@
 // words (core/waits.js cardSays), a tap for the suggested answer, One more round for a review, and a box for anything else.
 import { useEffect, useState } from 'react'
 import * as WT from '@core/waits.js'
-import { act, openBrowser, openTask, getState, useDraft } from '@client/kernel.ts'
+import { act, openBrowser, openTask, getState, registry, useDraft } from '@client/kernel.ts'
 import { enterHint, sendsNow } from '@client/enter.ts'
 import { field, LinkButton, Primary, TextBox } from '@client/ui.tsx'
 import type { Need, Task } from '@shared/types.ts'
@@ -97,7 +97,7 @@ export function WordsRow({ need, t, kind, onDone }: { need: Need; t: Task; kind:
   // the chip sends its own words, the box stays as typed; the box's words clear once sent
   return (
     <WordsCard taskRef={t.id.split(':').pop()!} kind={kind} wait={read ? read.wait : undefined} said={read?.why || t.sub} busy={busy} error={error}
-      text={text} onText={setText} onOpen={() => openTask(t.id)} onBrowser={() => openBrowser(t.id)}
+      text={text} onText={setText} onOpen={() => openTask(t.id)} onBrowser={registry.taskPanel.some((i) => i.id === 'browser') ? () => openBrowser(t.id) : undefined}
       // a review card (SF-75): a yes adds the round itself, as One more round does; anything else goes with the rule
       onSend={(words, chip) => {
         const clear = () => { if (words === text.trim()) setText('') }

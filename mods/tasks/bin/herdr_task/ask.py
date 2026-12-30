@@ -223,13 +223,19 @@ BROWSER_ASK = re.compile(r'^\s*<hc\s+open="browser"\s*/>\s*$', re.M)
 
 
 def asks_browser(task, address=None):
-    """Whether its last words (since the person wrote) ask them to open its browser; a code block's line is just words."""
-    for d in reversed(log_tail(agent_log(task, address), 65536)):
-        if from_person(d) is not None:
+    """Whether its last words (since the person wrote) ask them to open its browser; a code block's line is just words.
+    It reads the log as waiting_words does, so a card never keeps the question and loses its button."""
+    from .agents import spoken
+    for d in reversed(log_tail(agent_log(task, address), 262144)):
+        if wrote(d) is not None:
             break
         text = said(d) or narration(d)
-        if text:
-            return bool(BROWSER_ASK.search(re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)))
+        if not text:
+            continue
+        if BROWSER_ASK.search(re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)):
+            return True
+        if spoken(text):
+            return False
     return False
 
 

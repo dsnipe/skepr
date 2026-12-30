@@ -878,7 +878,7 @@ if [ "$rc" != 0 ]; then
             if stop_daemon "$_d"; then _did=" Its background process was stopped."
             else _did=" Its background process $_d couldn't be stopped: stop it (kill $_d)."; fi
           fi
-          echo "herdr-browser: Chrome couldn't lock this task's profile ($profile).$_did Run the command once more. If it fails the same way, it runs in a sandbox that can't write that folder: run herdr-browser as a plain command of its own (in Codex with sandbox_permissions \"require_escalated\"), or ask the person to open the task's Browser view." >&2
+          echo "herdr-browser: Chrome couldn't lock this task's profile ($profile).$_did Run the command once more. If it fails the same way, it runs in a sandbox that can't write that folder: run herdr-browser as a plain command of its own (in Codex with sandbox_permissions \"require_escalated\"), or ask the person in your chat, with a line holding only <hc open=\"browser\"/>, to open it." >&2
         fi
       fi ;;
   esac

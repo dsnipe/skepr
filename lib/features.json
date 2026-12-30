@@ -412,7 +412,7 @@
         ]
       },
       "forms": {
-        "herdr": "Header (Pin, Review, status); Chat, Terminal, Files, Changes, Pull request, Browser",
+        "herdr": "Header (Pin, Review, status); Chat, Terminal, Files, Changes, Pull request",
         "desktop": "Side panel with those tabs",
         "tablet": "Slides over the list, with Back",
         "phone": "Own screen; tabs in a scrolling switcher"

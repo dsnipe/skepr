@@ -1507,7 +1507,14 @@ export function openItem(id: string) {
 
 /** a task's browser, from where its agent asks for the person or its "…" menu */
 export function openBrowser(task: string) {
-  setUI({ task, sheet: 'browser', taskMenu: false, plus: null, pick: null, plan: false, settings: null, search: false, drawer: false })
+  setUI((ui) => {
+    // split: a pane draws no views, so its task leaves it for the right, as paneToPanel's does
+    const split = panesHere(ui).length
+    const at = panesHere(ui).findIndex((p) => p.kind === 'task' && p.id === task)
+    const out: Partial<UI> = at >= 0 ? closing(ui, at) : {}
+    const panes = out.split ?? ui.split
+    return { ...out, ...(split && panes.panes.length ? { split: { ...panes, pane: -1 } } : {}), task, sheet: 'browser', taskMenu: false, plus: null, pick: null, plan: false, settings: null, search: false, drawer: false }
+  })
 }
 
 /** close the sheet (its step in the history goes too) */
