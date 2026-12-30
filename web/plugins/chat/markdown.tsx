@@ -10,6 +10,7 @@ import { figureEl, markDrawn, showDrawn, swapDrawn, takeMark } from './drawn.ts'
 import { fileButtons, linkHref, showFileLink, type FileSource } from './file-links.ts'
 import { machineName, taskChatId } from '@shared/types.ts'
 import * as MNs from '@core/mentions.js'
+import { literal } from '@core/file-links.js'
 import { forMarkdown, hasMention, openSession, parseMention, parseSession, parseTask, SESSION_CHIP, sessionStateOf, stateOf, taskStateOf, TITLE, useReach } from './mentions.tsx'
 const shortTitle = (MNs as any).short as (t: string) => string
 
@@ -151,7 +152,7 @@ export function Markdown({ text, chat, source }: { text: string; chat?: string; 
 
 /** Free-form words on cards that normally draw literal text. */
 export function MarkdownWords({ text, chat }: { text: string; chat?: string }) {
-  return text.includes('](') ? <Markdown text={text} chat={chat} /> : <>{text}</>
+  return text.includes('](') ? <Markdown text={literal(text)} chat={chat} /> : <>{text}</>
 }
 
 function fileClick(e: MouseEvent, chat?: string, source?: FileSource) {

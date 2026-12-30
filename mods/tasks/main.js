@@ -2134,7 +2134,7 @@ export default class Tasks extends View {
     const kind = ask?.words.kind;
     if (!ask || (kind !== "permission" && kind !== "plan")) { this.askSeen = null; return; }
     if (this.askSeen?.id !== ask.id)
-      this.askSeen = { id: ask.id, card: new SeenWhole(), detail: new SeenWhole(), read: false, scroll: ScrollHandle.new(), lines: [], count: ask.words.detail ? detailLines(ask.words.detail.split("\n")).length : 0 };
+      this.askSeen = { id: ask.id, card: new SeenWhole(), detail: new SeenWhole(), read: false, scroll: ScrollHandle.new(), lines: [], count: ask.words.detail ? detailLines(ask.words.detail.split("\n"), ["plan", "question"].includes(ask.words.kind)).length : 0 };
     this.askWhole(ask);
   }
 

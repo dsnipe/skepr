@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from 'bun:test'
 import { fakeHerdr } from './fake-herdr.ts'
-import { fakeGpuiBase, fakeGpuiKit, byId, handler } from './fake-gpui.ts'
+import { fakeGpuiBase, fakeGpuiKit, byId, handler, built } from './fake-gpui.ts'
 
 const commands: [string, string[]][] = []
 const dialogs: any[] = []
@@ -16,6 +16,9 @@ mock.module('gpui-kit', () => fakeGpuiKit())
 mock.module('gpui-base', () => fakeGpuiBase())
 const { clickLink, linkedMarkdown } = await import('../mods/chat/file-links.js')
 const { Compat } = await import('./compat.ts')
+const { AskCards } = await import('../mods/chat/cards.js')
+const { strip } = await import('../mods/chat/strips.js')
+const { words } = await import('../core/asks.js')
 const cx = {
   stop_propagation() {}, open_url: (url: string) => opened.push(url),
   spawn: (fn: () => Promise<unknown>) => spawned.push(fn()), write_to_clipboard: (path: string) => copied.push(path),
@@ -64,4 +67,32 @@ test('web chat knows the originating machine and session folder, even for an end
   compat.tasks.set('vm-demo:SHOP-1', { where: { folder: '/worktrees/shop-1', machine: 'vm-demo' } })
   const ended = compat.chat('vm-demo:SHOP-1/worker', reader, null)
   expect(ended.fileSource).toEqual({ machine: 'vm-demo', folder: '/worktrees/shop-1' })
+})
+
+test('permission commands and diffs stay literal, even if they look like links', () => {
+  const cards = new AskCards({}, {})
+  const cmd = "sed -E 's/[0-9](px)/x/'"
+  const reqs = [
+    { tool_name: 'Bash', tool_input: { command: cmd } },
+    { tool_name: 'Edit', tool_input: { file_path: '/repo/guide.md', old_string: '[install](https://a.example)', new_string: '[install](https://b.example)' } },
+  ]
+  const text = (e: any): string => typeof e === 'string' ? e : e.kids.map(text).join('\n')
+  for (const req of reqs) {
+    const w = words(req)
+    const detail = cards.strips({ id: req.tool_name, req, words: w }, { source: { folder: '/repo' }, terminal: false }).find((s: any) => s.kind === 'detail')!
+    expect((detail as { source?: unknown }).source).toBeUndefined()
+    built.length = 0
+    const rendered = strip({}, detail, false, false)
+    expect(text(rendered)).toBe(w.detail)
+    expect(built.some((e) => e.kind === 'TextView')).toBe(false)
+    const q = new Compat().question({ id: req.tool_name, req, words: w }, 'SHOP-1/worker')
+    expect(q.other).toBeUndefined() // only real questions may render their title as Markdown
+    expect(q.plan).toContain(w.detail)
+  }
+  const plan = words({ tool_name: 'ExitPlanMode', tool_input: { plan: '[Guide](docs/guide.md)\n```sh\n' + cmd + '\n```' } })
+  const detail = cards.strips({ id: 'plan', words: plan }, { source: { folder: '/repo' }, terminal: false }).find((s: any) => s.kind === 'detail')!
+  built.length = 0
+  const rendered = strip({}, detail, false, false)
+  expect(built.filter((e) => e.kind === 'TextView' && handler(e, 'on_link_click')).length).toBe(1)
+  expect(rendered.kids[0].kids[2].kids).toEqual([cmd])
 })

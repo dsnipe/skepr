@@ -2654,7 +2654,7 @@ export default class Chat extends View {
     const q = this.findQuery();
     if (!q || /[*_`\[\]\\]/.test(q)) return text;
     const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    return String(text).split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(re, (m) => `**${m}**`))).join("");
+    return String(text).split(/(```[\s\S]*?```|`[^`\n]*`|\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))*)\))/).map((part, i) => (i % 2 ? part : part.replace(re, (m) => `**${m}**`))).join("");
   }
 
   // The find bar: the box, how many, up and down, earlier messages, close.

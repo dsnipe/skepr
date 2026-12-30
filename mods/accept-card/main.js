@@ -14,6 +14,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
+import { documentFolder } from "./core/file-links.js";
 import { linkedMarkdown } from "./file-links.js";
 import { openViewer } from "./artview.js";
 import { appHome, closeOverlay, exec, notify, openOverlay, props, shared, setShared, theme } from "herdr";
@@ -270,7 +271,7 @@ export default class AcceptCard extends View {
             .child(div().min_w(0).truncate().text_color(t.foreground).child(name)))
           .child(div().flex_none().text_size(TEXT.label).text_color(t.muted).child(d.new ? ACCEPT.docNew : ACCEPT.docChanged)))
         .when(open, (el) => el.child(v_flex().w_full().min_w(0).gap(8).px(10).pt(12).pb(4)
-          .child(mdView(t, d.text, `linked-doc-${i}`, { folder: this.t?.worktree ?? props()?.folder, machine: props()?.machine }, true))
+          .child(mdView(t, d.text, `linked-doc-${i}`, { folder: documentFolder(this.t?.worktree ?? props()?.folder, d.path), machine: props()?.machine }, true))
           .when(Boolean(d.cut), (el) => el.child(div().text_size(12).text_color(t.dim).child(ACCEPT.docCut)))));
     };
     return v_flex().w_full().gap(6).children(docs.list.map(doc))

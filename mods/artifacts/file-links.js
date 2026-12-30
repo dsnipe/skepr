@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { appHome, exec, home, theme } from "herdr";
-import { namedPath, readLink } from "./core/file-links.js";
+import { literal, namedPath, readLink } from "./core/file-links.js";
 
 function notice(message, path) {
   window.open_dialog(() => {
@@ -45,5 +45,5 @@ export function linkedMarkdown(id, text, source) {
 // Some cards render literal text to preserve their spacing. Only use TextView there when
 // there's a Markdown destination to click.
 export function linkedWords(id, text, source) {
-  return /\]\(/.test(text) ? linkedMarkdown(id, text, source) : text || " ";
+  return /\]\(/.test(text) ? linkedMarkdown(id, literal(text), source) : text || " ";
 }

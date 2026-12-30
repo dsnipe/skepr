@@ -59,6 +59,7 @@ export function showFileLink(path: string, source: FileSource) {
   }
   actions.append(close, copy)
   dialog.append(line, actions)
+  dialog.addEventListener('keydown', (e) => e.stopPropagation())
   dialog.addEventListener('close', () => dialog.remove(), { once: true })
   document.body.append(dialog)
   dialog.showModal()

@@ -36,9 +36,15 @@ class FileLink(unittest.TestCase):
         self.assertEqual(self.action(self.file("index.html", b"<!doctype html><html><body>Guide</body></html>")), "open")
         self.assertEqual(self.action(self.file("guide.pdf", b"%PDF-1.7\n")), "open")
         self.assertEqual(self.action(str(self.folder)), "open")
+        readme = self.file("README.md", b"# Guide\n\n```java\npublic class Example {}\n```\n")
+        self.assertEqual(self.action(readme), "open")
+        # file(1) sometimes labels this Markdown with the language of its examples.
+        with patch.object(link.subprocess, "run") as run:
+            run.return_value.stdout = "text/x-java\n"
+            self.assertEqual(self.action(readme), "open")
 
     def test_programs_unknowns_and_symlinks_only_reveal(self):
-        for suffix in (".command", ".sh", ".scpt", ".jar", ".pkg", ".dmg", ".desktop", ".unknown"):
+        for suffix in (".command", ".sh", ".scpt", ".jar", ".pkg", ".dmg", ".desktop", ".zip", ".unknown"):
             with self.subTest(suffix=suffix):
                 self.assertEqual(self.action(self.file("program" + suffix)), "reveal")
         self.assertEqual(self.action(self.file("executable.txt", mode=0o755)), "reveal")

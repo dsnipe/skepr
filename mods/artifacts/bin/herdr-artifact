@@ -563,7 +563,9 @@ def recipe_parts(dst):
     here = os.path.dirname(RECIPE_VIEW)
     os.makedirs(os.path.join(dst, "core"), exist_ok=True)
     for name in RECIPE_LINK_HELPERS:
-        shutil.copyfile(os.path.join(here, name), os.path.join(dst, name))
+        # A standalone CLI can reach an older installed recipe renderer which does not import these.
+        if os.path.isfile(os.path.join(here, name)):
+            shutil.copyfile(os.path.join(here, name), os.path.join(dst, name))
     # the recipe as a module the view imports at once (a check then draws every block, not an empty panel)
     with open(os.path.join(dst, "recipe.json")) as f:
         data = f.read()

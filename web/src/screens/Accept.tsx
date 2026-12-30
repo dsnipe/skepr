@@ -16,6 +16,7 @@ import { Markdown } from '@plugins/chat/markdown.tsx'
 import { ArtifactFrame } from '@plugins/artifacts/client.tsx'
 // the card's words, the summary's cut and the details as bullets: the window's own (core/accept.js)
 import * as A from '@core/accept.js'
+import { documentFolder } from '@core/file-links.js'
 
 type Evidence = {
   summary?: string
@@ -109,7 +110,7 @@ function Doc({ d, first, source }: { d: NonNullable<Evidence['docs']>['list'][nu
       </button>
       {open ? (
         <div data-selectable className="min-w-0 px-2.5 pt-3 pb-1">
-          <Markdown text={d.text} source={source} />
+          <Markdown text={d.text} source={{ ...source, folder: documentFolder(source.folder, d.path) }} />
           {d.cut ? <p className="pt-2 text-xs text-fg3">{A.ACCEPT.docCut}</p> : null}
         </div>
       ) : null}

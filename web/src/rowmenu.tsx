@@ -121,6 +121,8 @@ export function Dialog({ title, sub, closer, foot, wide, large, children, button
   cancelling.current = onCancel
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      // A native file-link dialog owns Escape and Tab while it is above this card.
+      if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopImmediatePropagation()

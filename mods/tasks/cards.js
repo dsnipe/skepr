@@ -78,7 +78,7 @@ export class AskCards {
       ...(long ? [linkCtl(`ask-all-${id}`, open ? "Show less" : "Show all", () => { if (open) this.open.delete(id); else this.open.add(id); })] : []),
       ...(opts.terminal !== false ? [this.terminalLink(ask)] : []), this.dismissLink(ask)];
     const out = [headStrip({ who: opts.who, links }), { key: "title", kind: "title", text: w.title }];
-    if (w.detail) out.push({ key: "detail", kind: "detail", source: opts.source && { ...opts.source, id }, lines: w.detail.split("\n"), clip: opts.scroll ? opts.scroll.room : long && !open ? SHORT : null,
+    if (w.detail) out.push({ key: "detail", kind: "detail", source: (w.kind === "plan" || w.kind === "question") && opts.source ? { ...opts.source, id } : undefined, lines: w.detail.split("\n"), clip: opts.scroll ? opts.scroll.room : long && !open ? SHORT : null,
       ...(opts.scroll ? { scroll: opts.scroll.handle, onScroll: opts.scroll.on, onLine: opts.scroll.line } : {}) });
     if (w.cut) out.push({ key: "cut", kind: "text", tone: "dim", text: "Some of it is too long for the chat; the terminal shows it all." });
     if (w.kind === "question") {

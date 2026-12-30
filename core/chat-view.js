@@ -252,12 +252,7 @@ export function firstKeys({ slot = null, labels = {}, origin = null, addr = null
   return [...new Set([slot, labels?.["herdr.chat.slot"], labels?.["herdr.chat.origin"], origin, addr].filter(Boolean).map(String))];
 }
 
-// What the person typed, as markdown that shows it as typed (#591): a "<" or an "&" they wrote is a character, not
-// HTML or an entity ("B1 = <yours>" kept its "<yours>"). Code, fenced or inline, is left as it is.
-export function literal(text) {
-  return String(text ?? "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\(<[^>\n]+>\))/)
-    .map((part, i) => (i % 2 ? part : part.replace(/</g, "\\<").replace(/&(?=#?\w+;)/g, "\\&"))).join("");
-}
+export { literal } from "./file-links.js";
 
 // A user message the person didn't type, in words for its quiet row, else null: the session's first message when the
 // agent was started from a template (a coordinator), as a handoff, or for a task (herdr-task); and any message

@@ -8,9 +8,9 @@ import subprocess
 import sys
 
 # Only familiar document/media formats whose normal association displays them.
-SAFE_SUFFIXES = frozenset(".txt .md .markdown .rst .log .csv .tsv .json .yaml .yml .toml .html .htm .pdf .png .jpg .jpeg .gif .webp .avif .bmp .svg .tif .tiff .ico .mp4 .m4v .mov .webm .ogv .mp3 .wav .ogg .flac .zip".split())
+SAFE_SUFFIXES = frozenset(".txt .md .markdown .rst .log .csv .tsv .json .yaml .yml .toml .html .htm .pdf .png .jpg .jpeg .gif .webp .avif .bmp .svg .tif .tiff .ico .mp4 .m4v .mov .webm .ogv .mp3 .wav .ogg .flac".split())
 PACKAGES = frozenset(".app .pkg .mpkg .bundle .plugin .framework .kext .prefpane .workflow .action .service .xpc .scptd .qlgenerator .saver .dmg .desktop .command .sh .scpt .jar".split())
-SAFE_MIMES = frozenset("text/plain text/markdown text/html text/csv text/tab-separated-values text/xml application/xml application/json application/pdf application/zip application/x-empty inode/x-empty".split())
+SAFE_MIMES = frozenset("text/plain text/markdown text/html text/csv text/tab-separated-values text/xml application/xml application/json application/pdf application/x-empty inode/x-empty".split())
 
 
 def resolve(path, folder):
@@ -49,13 +49,16 @@ def disposition(path, target):
     try:
         # A desktop launcher can be identified by its contents even under a document name.
         with open(target, "rb") as f:
-            if b"[Desktop Entry]" in f.read(4096):
+            header = f.read(4096)
+            if header.startswith(b"#!") or b"[Desktop Entry]" in header:
                 return "reveal"
         mime = subprocess.run(["file", "-b", "--mime-type", "--", target],
                               capture_output=True, text=True, timeout=3, check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "reveal"
-    return "open" if mime in SAFE_MIMES or mime.startswith(("image/", "audio/", "video/")) else "reveal"
+    if mime.startswith(("text/x-shellscript", "text/x-script.")):
+        return "reveal"
+    return "open" if mime in SAFE_MIMES or mime.startswith(("text/", "image/", "audio/", "video/")) else "reveal"
 
 
 def launch(path, action):
