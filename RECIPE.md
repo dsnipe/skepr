@@ -8,7 +8,9 @@ and asks you on a card when it needs a decision.
 **Adding it? Install it, don't copy the folders:** from a clone of this repository run `./install.sh --dry-run`, show
 the person what it says, then run `./install.sh` (a fresh clone goes to the newest release). Besides the layout and
 its mods it adds hooks to Claude Code and Codex, an always-on background service (launchd or systemd), helpers in
-`~/.local/bin`, instruction templates and keys; it installs Bun if missing. `skepr uninstall` takes it back out.
+`~/.local/bin`, instruction templates and keys, and downloads what it lacks (Bun, agent-browser, Chrome). Where
+Tailscale runs it shares the web app, which can drive your agents, on your tailnet (`skepr web off` stops that).
+`skepr uninstall` takes it back out.
 Skepr 0.1.0, for herdr-app 0.1.12 and herdr-core 0.1.17 or newer.
 
 ![Skepr](preview.png)
@@ -19,14 +21,15 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
   a voice call, Search and the sidebar's fold button.
-  Then Spaces, grouped by machine ("This computer" first, then each connected machine with a load meter), Pinned and
+  Then Spaces, grouped by machine ("This computer" first, then each connected machine), Pinned and
   sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
   or a role you gave) and what it is on; every other space is one line: its emoji and name, who speaks there, and what it
   says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. With the Projects add-on on (it is
   at first) the spaces of a project stand together under its name, its lead (the session that runs the project) on the
   name's row. At the foot, one row (36px): Settings (Skepr's; Herdr's own are a link in them) and Add machine.
 - **Tab bar** (42px): the space's tabs with the same roles and words, the open one a sheet that runs into the panes
-  below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). On the right `+` and the side
+  below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). In a space of a project the lead's small tab stands at
+  the far left. On the right `+` and the side
   panels as words: Tasks with its red and green counts, Artifacts, and More, which holds Files and Changes.
 - **Main** (the active tab): each pane has a 30px header (`pane-chat`): its session's role and name, in a grey chip in
   the pane you are in when there are several, the folder and branch in grey, a word when
@@ -37,8 +40,9 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
   A working task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third
   line, when there is one, is what its agent is doing (at most 40 characters).
-  A task opens in place: a 127px head (‹ Tasks, base branch, Pin, Accept; the task and its status line; the switcher)
-  over its Chat, Brief, Terminal, Pull request (once it has one) and Artifacts. Artifacts lists agents' reports and draft
+  A click opens a task in a dialog over the window: its dot, id, title and status line over Chat, Brief, Terminal,
+  Pull request (once it has one) and Artifacts (where Herdr opens no dialog, it opens in the panel, under a 127px
+  head). A ready task's Review, on its row, opens the Accept card. Artifacts lists agents' reports and draft
   screens; one opens in place under a 42px head.
 - No bottom row: the machine is in the sidebar, the branch in a pane's header.
 - Floating: a call's error note at the top center, toasts at the bottom right. On a call, the brand row's voice button
@@ -57,7 +61,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down the next lead or Assistant,
   Alt+Shift+Up/Down the next session, Alt+Enter splits.
 - Settings (the sidebar foot): General, Agents, Tasks, Machines, Phone & web and Secrets, for every space or, picked over the
-  pages, one space's own (which adds Notifications). Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
+  pages, one space's own (Agents, Tasks, Notifications and Secrets). Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
   machines is on Machines, Reactions on Agents and the web app on Phone & web, with its link and Served from, the machine that
   serves it. Herdr's own settings are the link under the pages.
 - The web app (`https://<this machine>/skepr/` on your tailnet, or through Cloudflare Access): the same spaces, Assistants, tasks, cards,
@@ -104,6 +108,6 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces by machine, the tab bar has Tasks,
   Artifacts and More, and there is no bottom row.
 - A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
-  and the task's Ready row has Accept.
+  and once ready its row has Review, which opens the Accept card.
 - An agent's permission prompt shows as a card in its chat.
 - Turning Emoji reactions off in Settings › Agents hides the smiley on messages; turning it on brings it back.
