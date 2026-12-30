@@ -9,7 +9,7 @@ the layer for every space is called `everywhere`.)
 
 | Page | What is on it |
 |---|---|
-| General | What notifies you, the left panel and tabs (Strip of projects, Name tabs by topic), the features you can switch off, the usage log |
+| General | What notifies you, the left panel and tabs (Strip of projects, Name tabs by topic), the features you can switch off, the usage log, the version with Update and [Tell me about new versions](upgrading.md#when-a-release-is-out) |
 | Agents | Who does the work (Assistant, Workers, Reviewer, Backup agent) and how they behave |
 | Tasks | Before a task is done (Review, Proof, Merge) and while tasks run. **Advanced**: the check after a clean rebase, branch names, archive, extra CLI flags |
 | Autopilot | Only while [its experiment](experiments.md) is on |
@@ -306,6 +306,7 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Machines | What counts as busy (memory, disk, the queue for the processor over 1 and over 5 minutes), low priority, memory for one worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
 | General | Strip of projects, Name tabs by topic | Every space only | How the screen looks |
+| General | Version (with Update when a release is out), Tell me about new versions (on) | Every space only | One choice for every machine; Update is for the machine you press it on |
 | Agents | Assistant in new spaces | Every space only | About spaces not made yet |
 | General, and the page it is about | Add-ons | Every space only | Which mods run: the window's, for every space |
 | General | Usage log (on by default), and Delete… in the same row | Every space only | One log of how you use Skepr on each of your machines, one switch for all ([what it keeps](insights.md)) |

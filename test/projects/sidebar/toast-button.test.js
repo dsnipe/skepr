@@ -7,7 +7,7 @@ async function toasts(list) {
   globalThis.fake = { shared: { toasts: list }, ran: [], theme: {} };
   const { default: Toasts } = await import("../../../mods/toasts/main.js");
   const view = new Toasts();
-  view.init({}, { notify() {}, timer: { every() {} } });
+  view.init({}, { notify() {}, spawn() {}, timer: { every() {} } });
   return () => view.render().get("toasts");
 }
 const toast = (more) => ({ id: 1, title: "Deleted Shop", body: "All its spaces are still open.", ...more });

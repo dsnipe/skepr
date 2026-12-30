@@ -548,7 +548,8 @@ The release command changes only `CHANGELOG.md` and `changes/`: it never bumps a
 
 ## Releases
 
-Only with the maintainer's yes. Users on channel `releases` ([Upgrading](upgrading.md#releases-or-main)) get a tag `vX.Y.Z` on GitHub the moment
+Only with the maintainer's yes. Every running Skepr on channel `releases` shows a card within a day or so of the tag, with the first
+lines of that version's `CHANGELOG.md` section as plain text. Users on channel `releases` ([Upgrading](upgrading.md#releases-or-main)) get a tag `vX.Y.Z` on GitHub the moment
 it is pushed, so the tag comes last. `follow` and `releases` in `bin/skepr` decide, `test/test_channels.py` tests them:
 
 - the newest is the highest number, not the latest date;
@@ -570,6 +571,27 @@ it is pushed, so the tag comes last. `follow` and `releases` in `bin/skepr` deci
    git push origin vX.Y.Z
    ```
 4. In a scratch folder: a fresh clone, `./install.sh --root <scratch>` says it goes to that release.
+
+### The card that says a release is out
+
+`bin/skepr release check --if-due` (run by `service/release.ts`) asks with the update's own steps (`ask_origin`,
+`next_release`), and writes `release.json` beside the service; the card (`core/release.js`) only reads it. A scratch root
+asks nobody unless `SKEPR_CHECK_UPDATES=1`, and the service under test unless `SKEPR_RELEASE_CHECK=1`.
+
+**An update started from the card must outlive the service it restarts**, so it is never the service's child. `skepr release
+update` starts `skepr release run` as a job of its own and returns:
+
+- macOS: a one-shot launchd job `dev.skepr.update` (`update.plist` beside the service, not in `LaunchAgents`, so it never
+  starts again at login). `launchctl bootout` of the service doesn't touch another job.
+- Linux: `systemd-run --user --collect --unit=skepr-update`. A plain child, even in a new session, stays in the service's
+  cgroup and is killed with it. Where `systemd-run` fails inside a unit, no update starts and the card says why.
+- A scratch root, or no systemd: a process in a session of its own. `SKEPR_UPDATE_LAUNCH` (`detached`, `launchd`,
+  `systemd`) picks one.
+
+The job's PATH is the service unit's plus the usual places: a window opened from the Dock hands on only the system's folders.
+The job holds `update.lock`, runs `skepr update --yes` and then `skepr doctor` (an update ends with 0 even when it says `NOT DONE`), and writes its step and a beat every 5 s to `update.json`, the log to
+`update.log`. The new service and the window read the same file, so the card goes on across the restart; a beat older than a
+minute reads as stopped half way.
 
 ### A fix for a release, without main's newer work
 

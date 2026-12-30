@@ -247,7 +247,8 @@ Skepr only talks to what you set up yourself. In the background it contacts:
   that can't be reached gets an extra try at once when the map refreshes (every 5 minutes, `machines reach --refresh`)
   and when this machine's network changes (Tailscale back on, another Wi-Fi), seen from its own routes alone.
 - **GitHub**, through `gh` and git, for your tasks' own repos: their branches, pull requests, checks and merges. For Skepr's own
-  releases only when you run `./install.sh`, `skepr update`, `skepr doctor` or `skepr channel`: a git fetch in the clone you installed from.
+  releases, a git fetch in the clone you installed from: when you run `./install.sh`, `skepr update`, `skepr doctor` or `skepr channel`, and
+  on channel `releases` once a day, to [tell you of a new one](upgrading.md#when-a-release-is-out) (Settings › General turns that off).
 - **ElevenLabs**, with your key only (Voice add-on): dictation and calls when you use them, its credits now and then.
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.

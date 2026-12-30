@@ -313,7 +313,7 @@ export class Compat {
    *  agents there, by name: they end when that tab closes */
   ownTabs = new Map<string, { tab: string; beside: string[] }>();
 
-  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[]; gone?: string[] }): Snapshot {
+  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[]; gone?: string[]; release?: Snapshot["release"] }): Snapshot {
     const { host, spaces, rows } = input;
     this.host = host;
     this.rows = rows;
@@ -547,6 +547,7 @@ export class Compat {
       terminalTransport: "core", name: "Skepr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: settingsPages([...(input.settings ?? []), ...notify]),
       artifacts: (input.artifacts ?? []).map((a) => artifactOf(a, spaces, (addr) => { const k = kindOfTerm((this as any).terminalsOf?.(addr)); return k ? CLI_NAMES[k] ?? k : null; })),
       sections, last, read, off: input.offPlugins ?? [],
+      ...(input.release ? { release: input.release } : {}),
       ...(input.planGoals ? { planGoals: input.planGoals } : {}),
       ...(input.listWarnings?.length ? { listWarnings: input.listWarnings } : {}),
       // Herdr's Files and Changes panels, as the window's tab bar offers them (unset: both)

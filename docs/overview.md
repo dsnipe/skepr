@@ -241,7 +241,7 @@ hp status
 | Phone | Use the web app on your tailnet, or through Cloudflare Access. | Skepr settings → Phone & web (QR code) |
 | Other machines | Add one; its spaces and tasks appear. | **Add machine** in the sidebar |
 | Projects | See status, change members or the lead. | the project menu, `hp status` |
-| Update and check | Take the newest release (or, on channel `main`, what was merged: [which one](upgrading.md#releases-or-main)), then check it. | `skepr update`, `skepr doctor` |
+| Update and check | Take the newest release (or, on channel `main`, what was merged: [which one](upgrading.md#releases-or-main)), then check it. A card says when a release is out. | **Update** on the card, or `skepr update`, `skepr doctor` |
 
 ### Find a session
 

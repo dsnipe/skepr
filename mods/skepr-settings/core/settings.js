@@ -39,6 +39,7 @@ export const PAGES = {
     { title: "Left panel and tabs", keys: ["projects.strip", "window.topics"] },
     { title: "Features", keys: ["addon.projects", "addon.artifacts", "addon.voice", "addon.browser", "addon.autopilot", "addon.insights"] },
     { title: "Privacy", keys: ["addon.usage", "agents.feedback"] },
+    { title: "Updates", keys: ["updates.version", "updates.update", "updates.notify"] },
   ] },
   agents: { groups: [
     { title: "Who does the work", keys: ["role.coordinator", "role.worker", "role.reviewer", "backup.agent"] },

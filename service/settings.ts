@@ -574,6 +574,12 @@ export class Settings {
       if (space) throw new Error(COMEBACK.everywhere);
       if (word !== null && word !== "on" && word !== "off") throw new Error("Not one of its choices.");
       put("agents", "comeback", word === "off" ? false : null);
+    } else if (key === "updates.notify") {
+      // Tell me about new versions (SF-305): every machine's, on unless false
+      if (word !== "on" && word !== "off") throw new Error("Not one of its choices.");
+      put("updates", "notify", word === "off" ? false : null);
+    } else if (key === "updates.later") {
+      put("updates", "later", word);
     } else if (key === "backup.agent") {
       // off is "off"; on follows what it would get anyway when that is on, else names the other CLI (as the window's)
       const parent = space ? file.everywhere?.backup?.agent ?? null : null;

@@ -72,6 +72,23 @@ describe("every row", () => {
   });
 });
 
+// SF-305
+describe("General's Updates", () => {
+  test("the installed version, Update only with a newer release, and the switch that writes the file", async () => {
+    world.files["skepr/release.json"] = { current: "0.1.0", newer: null };
+    let w = await open("general");
+    expect(text(w.root)).toContain("Tell me about new versions");
+    expect(text(w.root)).toContain("0.1.0");
+    expect(w.at("release-update")).toBeUndefined();
+    world.files["skepr/release.json"] = { current: "0.1.0", newer: { version: "0.1.1", notes: [] } };
+    w = await open("general");
+    expect(text(w.root)).toContain("Skepr 0.1.1 is out");
+    expect(w.at("release-update")).toBeDefined();
+    await w.press("release-notify");
+    expect(world.cfg.everywhere.updates.notify).toBe(false);
+  });
+});
+
 describe("Advanced", () => {
   test("folded, its line names what is in there; a changed one is named instead, in the accent", async () => {
     let w = await open("tasks");

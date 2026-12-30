@@ -1302,6 +1302,10 @@ export interface PullRequest {
 /** what the side panel asks of a task's worktree */
 export type WorktreeAsk = { task: string } & ({ what: 'dir'; path?: string } | { what: 'marks' } | { what: 'files' } | { what: 'file'; path: string } | { what: 'diff' } | { what: 'patch'; path: string } | { what: 'pr' })
 
+/** A new release is out (core/release.js cardOf): the card's words, or none */
+export interface ReleaseCard { kind: 'new' | 'running' | 'done' | 'failed'; version: string; title: string; lines: string[]; more: string; command?: string }
+export interface ReleaseInfo { version: string; card: ReleaseCard | null }
+
 export interface Snapshot {
   terminalTransport?: 'core'
   name: string
@@ -1331,6 +1335,8 @@ export interface Snapshot {
   panels?: string[]
   /** the web app's plugins left out (their add-on is off in Settings › General): a page started with others reloads */
   off?: string[]
+  /** the installed version and the card about a newer one (service/release.ts) */
+  release?: ReleaseInfo
   /** a source like demo marks its data as fictional */
   demo?: boolean
   /** where the human's name in chat lines comes from */
@@ -1352,6 +1358,8 @@ export type Action =
   | { type: 'plugin'; plugin: string; method: string; input?: unknown; cid: string }
   /** read every machine's plan limits again, unless they were read a moment ago */
   | { type: 'limits-check' }
+  /** the card about a newer release: update, later (that version), or close what an update said */
+  | { type: 'release'; what: 'update' | 'later' | 'close'; version: string }
   /** cid: the screen's own id for what it sent, which comes back on the message (Message.cid); reply: the id of the
       message it answers; human: said in the app itself, the only kind of message that can take back a merge yes. Scripts
       leave it off */

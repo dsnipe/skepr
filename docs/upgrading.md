@@ -8,7 +8,7 @@ skepr doctor
 ```
 
 It takes the newest release. On channel `main` (see below) pull first: `git pull --ff-only` in the folder you installed from.
-`skepr doctor` says which channel is on, how far behind it you are, and the exact commands. Nothing tells you of a new version by itself.
+`skepr doctor` says which channel is on, how far behind it you are, and the exact commands. On channel `releases` Skepr also [tells you](#when-a-release-is-out) when there is a newer release.
 
 A web-only install (`./install.sh --web`) updates the same way: `skepr update` reads what was installed and
 updates web only. `skepr doctor` says how this install updates. The web app is rebuilt when it's out of date.
@@ -30,6 +30,26 @@ it was goes to the backup folder, and the update says where. Each mod is swapped
 window was open, the update and a card in the window advise you to [restart the window](install.md#herdrs-window-needs-a-restart)
 at a time that suits you: until then it holds the old version in memory beside the new one. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
+
+## When a release is out
+
+The service asks GitHub for Skepr's release tags at most once a day, the first time 3 to 30 minutes after it starts: a git
+fetch in the clone you installed from, the same question `skepr update` asks. Nothing about you or your machine is sent.
+When nobody answers, nothing is said and it asks again another day.
+
+When a release is out, the window and the web app show one card: **Skepr X.Y.Z is out**, the first lines of that release's
+[changelog](../CHANGELOG.md), and two buttons. No count, sound or notification.
+
+- **Update** runs `skepr update` and then `skepr doctor` on that machine, never by itself. Agents keep running. The card shows how far it is and ends
+  in **Updated to X.Y.Z**, in what `skepr doctor` found when the install isn't whole, or in why it didn't install and the command to run by hand. A second press, or one on another device,
+  starts nothing while an update runs. Other machines with an install of their own update separately.
+- **Later** hides that version's card on every device. The next version shows a new one.
+
+**Settings › General** shows the version you have, with **Update** when a release is out, and the switch **Tell me about new
+versions** (on). Off, there is no card and nothing asks GitHub.
+
+No card on channel `main`, in a checkout somebody works in, or with your own work in the clone: `skepr doctor` says how
+things stand there.
 
 ## Releases or main
 
