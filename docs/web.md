@@ -133,7 +133,9 @@ with no project, the list is grouped by machine as before. The grouping rule is 
 
 - Artifacts: a recipe (`core/recipe.js`) is drawn natively by the window and as HTML on the web.
   `herdr-artifact convert` turns an older drawn artifact into a recipe.
-- The task browser: Kitty in the window, a live view of the same browser on the web.
+- The task browser: Kitty in the window, a live view of the same browser on the web. Neither has a tab for it: it opens
+  from **Open browser** under an agent's question (a sign-in, a captcha) or on its waiting card, and from the task's
+  menu (**Watch its browser**, while it runs), with **‹ Chat** back.
 - Voice calls and dictation: the machine's microphone in the window, the phone's on the web, through the service
   (the same ElevenLabs voice agent, `core/voice.js`; ElevenLabs speech to text, Scribe, for dictation, with the
   same key). You can talk over the agent to interrupt it: the browser cancels its echo on the web, and on a Mac
@@ -188,7 +190,10 @@ with no project, the list is grouped by machine as before. The grouping rule is 
   screen, and anything new anywhere that needs the person (a question, a secret, a task Ready), queued until the
   person and the voice are both quiet, several said as one. The window's call asks `POST /api/voice/hear` for the same.
   What the voice opens gets an "Opened by voice" tag for a few seconds.
-- Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop).
+- Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop). On a computer, with a
+  terminal shown in place of a chat, what you type goes to it without a click while it is in plain view, no menu or dialog
+  is open, and nothing outside its column has the focus. A field, a dialog, a menu, Settings or a panel beside it keeps
+  its keys; a click on the terminal gives them back. Ctrl+` goes back to the chat.
 
 ### Pictures in a reply
 

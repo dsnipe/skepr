@@ -197,6 +197,13 @@ describe('the words card', () => {
     expect(answersInPlace(true, 'question')).toBe(false)
     expect(answersInPlace(false, 'question')).toBe(true)
   })
+  test("a question that asks into the task's browser has Open browser (SF-291)", () => {
+    expect(words(card({ wait: { text: 'Please sign in.' }, onBrowser: noop }))).not.toContain('Open browser')
+    let opened = 0
+    const p = card({ wait: { text: 'Please sign in.', browser: true }, onBrowser: () => { opened++ } })
+    find(WordsCard(p), (x) => x.children === 'Open browser')!.onClick()
+    expect(opened).toBe(1)
+  })
   test('One more round calls its own action', () => {
     let rounds = 0
     find(WordsCard({ ...review, onRound: () => { rounds++ } }), (p) => p.children === 'One more round')!.onClick()

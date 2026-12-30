@@ -10,6 +10,7 @@ import { useCopy } from '@client/copy.ts'
 import { act, has, openTask, registry } from '@client/kernel.ts'
 import { AutopilotIcon, CheckIcon, CopyIcon, PageIcon, Primary, ReplyIcon, SmileIcon, TermIcon } from '@client/ui.tsx'
 import * as CV from '@core/chat-view.js'
+import * as CH from '@core/codex-here.js'
 import type { Chat, Message, ReplyQuote } from '@shared/types.ts'
 import { openAccept, useAccepting } from '@client/screens/Accept.tsx'
 import { ForkIcon, openPicker, RewindIcon } from '@plugins/reactions/client.tsx'
@@ -295,20 +296,87 @@ export function NoteRow({ text }: { text: string }) {
 export function Notice({ chat, resume }: { chat: Chat; resume?: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   const n = chat.notice!
+  // keyed: its pick list and error are one chat's, and a click in another must never carry them there
+  if (n === 'daemon') return <CodexHere key={chat.key} chat={chat} />
   const task = /\/worker$/.test(chat.key)
-  const title = n === 'opening' ? WORDS.opening : n === 'unsupported' ? WORDS.unsupported : n === 'none' || n === 'daemon' ? WORDS.notFound : task ? WORDS.taskEnded : WORDS.agentEnded
-  const body = n === 'unsupported' ? WORDS.unsupportedBody : n === 'none' ? WORDS.notFoundBody : n === 'daemon' ? WORDS.daemonBody : null
+  const title = n === 'opening' ? WORDS.opening : n === 'unsupported' ? WORDS.unsupported : n === 'none' ? WORDS.notFound : task ? WORDS.taskEnded : WORDS.agentEnded
+  const body = n === 'unsupported' ? WORDS.unsupportedBody : n === 'none' ? WORDS.notFoundBody : null
   const btn = 'press-dim flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[0.78125rem] font-medium phone:h-10'
   return (
     <div role="status" data-notice={n} className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
       <TermIcon className="size-[18px] text-fg3" />
       <div className="pt-1 font-medium text-fg">{title}</div>
       {body ? <div className="max-w-[360px] text-[0.78125rem] text-fg2">{body}</div> : null}
-      {n === 'unsupported' || n === 'none' || n === 'daemon' ? (
+      {n === 'unsupported' || n === 'none' ? (
         <div className="pt-2"><button type="button" onClick={() => showTerminal(chat.key)} className={clsx(btn, 'bg-fg text-bg')}><TermIcon className="size-3.5" />{WORDS.openTerminal}</button></div>
       ) : n === 'ended' && task && resume ? (
         <div className="pt-2"><button type="button" disabled={busy} onClick={() => { setBusy(true); void resume().finally(() => setBusy(false)) }} className={clsx(btn, 'bg-fg text-bg disabled:opacity-60')}>{busy ? WORDS.resuming : 'Resume'}</button></div>
       ) : null}
+    </div>
+  )
+}
+
+const HERE = (CH as unknown as { HERE: Record<string, string> }).HERE
+type Session = { id: string; title: string; cwd: string; at: number; held: boolean }
+
+/** a Codex on its shared server: what is wrong, and "Restart to open it here", which asks which conversation is this
+ *  one (Codex can't tell: SF-103) and then quits and reopens it in its terminal (core/codex-here.js) */
+function CodexHere({ chat }: { chat: Chat }) {
+  const [list, setList] = useState<Session[] | null>(null)
+  const [state, setState] = useState<'idle' | 'looking' | 'sent'>('idle')
+  const [error, setError] = useState('')
+  const step = chat.codexHere?.step
+  // failed after Codex quit: nothing to restart, and the words on what to run must stay
+  const quit = !!chat.codexHere?.quit
+  const why = quit ? chat.codexHere?.error : error || chat.codexHere?.error
+  const working = !!chat.working || chat.blocked !== undefined
+  // the service says each step from here on; a failure brings the button back
+  useEffect(() => { if (step || chat.codexHere?.error) { setList(null); setState('idle') } }, [step, chat.codexHere?.error])
+  const fail = (e: unknown) => { setState('idle'); setError(String((e as Error)?.message ?? e)) }
+  const look = () => {
+    setError(''); setState('looking')
+    act({ type: 'codex-list', chat: chat.key }).then((r: { ok?: boolean; error?: string; sessions?: Session[] }) => {
+      if (r?.ok === false) return fail(r.error)
+      setList(r.sessions ?? []); setState('idle')
+    }, fail)
+  }
+  const pick = (id: string | null) => {
+    setState('sent')
+    act({ type: 'codex-here', chat: chat.key, id }).then((r: { ok?: boolean; error?: string }) => { if (r?.ok === false) fail(r.error) }, fail)
+  }
+  const btn = 'press-dim flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[0.78125rem] font-medium phone:h-10'
+  const quietBtn = clsx(btn, 'bg-well text-fg')
+  return (
+    <div role="status" data-notice="daemon" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 text-center">
+      <div className="my-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 py-4">
+        <TermIcon className="size-[18px] shrink-0 text-fg3" />
+        <div className="pt-1 font-medium text-fg">{quit ? HERE.gone : list ? HERE.pick : HERE.title}</div>
+        {quit ? null : <div className="text-[0.78125rem] text-fg2 text-pretty">{step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body)}</div>}
+        {why && !step ? <div className="text-[0.78125rem] text-need-fg text-pretty">{why}</div> : null}
+        {list && !step ? (
+          <div className="flex w-full flex-col gap-1 pt-2">
+            {list.map((s) => (
+              <button key={s.id} type="button" data-session={s.id} disabled={working || state === 'sent'} onClick={() => pick(s.id)} className="press-dim flex w-full min-w-0 flex-col rounded-[7px] bg-well px-3 py-1.5 text-left disabled:opacity-50 phone:py-2">
+                <span className="truncate text-[0.8125rem] text-fg">{s.title || s.id.slice(0, 8)}</span>
+                <span className="truncate text-[0.71875rem] text-fg3">{[CV.clock(s.at), s.cwd].filter(Boolean).join(' · ')}</span>
+              </button>
+            ))}
+            <div className="flex justify-center gap-2 pt-2">
+              <button type="button" disabled={working || state === 'sent'} onClick={() => pick(null)} className={clsx(quietBtn, 'disabled:opacity-50')}>{HERE.fresh}</button>
+              <button type="button" onClick={() => setList(null)} className={quietBtn}>{HERE.cancel}</button>
+            </div>
+          </div>
+        ) : null}
+        {working && !step ? <div className="pt-1 text-[0.75rem] text-fg3">{HERE.working}</div> : null}
+        <div className="flex flex-wrap justify-center gap-2 pt-2">
+          {!list && !step && !quit ? (
+            <button type="button" data-codex-here disabled={working || state !== 'idle'} onClick={look} className={clsx(btn, 'bg-fg text-bg disabled:opacity-50')}>
+              {state === 'looking' ? HERE.looking : HERE.act}
+            </button>
+          ) : null}
+          <button type="button" onClick={() => showTerminal(chat.key)} className={quietBtn}><TermIcon className="size-3.5" />{WORDS.openTerminal}</button>
+        </div>
+      </div>
     </div>
   )
 }

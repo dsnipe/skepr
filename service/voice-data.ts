@@ -13,6 +13,7 @@ export type SourceArgs = { task?: string; place?: string; chat?: string; artifac
  *  (found from the look's id); rest: the path's rest is its own path (a file, a folder) instead of a drill into it.
  *  serves: the web app's reads it covers ("api:<path>" a GET, "action:<type>" a read action). */
 export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-space" | "space" | "chat" | "artifact" | "machine" | "role"; rest?: boolean; serves: string[] }> = {
+  brief: { about: "a task's Brief tab: what it was asked to do, who asked, its agent and reviewer, review rounds, pull request, proof", arg: "task", serves: ["action:brief"] },
   evidence: { about: "a task's Accept card: commits, files, checks, proof", arg: "task", serves: ["action:evidence"] },
   waits: { about: "what a task waiting for a reply asks: its words, the suggested answer, the last review's findings", arg: "task", serves: ["action:waits"] },
   changes: { about: "a task's or space's Changes: files changed, lines added and removed", arg: "task-or-space", serves: ["api:worktree"] },
@@ -49,6 +50,7 @@ export const NOT_DATA: Record<string, string> = {
   "api:sessions": "the sessions the # and @ pickers offer above the message box (the same as the snapshot's tabs)",
   "api:session-link": "makes the link a tab's Copy link puts on the clipboard, nothing shown",
   "api:machines": "Find machines (Settings › Machines): reading it lists hosts nobody linked, pressing it logs in to them; only the person starts it (#967)",
+  "action:codex-list": "the recent Codex conversations to pick from when the person restarts a Codex in its chat; only the person picks",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
   "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",
 };
@@ -57,7 +59,7 @@ export const NOT_DATA: Record<string, string> = {
 export const WRITES = ["plugin", "limits-check", "send", "react", "secret", "secret-saved", "answer", "page-send", "page-note", "artifact-send",
   "artifact-note", "artifact-say", "artifact-delete", "browser-notes", "mode", "autopilot-run", "setting", "accept", "close", "delete", "archive",
   "reopen", "task-resume", "review-more", "plan-answer", "schedule", "plan-start", "plan-add", "task-add", "stop", "stop-job", "steer", "pin", "rename", "order", "move", "section", "space-remove", "space-commit",
-  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "model-pin", "rewind", "fork", "handback", "held-drop",
+  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "codex-here", "model-pin", "rewind", "fork", "handback", "held-drop",
   "held-now", "read", "keys", "text", "dictation", "call", "machine-add", "machine-mac-open", "secrets-move", "serve-from", "remote-access", "pause", "usage",
   "automation", "effort", "model"];
 

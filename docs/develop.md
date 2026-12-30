@@ -34,6 +34,10 @@ scripts/parity.py        a scratch install against this machine's live Herdr hom
 RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ```
 
+The [user guide](https://dsnipe.github.io/skepr/)'s site is the branch `gh-pages`: built files only, its root is the site.
+A push to it publishes at once.
+So it needs the maintainer's yes and a [leak check](#the-leak-check) first.
+
 ## Rules
 
 - Edit `lib/<file>` or `core/<file>`, never a mod's copy, then run `bin/sync-shared`; `bin/sync-shared --check` must pass.
@@ -765,7 +769,7 @@ A task with a pull request waits for the first of these; macOS is checked after 
 | `python` | Linux, twice | `run_fork.py --shard 1/2` and `2/2`: half the tests each, one per core at once |
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
-| `macos` | macOS, not on a pull request | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
+| `macos` | macOS, twice, not on a pull request | `bash -n` with bash 3.2, `run_fork.py --shard 1/2` and `2/2` with Python 3.9 |
 | `check` | Linux | passes only when the result of every job above is `success`, except `macos` on a pull request, which must be `skipped` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
 
 The `macos` job is there because Linux can't show bash 3.2, Python 3.9, BSD tools or `sandbox-exec`. It doesn't run
@@ -787,12 +791,16 @@ don't count on the pull request to wait for it.
 has a concurrency group of its own (`github.run_id`), so none is cancelled or replaced. (With one group for `main`,
 GitHub kept one run waiting and cancelled it when the next merge came: that commit was never checked.) Five merges in
 ten minutes are five whole runs side by side, each with its own result. A public repository on the free plan runs at
-most 20 jobs at once, 5 of them on macOS: five `macos` jobs fit, some Linux jobs wait their turn.
+most 20 jobs at once, 5 of them on macOS: each run has two `macos` jobs, so from the third run side by side some wait
+their turn (waiting in the queue is not counted against a job's time limit).
+
+**Run the macOS job again** (only the jobs that failed): `gh run rerun <run id> --failed`, or on the run's page
+**Re-run jobs** › **Re-run failed jobs**. Find the run with `gh run list --workflow check.yml --branch main`.
 
 **A job that got no runner.** When GitHub has no macOS runner free, it gives up after about 15 minutes: the run's page
 shows the job as cancelled, with no steps, saying "The job was not acquired by Runner of type hosted even after multiple attempts". That is
-not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub may hand `check`
-another one than the page shows). herdr-task runs the
+not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub hands `check`
+"abandoned" where the page shows cancelled, and the log says "GitHub gave it no machine: run it again"). herdr-task runs the
 failed jobs again by itself, which also runs `check` again: on `main` while it watches it after a merge, and on a Ready task's pull
 request. It tries three times, 10, 30 and 60 minutes after each miss, and calls nobody meanwhile (`nomachine.py`). By hand: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
 `gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat. A later merge's run checks the same
@@ -817,6 +825,13 @@ fail, so the lists shrink.
 of their time starting processes, so `python` is split in two runners. Expected for each half: 5 to 10 minutes (half
 of 1070 s, less whatever running them side by side saves); not measured yet. A shard takes every second test by name,
 needs `--known`, and keeps no result. The limit stays 20 minutes.
+
+**The macOS job's time.** It runs on a push to `main` or a release branch and by hand, never on a pull request. Its
+tests are nearly all of its time: as one job it took 27 to 37 minutes (2503 tests, two at a time on the runner's 3
+cores, 2026-12-30), too close to its limit of 40. It now runs in two halves like `python`, `macOS (1/2)` and `(2/2)`,
+which took 17 and 18 minutes (the first run of the two, 2026-12-30). The limit is 35 minutes, about twice that. When a half
+comes near 25 minutes, make room again: the slowest files are `test_hang_points`, `test_install`, `test_planner` and
+`test_herdr_task` (`run_fork.py --times` on a Mac). Running it again is under *Run the macOS job again* above.
 
 **Linux differs from the Mac.** An `ubuntu:24.04` container with Python 3.12, node 22, bun and git, run as an
 ordinary user on a copy of the checkout (`git archive`; never a mount of your home), shows most of these before a push;

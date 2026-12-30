@@ -19,6 +19,12 @@ afterAll(() => {
   for (const k of Object.keys(page)) if (!had.includes(k)) delete g[k]
 })
 
+// the rule of where the focus is has its own tests (shown.test.ts): here the terminal is in plain view
+const doc = page.document as Record<string, unknown>
+const beside = { closest: () => null }
+const screen = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }), contains: (x: unknown) => x !== beside, closest: () => null }
+const inView = { querySelector: () => null, querySelectorAll: (q: string) => (q.startsWith('[data-term-inplace') ? [screen] : []), elementFromPoint: () => screen }
+
 const plugin = (await import('./client.tsx')).default
 // what the terminal sends goes nowhere
 const real = globalThis.fetch
@@ -33,7 +39,10 @@ const press = (ui: object, over: object = {}) => {
   let used = false
   const e = { key: 'Enter', code: 'Enter', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false,
     target: null, preventDefault: () => { used = true }, ...over }
+  const real = g.document
+  g.document = { ...doc, ...inView }
   keys[0].handle({ e, ui: { device: 'desktop', term: 't:t6', ...ui }, snap: { places: [], tasks: [] } })
+  g.document = real
   return used
 }
 
@@ -42,4 +51,9 @@ test('a terminal on screen takes the keys, but none while Jump is open or one al
   expect(press({ search: true })).toBe(false)
   expect(press({ search: true }, { key: 'l', code: 'KeyL' })).toBe(false)
   expect(press({}, { defaultPrevented: true })).toBe(false)
+})
+
+// SF-286: the handler asks where the focus is
+test('a key with the focus beside the terminal is not taken', () => {
+  expect(press({}, { target: beside })).toBe(false)
 })

@@ -658,6 +658,7 @@ const voiceIO: VoiceIO = {
     if (/(^|\/)(\.env[^/]*|\.netrc|\.npmrc|\.pypirc|id_[a-z0-9]+|[^/]*\.(pem|key|p12|pfx)|credentials[^/]*|secrets?[^/]*)$/i.test(path)) throw new Error("That file may hold secrets: I don't read it out.");
     if (/(^|\/)usage(\.1)?\.jsonl$/i.test(path)) throw new Error("The usage log isn't read on a call: it never leaves your machines.");
     switch (source) {
+      case "brief": return action({ type: "brief", task: a.task });
       case "evidence": return action({ type: "evidence", task: a.task });
       case "waits": return action({ type: "waits", task: a.task });
       case "changes": return worktree(hub, tree(), "diff");

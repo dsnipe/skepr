@@ -20,6 +20,10 @@ CODE_PASSING = {"server_overloaded": "Provider overloaded", "overloaded": "Provi
                 "server_error": "Provider server error"}
 CODE_LASTING = ["unauthorized", "bad_request", "context_window_exceeded", "usage_limit_exceeded", "sandbox_error", "authentication_failed",
                 "billing_error", "invalid_request", "model_not_found", "max_output_tokens"]
+# Claude Code's words when the machine slept in the middle of a turn. It isn't the provider's error: it is carried on
+# a minute after waking, and doesn't use up a try (SF-285).
+SLEPT = re.compile(r"computer went to sleep", re.I)
+REASON_SLEPT = "The computer went to sleep"
 WORDS_AUTH = re.compile(r"\b(?:status|error|HTTP)\b[^\n]{0,12}\b40[13]\b|\b401 Unauthorized\b|please run /login|login expired|not logged in|oauth token", re.I)
 WORDS_ALLOWANCE = re.compile(r"usage limit|(?<!rate.)(?<!rate)limit reached|hit your [\w ]*limit|\bquota\b|billing|credit balance|payment", re.I)
 WORDS_LASTING = re.compile(r"not supported|unsupported|does not exist|may not exist|not found|unknown (?:provider|model)|invalid|context (?:window|length)|flagged|content policy", re.I)
@@ -35,6 +39,8 @@ WORDS_PASSING = [
 def provider_error(words, code="", status=0):
     """{passing, reason}: whether it passes by itself, and in a few words for a status line."""
     c, words, status = str(code or "").lower(), str(words or ""), status if isinstance(status, int) else 0
+    if SLEPT.search(words):
+        return {"passing": True, "reason": REASON_SLEPT}
     told = next((r for rx, r in WORDS_PASSING if rx.search(words)), None)
     if c in ("unauthorized", "authentication_failed") or status in (401, 403) or WORDS_AUTH.search(words):
         return {"passing": False, "reason": REASONS["signed_out"]}
@@ -58,13 +64,24 @@ def provider_error(words, code="", status=0):
 # Herdr's carry-on message; its words also mark it in the log, so a cut after it counts as another try.
 NUDGE = ("Your last turn was cut off by the model's provider ({}). "
          "Carry on where you left off within your existing authorization.")
-NUDGE_MARK = "cut off by the model's provider"
+SLEPT_NUDGE = ("Your last turn was cut off by the computer going to sleep. "
+               "Carry on where you left off within your existing authorization.")
+NUDGE_MARKS = ("cut off by the model's provider", "cut off by the computer going to sleep")
+
+
+def nudge(reason):
+    """Herdr's carry-on message for a turn cut off for this reason."""
+    return SLEPT_NUDGE if reason == REASON_SLEPT else NUDGE.format(reason.lower())
+
+
+def nudged_by_herdr(words):
+    return any(m in words for m in NUDGE_MARKS)
 
 
 def provider_cut(log):
     """The provider error the agent's log ends on, or None: {id, text, code, status, tries}, where
     tries counts the cut turns since someone last wrote to it (Herdr's carry-on messages don't
-    count: anything else written starts the count again)."""
+    count: anything else written starts the count again). A turn the machine's sleep cut off is no try."""
     cut, tries = None, 0
     for d in log_tail(log):
         p = d.get("payload") or {}
@@ -72,7 +89,7 @@ def provider_cut(log):
             if d.get("isApiErrorMessage"):
                 c = (d.get("message") or {}).get("content") or []
                 text = "\n".join(x.get("text") or "" for x in c if isinstance(x, dict)) if isinstance(c, list) else str(c)
-                tries += 1
+                tries += not SLEPT.search(text)
                 cut = {"id": d.get("uuid") or d.get("timestamp") or str(tries), "text": text, "ts": d.get("timestamp"),
                        "code": d.get("error") if isinstance(d.get("error"), str) else "",
                        "status": d.get("apiErrorStatus") if isinstance(d.get("apiErrorStatus"), int) else 0}
@@ -82,7 +99,7 @@ def provider_cut(log):
             cut = None
         elif d.get("type") == "event_msg" and p.get("type") in ("task_complete", "turn_aborted") and isinstance(p.get("error"), dict):
             err = p["error"]
-            tries += 1
+            tries += not SLEPT.search(str(err.get("message") or ""))
             cut = {"id": f"codex-{p.get('turn_id') or d.get('timestamp')}", "text": str(err.get("message") or ""), "ts": d.get("timestamp"),
                    "code": err.get("codex_error_info") if isinstance(err.get("codex_error_info"), str) else "", "status": 0}
         elif d.get("type") == "response_item" and p.get("role") == "assistant":
@@ -91,7 +108,7 @@ def provider_cut(log):
             words = from_person(d)
             if words is not None:
                 cut = None
-                if NUDGE_MARK not in words:
+                if not nudged_by_herdr(words):
                     tries = 0
     if cut:
         cut["tries"] = max(1, tries)

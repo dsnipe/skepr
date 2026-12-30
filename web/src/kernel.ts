@@ -13,7 +13,7 @@ import { hush } from './motion.ts'
 import { closed, loadPanes, MAX_PANES, normal, only, opened, PANE_MIN, replaced, samePane, savePanes, type Pane, type Panes } from './panes.ts'
 import { setupGuarded } from './guard.tsx'
 import { followOff, note as noteUsage, noteAct, noteView, startUsage } from './usage.ts'
-import { decide, itemOfUrl, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
+import { sheetOfUrl, decide, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
 import { machineName, taskChatId, type Action, type Chat, type Machine, type Message, type Place, type PlanData, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
 
 /* ---------- slots ---------- */
@@ -72,6 +72,8 @@ export interface PanelItem {
   /** how many it holds for this task, shown quietly after its label (Artifacts 3); none or 0: no number */
   count?: (task: Task) => number
   View: FC<{ task: Task; chatKey: string }>
+  /** no tab of its own: it opens only where it is needed (the Browser, SF-291), with a way back to the chat */
+  hidden?: boolean
 }
 
 export interface Registry {
@@ -455,7 +457,7 @@ let state: State = {
     adding: false,
     term: null,
     arts: null,
-    sheet: params.get('task') && deviceFor(innerWidth) !== 'desktop' ? itemOfUrl(params.get('item')) : null,
+    sheet: sheetOfUrl(params, deviceFor(innerWidth) === 'desktop'),
     taskMenu: false,
     picked: {},
     call: false,
@@ -1258,9 +1260,11 @@ export function setGroup(by: GroupBy) {
   setUI((ui) => ({ groups: by, lists: { ...ui.lists, chips: state.snap ? ownChips(ui, state.snap) : [], at: ui.place }, cur: 0 }))
 }
 
-/** whether every word typed is in one of these, any case: ⌘K's search and the lists' filters */
+// the words typed are read once, not once a row
+let asked: string | undefined, words: string[] = []
+/** whether every word typed is in one of these, any case: the lists' filters */
 export function matches(q: string, ...fields: (string | number | undefined)[]) {
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (q !== asked) [asked, words] = [q, q.trim().toLowerCase().split(/\s+/).filter(Boolean)]
   const all = fields.filter((f) => f !== undefined && f !== '').join(' ').toLowerCase()
   return words.every((w) => all.includes(w))
 }
@@ -1501,6 +1505,18 @@ export function openItem(id: string) {
   setUI({ sheet: id, taskMenu: false, plus: null, pick: null })
 }
 
+/** a task's browser, from where its agent asks for the person or its "…" menu */
+export function openBrowser(task: string) {
+  setUI((ui) => {
+    // split: a pane draws no views, so its task leaves it for the right, as paneToPanel's does
+    const split = panesHere(ui).length
+    const at = panesHere(ui).findIndex((p) => p.kind === 'task' && p.id === task)
+    const out: Partial<UI> = at >= 0 ? closing(ui, at) : {}
+    const panes = out.split ?? ui.split
+    return { ...out, ...(split && panes.panes.length ? { split: { ...panes, pane: -1 } } : {}), task, sheet: 'browser', taskMenu: false, plus: null, pick: null, plan: false, settings: null, search: false, drawer: false }
+  })
+}
+
 /** close the sheet (its step in the history goes too) */
 export function closeSheet() {
   setUI({ sheet: null })
@@ -1564,6 +1580,8 @@ export function openTask(id: string) {
   setUI((ui) => ({
     ...(panesHere(ui).length ? { split: { ...ui.split, pane: -1 } } : {}),
     task: id,
+    // one that hasn't started has no chat: it opens on its Brief (SF-292)
+    ...(t && !t.agent && !t.started && !t.summary && registry.taskPanel.some((i) => i.id === 'brief') ? { sheet: 'brief' } : {}),
     pick: null,
     cur: 0,
     drawer: false,

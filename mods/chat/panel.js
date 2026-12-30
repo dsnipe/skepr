@@ -14,7 +14,7 @@
 // A Ready task (its worker said ready) gets Accept in the header, as its row in the list does:
 // the person's one action on tasks (herdr-task accept: merges first when there's something to
 // merge, else done). The task's record is read from its list file (its herdr.task label).
-// Beside the chat and terminal the body stack holds the task's Pull request (mods/task-pr), its
+// Beside the chat and terminal the body stack holds the task's Brief (this mod, props { brief: true }), Pull request (mods/task-pr), its
 // Artifacts (mods/task-artifacts) and its Browser (mods/task-browser: a live viewer in a terminal
 // block of its own), picked in the header's second row, as Skepr's
 // task side panel. All are one switcher (only one shows at a time), the main chat's header switch
@@ -25,15 +25,17 @@
 // empty.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, TextView } from "gpui-base";
 import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay, closeOverlay } from "herdr";
-import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
+import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, unstarted, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
 import { taskDot, ownProgress, estimated } from "./dot.js";
 import { afterIds, busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
 import { button, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
-import { artifactCli } from "./artview.js";
+import { artifactCli, openViewer } from "./artview.js";
+import { literal } from "./core/chat-view.js";
+import { briefView, NO_BRIEF } from "./core/task-brief.js";
 import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
@@ -49,6 +51,12 @@ export const PR = "tasks-thread-pr";
 export const BROWSER = "tasks-thread-browser";
 // The task's Artifacts (mods/task-artifacts, SHEP-60): what its agent and its helpers made.
 export const ARTIFACTS = "tasks-thread-artifacts";
+// The task's brief as written, with its facts (SF-292, core/task-brief.js).
+export const BRIEF = "tasks-thread-brief";
+// How often it is read again while it shows (a herdr-task show).
+const BRIEF_EVERY = 15000;
+// Past this a brief scrolls by itself, drawing only what shows, and its facts stay under it.
+const LONG_BRIEF = 8000;
 // How often its artifacts are looked for again while it shows (a python start and a grep of its logs).
 const ARTS_EVERY = 15000;
 
@@ -78,6 +86,14 @@ export const backToTasks = () => { closeTaskDialog(); run("layout.select", { sta
 // Chat / Terminal: which the view shows now (the body stack's child).
 export const terminalShown = () => find(layout(), BODY)?.active === TERM;
 export const showWorkerChat = () => run("layout.select", { stack: BODY, child: CHAT });
+// A task's browser, where its agent asks for the person (the chat's "Open browser"): in the open dialog or the panel's
+// task view when that shows this task, else its dialog opened on it. It has no tab (SF-291): the head leads back.
+export function openTaskBrowser(terminal, task = null, title = null) {
+  const shownTask = shared("tasks.thread")?.terminal === terminal;
+  if (openDialog() && shownTask) return void showTab("browser");
+  if (shownTask && !shared("tasks.thread")?.dialog && find(layout(), THREAD)) return void run("layout.select", { stack: BODY, child: BROWSER });
+  openTaskDialog({ terminal, task, title }, "browser");
+}
 // Asks the header for the worker's terminal (the chat's own "Open terminal", a slash menu): it
 // has the timers the swap waits on. Shared "tasks.thread.termreq" = { terminal, at }.
 export function requestWorkerTerminal(terminal) {
@@ -111,6 +127,8 @@ export class PanelHost {
     this.Chat = Chat;
     this.head = p?.head === true;
     this.foot = p?.foot === true;
+    this.brief = p?.brief === true;
+    this.shownBrief = null; // the brief copy's: { view } or { error }
     this.dialog = p?.dialog === true;
     this.overlay = p?.overlay ?? null;
     this.termReqAt = shared("tasks.thread.termreq")?.at ?? null;
@@ -131,9 +149,8 @@ export class PanelHost {
     return key && slug && id ? { machine: addr.includes("/") ? addr.split("/")[0] : null, slug, id: Number(id) } : null;
   }
 
-  // Reads its task's record again (cheap: one small file; another machine's less often).
-  async loadTask(addr, cx) {
-    const cur = this.cur;
+  // The task's record from its list file, or null.
+  async readRec(addr, cur) {
     // A terminal gone from the core has no labels left: the task's key, as the list sent it.
     let k = (addr && this.taskOf(addr)) || cur?.key || null;
     // A chip in a chat knows its task's folder, not its list's file: herdr-task says which.
@@ -155,6 +172,13 @@ export class PanelHost {
         rec = t ? { ...t, waitsFor: afterIds(d, t, k.machine).length > 0, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
       } catch {}
     }
+    return rec;
+  }
+
+  // Reads its task's record again (cheap: one small file; another machine's less often).
+  async loadTask(addr, cx) {
+    const cur = this.cur;
+    const rec = await this.readRec(addr, cur);
     if (this.cur !== cur) return;
     // Where the task's side views look (taskwhere.js): its worktree, else its list's folder.
     if (this.head) {
@@ -236,7 +260,7 @@ export class PanelHost {
 
   async close(cx) {
     if (this.head && this.dialog) dialogClosed(this.overlay);
-    if (!this.head && !this.foot) await inner.chat?.close(cx);
+    if (!this.head && !this.foot && !this.brief) await inner.chat?.close(cx);
   }
 
   // The task's status dot, by the Tasks list's rules (mods/tasks place()): its record, then its
@@ -285,7 +309,18 @@ export class PanelHost {
     });
   }
 
-  // Chat | Terminal | Pull request | Artifacts | Browser: the main chat's header switch
+  // In place of the switcher while the task's browser shows (no tab of its own, SF-291): the way back to its chat.
+  awayRow(t, back) {
+    return h_flex().id("thread-away").h(28).gap(8).items_center()
+      .child(h_flex().id("thread-away-back").h(26).pl(4).pr(10).gap(2).flex_none().items_center().rounded(13).cursor_pointer()
+        .text_size(TEXT.label).text_color(t.foreground).bg(t.hover).hover((s) => s.bg(t.selected))
+        .on_click((_e, cx) => { cx.stop_propagation(); back(cx); })
+        .child(svg("mods/workspace-chrome/chevron-left.svg").size(14).flex_none())
+        .child("Chat"))
+      .child(div().flex_none().text_size(TEXT.label).text_color(t.dim).child("Browser"));
+  }
+
+  // Chat | Terminal | Pull request | Artifacts: the main chat's header switch
   // (ui.js segmented, as mods/pane-chat). segs: { key, label, on, dead (can't open now), fn }.
   switcher(t, segs) {
     return segmented("thread-mode", segs.map((x) => [x.key, x.label, { disabled: x.dead }]),
@@ -303,7 +338,83 @@ export class PanelHost {
       if (this.head && find(layout(), STACK)?.active === THREAD) cx.timer.after(0, () => run("layout.select", { stack: STACK, child: LIST }));
       return div();
     }
+    if (this.brief) return this.renderBrief(cx);
     return !this.head ? this.renderBody(cx) : this.dialog ? this.renderDialogHead(cx) : this.renderHead(cx);
+  }
+
+  // The Brief tab (SF-292): read when it shows, by itself, so no list carries briefs.
+  renderBrief(cx) {
+    const want = shared("tasks.thread") ?? null;
+    if (wantId(want) !== wantId(this.cur)) {
+      this.cur = want;
+      this.shownBrief = null;
+      cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadBrief(cx)));
+    }
+    if (!this.briefPolling) {
+      this.briefPolling = true;
+      every(cx, BRIEF_EVERY, (cx) => (this.cur ? go(cx, async (cx) => this.loadBrief(cx)) : null));
+    }
+    const t = theme();
+    const root = v_flex().id("task-brief").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT.body);
+    const v = this.shownBrief?.view;
+    if (!v) return root.items_center().justify_center().px(18).text_size(TEXT.label).text_color(t.dim)
+      .child(this.shownBrief?.error ?? (want ? "Reading the brief…" : "Pick a task to see its brief."));
+    const changed = v.changed ? div().id("task-brief-changed").flex_none().text_size(TEXT.label).text_color(t.muted).child(v.changed) : null;
+    const long = v.brief.length > LONG_BRIEF;
+    const text = v.brief ? TextView.markdown("task-brief-text", literal(v.brief)).selectable(true)
+      : div().id("task-brief-none").text_color(t.dim).child(NO_BRIEF);
+    const facts = v_flex().id("task-brief-facts").w_full().gap(4).text_size(TEXT.label).text_color(t.muted)
+      .children(v.facts.map((f) => this.briefFact(t, f, cx)));
+    if (!long) return root.child(v_flex().id("task-brief-scroll").flex_1().min_h(0).overflow_y_scroll().p(EDGE).gap(14)
+      .when(Boolean(changed), (el) => el.child(changed))
+      .child(div().w_full().flex_none().child(text))
+      .child(div().w_full().flex_none().pt(10).border_t(1).border_color(t.border).child(facts)));
+    return root
+      .when(Boolean(changed), (el) => el.child(div().flex_none().px(EDGE).pt(EDGE).child(changed)))
+      .child(div().flex_1().min_h(0).p(EDGE).child(text.scrollable(true)))
+      .child(v_flex().id("task-brief-under").flex_none().max_h(180).overflow_y_scroll().px(EDGE).py(10).border_t(1).border_color(t.border).child(facts));
+  }
+
+  // One quiet line under the brief; the pull request and the proof open.
+  briefFact(t, f) {
+    const line = div().id(`task-brief-${f.key}`).w_full().min_w(0).child(f.text);
+    if (!f.url && !f.artifact) return line;
+    const machine = this.shownBrief?.machine ?? null;
+    return line.cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (f.url) return void cx.open_url(f.url);
+        cx.spawn(async () => openViewer({ id: f.artifact, title: f.text.replace(/^Proof: /, ""), machine, modal: true }));
+      });
+  }
+
+  // `herdr-task show` on the task's own machine, so a task elsewhere reads the same; a read that fails says why.
+  async loadBrief(cx) {
+    const cur = this.cur, addr = cur?.terminal ?? null;
+    const n = (this.briefOnce ??= new Once(2 * 60000)).take();
+    if (!n) return;
+    let next = null;
+    try {
+      const rec = await this.readRec(addr, cur);
+      const machine = rec?.machine ?? cur?.key?.machine ?? (addr?.includes("/") ? addr.split("/")[0] : null);
+      const ref = rec?.ref ?? cur?.task, folder = rec?.folder ?? cur?.key?.folder;
+      const out = ref && folder
+        ? await exec("herdr-task", [...(machine ? ["--on", machine] : []), "show", String(ref), "--folder", folder, "--json"]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }))
+        : null;
+      let shown = null;
+      try { shown = JSON.parse(out?.stdout || "null"); } catch {}
+      if (shown && out.code === 0 && !shown.error) next = { view: briefView(shown), machine };
+      else next = { error: `Couldn't read the brief${machine ? ` on ${machine}` : ""}: ${shown?.error || out?.stderr?.trim().split("\n").pop() || "its task wasn't found"}` };
+    } finally {
+      this.briefOnce.done(n);
+    }
+    // Read for a task no longer shown: the one shown now is read instead (its own read found this one running).
+    if (this.cur !== cur) return this.loadBrief(cx);
+    // A failed read keeps what was read before.
+    if (next.error && this.shownBrief?.view) return;
+    if (JSON.stringify(next) === JSON.stringify(this.shownBrief)) return;
+    this.shownBrief = next;
+    cx.notify();
   }
 
   // Under a terminal in the dialog (the worker's, or its browser's): Esc is the terminal's, so this says how to close.
@@ -369,10 +480,11 @@ export class PanelHost {
     const to = (key) => () => showTab(key);
     const segs = [
       { key: "chat", label: "Chat", on: tab === "chat", fn: to("chat") },
+      // only a task has a brief (SF-292): a session opened here isn't one
+      ...(this.isTask(want) ? [{ key: "brief", label: "Brief", on: tab === "brief", fn: to("brief") }] : []),
       { key: "term", label: "Terminal", on: tab === "term", dead: !live, fn: to("term") },
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: tab === "pr", fn: to("pr") }] : []),
       ...(addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: tab === "artifacts", fn: to("artifacts") }] : []),
-      ...(addonOn("browser") ? [{ key: "browser", label: "Browser", on: tab === "browser", fn: to("browser") }] : []),
     ];
     const r = this.rec;
     const title = titleLine(want?.title) || r?.title || "";   // the id beside it stands in for none
@@ -393,7 +505,7 @@ export class PanelHost {
         .child(h_flex().h(16).pl(24).min_w(0).items_center()
           .child(div().flex_1().min_w(0).when(Boolean(says), (el) => el.child(says)))))
       .child(h_flex().id("task-dialog-tabs").flex_none().px(EDGE).overflow_x_scroll()
-        .child(this.switcher(t, segs)));
+        .child(tab === "browser" ? this.awayRow(t, () => showTab("chat", null, false)) : this.switcher(t, segs)));
   }
 
   // The body: the worker's chat (its terminal is the layout's own block beside it).
@@ -429,7 +541,7 @@ export class PanelHost {
       .child(div().min_w(0).truncate().child(last)) : null;
     let text = null, end = null, paused = false;
     if (r.retry && r.retry.address === addr && !r.retry.over && st !== "blocked") {
-      text = r.retry.due ? `${r.retry.reason} · Retry in ${Math.max(1, Math.ceil((r.retry.due - Date.now()) / 60000))}m` : `${r.retry.reason} · Retrying`;
+      text = r.retry.due > Date.now() ? `${r.retry.reason} · Retry in ${Math.max(1, Math.ceil((r.retry.due - Date.now()) / 60000))}m` : `${r.retry.reason} · Retrying`;
     } else if (r.progress?.text) {
       const p = r.progress;
       text = p.text;
@@ -457,6 +569,10 @@ export class PanelHost {
     if (wantId(want) !== wantId(this.cur)) {
       this.cur = want;
       this.rec = null;
+      // another task: its chat, or its brief when it hasn't started (also a layout saved on the Browser: it had a tab once)
+      const active = find(layout(), BODY)?.active;
+      if (want && unstarted(want) && find(layout(), BRIEF)) cx.timer.after(0, () => run("layout.select", { stack: BODY, child: BRIEF }));
+      else if (active === BROWSER || active === BRIEF) cx.timer.after(0, () => showWorkerChat());
       cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadTask(want?.terminal, cx)));
     }
     this.watch(cx);
@@ -482,13 +598,12 @@ export class PanelHost {
     if (shownNow === PR && !hasPr && this.rec) cx.timer.after(0, () => showWorkerChat());
     const segs = [
       { key: "chat", label: "Chat", on: shownNow === CHAT, fn: () => showWorkerChat() },
+      ...(find(layout(), BRIEF) && this.isTask(want) ? [{ key: "brief", label: "Brief", on: shownNow === BRIEF, fn: pick(BRIEF) }] : []),
       { key: "term", label: "Terminal", on: shownNow === TERM, dead: !live, fn: (cx) => this.toTerminal(addr, cx) },
       // No Files or Changes (SHEP-143): the space's side panels show those; a task's changes are its pull request's.
       ...(hasPr ? [{ key: "pr", label: "Pull request", on: shownNow === PR, fn: pick(PR) }] : []),
       // What its agent made (mods/task-artifacts): always there, counted once it has some.
       ...(find(layout(), ARTIFACTS) && addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: shownNow === ARTIFACTS, fn: pick(ARTIFACTS) }] : []),
-      // The task's own browser, watched live (mods/task-browser), when the layout has it.
-      ...(find(layout(), BROWSER) && addonOn("browser") ? [{ key: "browser", label: "Browser", on: shownNow === BROWSER, fn: pick(BROWSER) }] : []),
     ];
     // Three rows on one left edge (EDGE): a slim bar (‹ Tasks; base, Accept), the task (its
     // dot, id and title, and under them what its agent is doing), then the switcher.
@@ -498,7 +613,13 @@ export class PanelHost {
         .child(this.barRow(t, st, addr))
         .child(this.taskBlock(t, { want, st, addr })))
       .child(h_flex().id("thread-views").flex_none().px(EDGE).overflow_x_scroll()
-        .child(this.switcher(t, segs)));
+        // The task's own browser, watched live (mods/task-browser): no tab, so the way back
+        .child(shownNow === BROWSER ? this.awayRow(t, () => showWorkerChat()) : this.switcher(t, segs)));
+  }
+
+  // Whether what shows is a task: its key or id as the list sent it, else its agent's herdr.task label.
+  isTask(want) {
+    return Boolean(want?.key || want?.task || (want?.terminal && this.taskOf(want.terminal)));
   }
 
   // "Artifacts", with how many once the shown task has some ("Artifacts 3").

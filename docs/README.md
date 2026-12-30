@@ -4,6 +4,7 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 
 ## Start here
 
+- [Guide](https://dsnipe.github.io/skepr/): for a first look, seven lessons and "What to do when…".
 - [What Skepr is](overview.md): the parts and what each one is for, with pictures.
 - [Install](install.md): what it needs and how to set it up.
 - [Upgrading](upgrading.md): how to update an install, and how one from Shepherdr becomes Skepr.

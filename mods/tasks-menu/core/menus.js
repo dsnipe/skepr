@@ -61,7 +61,9 @@ export const SCHEDULE_PICKS = [
   { label: "In 1 hour", in: "1h" }, { label: "In 3 hours", in: "3h" },
   { label: "Tomorrow 9:00", at: "tomorrow 9:00" }, { label: "Monday 9:00", at: "mon 9:00" },
 ];
-export const taskMenu = ({ pinned = false, status = null } = {}) => {
+// browser: the task's own browser runs, so it can be watched (SF-291: it has no tab of its own).
+export const WATCH_BROWSER = "Watch its browser";
+export const taskMenu = ({ pinned = false, status = null, browser = false } = {}) => {
   const later = ["todo", "queued", "scheduled"].includes(status);
   return [
     ...(later ? [{ heading: status === "scheduled" ? "Reschedule" : "Start later" },
@@ -70,6 +72,7 @@ export const taskMenu = ({ pinned = false, status = null } = {}) => {
     ...(status === "scheduled" ? [sep, { id: "start-now", label: "Start now", icon: "play" }, { id: "unschedule", label: "Unschedule", icon: "x" }] : []),
     ...(later ? [sep] : []),
     pinned ? { id: "unpin", label: "Unpin", icon: "pin-off" } : { id: "pin", label: "Pin", icon: "pin" },
+    ...(browser ? [{ id: "browser", label: WATCH_BROWSER, icon: "monitor" }] : []),
     // #1157: done by hand, nothing merged, after a confirm (the web's; the window's Assistant does it there)
     ...(status && status !== "done" ? [{ id: "done", label: "Mark done…", icon: "check", web: true }] : []),
   ];

@@ -191,7 +191,7 @@ export const quietSince = (live) => Math.max(0, ...live.map((a) => (typeof a.sin
 
 // A provider retry's line (herdr-task's retry_line): "Provider overloaded · Retry in 2m".
 export function retryLine(r, now = Date.now()) {
-  return r.due ? `${r.reason} · Retry in ${Math.max(1, Math.ceil((r.due - now) / 60000))}m` : `${r.reason} · Retrying`;
+  return r.due > now ? `${r.reason} · Retry in ${Math.max(1, Math.ceil((r.due - now) / 60000))}m` : `${r.reason} · Retrying`;
 }
 
 // Ready only when the person must act (SHEP-175), as herdr-task's ready_wait(): a task said ready is Ready (and its
@@ -405,8 +405,10 @@ export function order(section) {
 }
 
 // Whether every word typed is in one of these, any case (Skepr's matches(): its lists' filters).
+// The words typed are read once, not once a row (a list calls this for every row in one render).
+let asked, words = [];
 export function matches(q, ...fields) {
-  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
+  if (q !== asked) [asked, words] = [q, String(q).toLowerCase().split(/\s+/).filter(Boolean)];
   const all = fields.filter((f) => f != null && f !== "").join(" ").toLowerCase();
   return words.every((w) => all.includes(w));
 }

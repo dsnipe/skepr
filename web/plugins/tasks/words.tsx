@@ -2,14 +2,14 @@
 // words (core/waits.js cardSays), a tap for the suggested answer, One more round for a review, and a box for anything else.
 import { useEffect, useState } from 'react'
 import * as WT from '@core/waits.js'
-import { act, openTask, getState, useDraft } from '@client/kernel.ts'
+import { act, openBrowser, openTask, getState, registry, useDraft } from '@client/kernel.ts'
 import { enterHint, sendsNow } from '@client/enter.ts'
 import { field, LinkButton, Primary, TextBox } from '@client/ui.tsx'
 import type { Need, Task } from '@shared/types.ts'
 import clsx from 'clsx'
 import { MarkdownWords } from '@plugins/chat/markdown.tsx'
 
-export type WaitWords = { text?: string; source?: string; suggest?: string; rounds?: { used: number; of: number }; findings?: string; want?: string }
+export type WaitWords = { text?: string; source?: string; suggest?: string; rounds?: { used: number; of: number }; findings?: string; want?: string; browser?: boolean }
 type Says = { rule: string; head: string; findings: string; text: string; from: string; suggest: string; chip: string; whole: string }
 const boardSays = WT.boardSays as (ask: { kind: string; text: string } | undefined) => { text: string; yes: string | null; no: string; note: boolean }
 const cardSays = WT.cardSays as (ref: string, kind: string, w: WaitWords | null | undefined, said?: string) => Says
@@ -27,11 +27,11 @@ export function answerOf(kind: string, words: string, suggest: string | null, wa
 
 const box = clsx('min-h-10 w-full resize-none rounded-row bg-transparent px-3 py-[9px] placeholder:text-fg3 coarse:min-h-11 phone:min-h-11 phone:text-[1rem]', field)
 
-export function WordsCard({ taskRef, chat, kind, wait, said, busy, error, text, onText, onSend, onRound, onOpen }: {
+export function WordsCard({ taskRef, chat, kind, wait, said, busy, error, text, onText, onSend, onRound, onOpen, onBrowser }: {
   taskRef: string; chat?: string; kind: string; wait: WaitWords | null | undefined; said?: string; busy?: boolean; error?: string
   text: string; onText: (v: string) => void
   /** words: the suggested answer's chip, else the box's */
-  onSend: (words: string, chip?: boolean) => void; onRound: () => void; onOpen: () => void
+  onSend: (words: string, chip?: boolean) => void; onRound: () => void; onOpen: () => void; onBrowser?: () => void
 }) {
   const says = cardSays(taskRef, kind, wait, said)
   const review = kind === 'review'
@@ -57,6 +57,7 @@ export function WordsCard({ taskRef, chat, kind, wait, said, busy, error, text, 
         onKeyDown={(e) => { if (sendsNow(e, getState().ui.keyboard)) { e.preventDefault(); if (!busy && typed && !(review && !wait)) onSend(typed) } }} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {error ? <span role="alert" className="mr-auto text-[0.75rem] text-need phone:text-[0.8125rem]">{error}</span> : null}
+        {wait?.browser && onBrowser ? <LinkButton onClick={onBrowser}>Open browser</LinkButton> : null}
         <LinkButton onClick={onOpen}>Open chat</LinkButton>
         <Primary soft={review} disabled={busy || !typed || (review && !wait)} onClick={() => onSend(typed)}>Send</Primary>
         {review ? <Primary disabled={busy} onClick={onRound}>One more round</Primary> : null}
@@ -97,7 +98,7 @@ export function WordsRow({ need, t, kind, onDone }: { need: Need; t: Task; kind:
   // the chip sends its own words, the box stays as typed; the box's words clear once sent
   return (
     <WordsCard chat={need.chat} taskRef={t.id.split(':').pop()!} kind={kind} wait={read ? read.wait : undefined} said={read?.why || t.sub} busy={busy} error={error}
-      text={text} onText={setText} onOpen={() => openTask(t.id)}
+      text={text} onText={setText} onOpen={() => openTask(t.id)} onBrowser={registry.taskPanel.some((i) => i.id === 'browser') ? () => openBrowser(t.id) : undefined}
       // a review card (SF-75): a yes adds the round itself, as One more round does; anything else goes with the rule
       onSend={(words, chip) => {
         const clear = () => { if (words === text.trim()) setText('') }

@@ -7,7 +7,7 @@ import * as TW from '@core/chat-twin.js'
 const { typing: slashTyping, match: slashMatch } = SL as any
 import { openAccept } from '@client/screens/Accept.tsx'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentType, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openItem, openNeeds, openTask, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
+import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openBrowser, openItem, openNeeds, openTask, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
 import { anchorOf, keyOf, partsOf, placesOf, priorOf, reasonOf, SEND_TIMEOUT, type Outgoing } from '@client/outbox.ts'
 import { dropFiles, keepFile, keptFile, postFile, retrying, sweepFiles } from '@client/uploads.ts'
 import { AlertIcon, BackIcon, CameraIcon, CheckIcon, CopyIcon, Count, DeleteIcon, dimmed, Dot, DownIcon, DownloadIcon, Empty, field, FileIcon, ic, IconButton, KeyIcon, LinkButton, LiveWave, MachineIcon, Menu, MenuItem, MenuSeparator, MenuSetting, MicIcon, ModeIcon, MoreIcon, NextIcon, PageIcon, PlanIcon, PlusIcon, Primary, QuestionIcon, ReplyIcon, RestartIcon, roundBtn, SearchIcon, SecretField, Sent, SmileIcon, Tab, Tabs, TextBox, UpIcon, useElapsed, XIcon } from '@client/ui.tsx'
@@ -133,6 +133,12 @@ function Bubble({ msg, chat, from, out, last, pics, images, writing }: { msg: Me
       {anchor && body ? <Chips msg={msg} /> : null}
       {anchor && body ? shots : null}
       {anchor && body && images ? <ImagesLine n={images} /> : null}
+      {msg.browser && taskChatId(chat.key) && registry.taskPanel.some((i) => i.id === 'browser') ? (
+        <button type="button" data-open-browser onClick={() => openBrowser(taskChatId(chat.key)!)}
+          className="press-dim mt-1.5 self-start rounded-full bg-bubble px-3 py-1.5 text-[0.8125rem] font-medium text-fg hover:bg-sel phone:min-h-11 phone:text-[0.9375rem]">
+          Open browser
+        </button>
+      ) : null}
       {band}
       {!band && reacted && !art ? <div className="mt-1 flex flex-wrap gap-1">{edge}</div> : null}
       {pending && menu ? <PendingMenu out={pending} onClose={() => setMenu(false)} /> : null}

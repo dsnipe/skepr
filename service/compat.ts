@@ -29,6 +29,7 @@ import { LEADS, leads, whoIs } from "../core/roles.js";
 import * as APc from "../core/autopilot.js";
 const { machineLabel } = MNc as any;
 import { HOME, appHome } from "./paths.ts";
+import { browserRuns } from "./browser.ts";
 const { spaceName } = SPc as any;
 import type { Where } from "./worktree.ts";
 import * as AGc from "../core/agents.js";
@@ -469,7 +470,7 @@ export class Compat {
           r.machine ? [] : (r.logs ?? []).flatMap((p: string) => this.taskLogs?.ids(p) ?? []))),
         ...(r.proof ? { proof: r.proof } : {}),
         // the task's browser (agent-browser), relayed for this machine's tasks
-        ...(r.machine ? { browser: { ready: false, hint: `This task runs on ${r.machine}. Its browser can be watched only from that machine's Herdr for now.` } } : { browser: { ready: true } }),
+        ...(r.machine ? { browser: { ready: false, hint: `This task runs on ${r.machine}. Its browser can be watched only from that machine's Herdr for now.` } } : { browser: { ready: true, ...(browserRuns(`${r.slug}#${r.id}`) ? { open: true } : {}) } }),
         ...(r.pinned ? { pinned: 1 } : {}),
         ...(r.archived ? { archived: r.done_at ?? 1 } : {}),
         // what its agent last said, as the window's task header (mods/chat/panel.js reportLine): working, its words (a
@@ -680,7 +681,7 @@ export class Compat {
         // its own, as the person's are; only files a chat names are ever served (fileOf)
         const md = (CV as any).mediaIn(x.text, { cwd: t?.foreground?.cwd ?? t?.cwd ?? null, home: machine ? null : HOME }) as { text: string; media: { path: string; name: string; alt: string }[] };
         // the suggested next message it ends with (SHEP-186): the box shows it greyed out while nothing is typed
-        if (md.text || !md.media.length) messages.push({ id: x.id, who: "agent", text: md.text || x.text, at: x.at, ...reactions, ...(x.suggest ? { suggest: x.suggest } : {}) });
+        if (md.text || !md.media.length) messages.push({ id: x.id, who: "agent", text: md.text || x.text, at: x.at, ...reactions, ...(x.suggest ? { suggest: x.suggest } : {}), ...(x.browser ? { browser: true as const } : {}) });
         for (const [n, m] of md.media.entries()) {
           (this.files.get(key) ?? this.files.set(key, new Set()).get(key)!).add(m.path);
           messages.push({ id: `${x.id}:m${n}`, who: "agent", at: x.at, file: { name: m.name, path: m.path, ...(m.alt ? { alt: m.alt } : {}) }, ...(md.text || n ? {} : reactions) } as Message);
@@ -790,13 +791,18 @@ export class Compat {
     const note = addr ? watch?.notes?.get(addr)?.text : undefined;
     // instead of the conversation, the window's notice: still opening, not a chat agent, its log not found, ended
     const kind = kindOfTerm(t);
-    const notice = !reader.conv && (reader.state === "finding" || reader.state === "pending") ? "opening"
-      : reader.state === "daemon" && t?.state === "live" ? "daemon"
+    // a Codex on its shared server: the notice with its restart, unless its start screen's card waits to be answered;
+    // the restart's steps, and why it didn't work, show over whatever the terminal is meanwhile
+    const restarting = !reader.conv && addr ? (this.agents as any)?.hereState?.(addr) ?? null : null;
+    const onScreen = watch?.cardsOf?.(addr)?.at(-1)?.state === "open";
+    const notice = restarting ? "daemon"
+      : !reader.conv && (reader.state === "finding" || reader.state === "pending") ? "opening"
+      : reader.state === "daemon" && t?.state === "live" ? (onScreen ? null : "daemon")
       : reader.state === "missing" && reader.pinned ? "gone"
       : reader.state === "none" || reader.state === "missing" ? ((t && t.state !== "live") || !t ? "ended" : kind ? "none" : "unsupported")
       : !reader.pinned && (!t || t.state !== "live") && !items.length ? "ended" : null;
     const failed = failedOf(addr);
     const folder = t?.foreground?.cwd ?? t?.cwd ?? (taskChatId(key) ? this.tasks.get(taskChatId(key)!)?.where?.folder : undefined);
-    return { key, messages, fileSource: { machine: machine ?? here ?? undefined, folder }, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(reader.twin && t?.state === "live" ? { twin: { where: reader.twin.where, act: !t.labels?.["herdr.task"] } } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
+    return { key, messages, fileSource: { machine: machine ?? here ?? undefined, folder }, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(restarting ? { codexHere: restarting } : {}), ...(reader.twin && t?.state === "live" ? { twin: { where: reader.twin.where, act: !t.labels?.["herdr.task"] } } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
   }
 }

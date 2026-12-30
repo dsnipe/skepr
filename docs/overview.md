@@ -73,9 +73,11 @@ A task may have a **goal**, the theme of work it serves ("Chat improvements"): a
 --goal`. Plan then groups later work by goal (every live goal a row with "N of M" and a bar of done, working and
 queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: they show once a task has one.
 
-Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request,
-artifacts and browser. ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
-If the dialog can't open, the task opens inside the Tasks panel, so a click always shows it.
+Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request
+and artifacts (its browser shows when its agent asks you in, or from the task's menu). **Brief**, right after Chat, is
+what it was asked to do, with who asked, its agent and reviewer, its review rounds and its proof; a task that hasn't
+started opens on it. ✕ or a click beside it closes the dialog (Esc too, except over a terminal, which keeps Esc for the
+agent). If the dialog can't open, the task opens inside the Tasks panel, so a click always shows it.
 
 In the window, Tasks has two views, switched at its header's right ([waits](waits.md#the-windows-two-views)). **Waits on
 you** stays one row under the header in both, open unless you close it, its requests right under it. The **projects overview** has a line per project at work, with a ring for its
@@ -221,7 +223,7 @@ hp status
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
-| Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
+| Watch | See each task's state, chat, terminal, files, diff, artifacts. | the Tasks button, then a task |
 | Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Cmd+K on a Mac, Ctrl+Shift+K on Linux · Ctrl+Shift+? |
 | Go to what waits for you | The first question, permission, plan or finished task in Waits on you opens, from any space, and has the keyboard; the key again goes to the next ([more](waits.md#from-the-keyboard)). | Cmd+Y on a Mac, Ctrl+Shift+Y on Linux |
 | Press the main button | Accept, Allow, Approve or Send, on the card or dialog you are in; the button shows its key. | Cmd+Enter on a Mac, Ctrl+Enter on Linux |
@@ -243,10 +245,17 @@ hp status
 
 ### Find a session
 
-The search (Jump) also finds the sessions you talk to: leads, Assistants and the roles you named, such as "Designer".
-Type two or three letters of the role, the name, the space or the project; letters typed with the other keyboard layout
-on ("дуфв" for "lead") find it too. With nothing typed, the session you were in before is first, so Enter takes you back,
-and the same again returns. A session opens in its own tab, wherever it is. Two of one role show their space and project.
+The search (Jump) finds the sessions you talk to, your tasks, spaces and artifacts. With nothing typed it shows, top to
+bottom: the session you were in before (Enter takes you back, and the same again returns), your leads and Assistants,
+the other sessions open in the left panel, the tasks that need you, the tasks at work, the queued ones, then spaces and
+artifacts. Typed, the groups keep that order, and a task's id or a session's or space's whole name goes to the very
+top. Done tasks show only when you type, folded into one line "Done · N" (the web app finds the ones done in the last
+7 days); archived ones are never listed. A task's
+workers and reviewers aren't sessions here: open its row.
+
+A session's name says whose it is: "Project A › shop-site · Assistant", "Project A · Lead", a role you named
+("Project A › shop-site · Designer"), else its tab's name. Type any part, in any order; letters typed with the other
+keyboard layout on ("дуфв" for "lead") find it too.
 
 ## Where to read more
 

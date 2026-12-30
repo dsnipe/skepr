@@ -93,6 +93,8 @@ describe("a task's status (as herdr-task's task_status)", () => {
     expect(at({ id: 1, state: "running", attention: "Checks failed" })).toMatchObject({ section: "needs", why: "Checks failed" });
     const retry = { address: "t1", reason: "Provider overloaded", due: NOW + 90_000 };
     expect(at({ id: 1, state: "running", retry }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "working", why: "Provider overloaded · Retry in 2m" });
+    // one due already (held for the person's words) is never "in 1m"
+    expect(at({ id: 1, state: "running", retry: { ...retry, due: NOW - 60_000 } }, [{ address: "t1", status: "idle" }])).toMatchObject({ why: "Provider overloaded · Retrying" });
     expect(at({ id: 1, state: "running", retry: { ...retry, over: true } }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "needs", needs: "provider" });
   });
 });
@@ -354,4 +356,16 @@ describe("checks queued on GitHub that don't start (SF-71)", () => {
   test("still Working for the grace, saying the short words", () => {
     expect(at({ ...task, attention_at: NOW - 5000 }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "working", why: "Checks not starting" });
   });
+});
+
+test("a list's filter reads the words typed once, not once a row", () => {
+  const split = String.prototype.split;
+  let n = 0;
+  String.prototype.split = function (...args) { if (String(this) === "shop page") n++; return split.apply(this, args); };
+  try {
+    for (let i = 0; i < 100; i++) expect(matches("Shop page", "shop", `page ${i}`)).toBe(true);
+  } finally { String.prototype.split = split; }
+  expect(n).toBe(1);
+  expect(matches("docs", "shop page")).toBe(false);
+  expect(matches("", "shop page")).toBe(true);
 });

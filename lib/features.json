@@ -412,7 +412,7 @@
         ]
       },
       "forms": {
-        "herdr": "Header (Pin, Review, status); Chat, Terminal, Files, Changes, Pull request, Browser",
+        "herdr": "Header (Pin, Review, status); Chat, Terminal, Files, Changes, Pull request",
         "desktop": "Side panel with those tabs",
         "tablet": "Slides over the list, with Back",
         "phone": "Own screen; tabs in a scrolling switcher"
@@ -1121,7 +1121,7 @@
         ]
       },
       "forms": {
-        "herdr": "In the task's terminal viewer (Kitty), take over with mouse and keys",
+        "herdr": "Opened by the agent's Open browser button or the task's menu: the terminal viewer (Kitty), take over with mouse and keys",
         "desktop": "Live stream in the page; click, scroll, type",
         "tablet": "Same with touch",
         "phone": "Full-screen stream, pinch zoom, keyboard button"

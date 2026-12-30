@@ -2635,6 +2635,31 @@ class WaitsOnYou(unittest.TestCase):
         self.assertEqual((w["kind"], w["since"]), ("ready", self.clock - 5000))
         self.assertEqual(self.view([dict(self.idle[0], status={"state": "working"})])["waits"], [])
 
+    def test_a_question_that_asks_into_the_browser_says_so_on_its_card(self):
+        """SF-291: the line under its question is a button on the card, never words; inside a code block it is words."""
+        self.say(-300_000, 'Can you sign in to the shop?\n<hc open="browser"/>')
+        (w,) = self.view()["waits"]
+        self.assertEqual((w["text"], w.get("browser")), ("Can you sign in to the shop?", True))
+        for fenced in ('```\n<hc open="browser"/>\n```', '- like this:\n  ```\n  <hc open="browser"/>\n  ```', '```\n<hc open="browser"/>'):
+            self.say(-200_000, f'The line is:\n{fenced}\nWhich one?')
+            (w,) = self.view()["waits"]
+            self.assertNotIn("browser", w, fenced)
+
+    def test_the_browser_button_stays_as_long_as_the_question_it_came_with(self):
+        """A reaction answered with no words, a finished background job or a tag line alone don't drop it; the
+        person writing does."""
+        self.say(-300_000, 'Can you sign in to the shop?\n<hc open="browser"/>')
+        self.stamp(-250_000, {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Stop hook feedback"}})
+        self.stamp(-240_000, {"type": "user", "message": {"role": "user", "content": "<task-notification><task-id>b1</task-id></task-notification>"}})
+        self.say(-200_000, '<hc no-reply/>')
+        (w,) = self.view()["waits"]
+        self.assertEqual((w["text"], w.get("browser")), ("Can you sign in to the shop?", True))
+        self.say(-150_000, '<hc open="browser"/>')
+        self.assertIs(self.view()["waits"][0].get("browser"), True)
+        self.stamp(-100_000, {"type": "user", "message": {"role": "user", "content": "Done, I signed in"}})
+        self.say(-90_000, "Thanks. Which colour?")
+        self.assertNotIn("browser", self.view()["waits"][0])
+
     def test_the_stored_words_stay_a_string_in_the_file(self):
         """news_pass keeps task["waits"] as words for the Tasks panel (core/tasks.js place()); only the view lists waits."""
         t = dict(self.task, waits="Pick a colour")
@@ -4652,6 +4677,63 @@ class Scheduled(unittest.TestCase):
 
     def add(self, title, **kw):
         return self.run_cmd(self.commands.cmd_add, title=title, **kw)
+
+    def test_a_brief_says_who_asked_and_whether_it_changed_after_the_start(self):
+        """SF-292: what a task's Brief tab says besides the brief. Without a terminal around the command it is the
+        person's; a title's change, or one before the start, isn't a changed brief."""
+        from unittest import mock
+        self.add("Cart", prompt="Make it faster.")
+        self.assertEqual(self.task(1)["added_by"], "person")
+        with mock.patch.object(self.commands, "caller_who", lambda: "assistant"):
+            self.add("Search", prompt="Find things.")
+        with mock.patch.dict(os.environ, {"HERDR_TASK_ADDED_BY": "-"}):  # another machine's, which didn't know who
+            self.add("Remote")
+            self.assertNotIn("HERDR_TASK_ADDED_BY", os.environ)  # not handed on to what starts from here
+        self.assertEqual([self.task(n).get("added_by") for n in (2, 3)], ["assistant", None])
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it much faster.")
+        self.assertNotIn("brief_changed_at", self.task(1))  # not started yet
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).update(state="running", started=1)
+            s.dirty = True
+        with mock.patch.object(self.commands, "task_tabs", lambda s, t: []):
+            self.run_cmd(self.commands.cmd_edit, id="1", title="A faster cart")
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it much faster.")
+        self.assertNotIn("brief_changed_at", self.task(1))
+        self.run_cmd(self.commands.cmd_edit, id="1", prompt="Make it instant.")
+        self.assertGreater(self.task(1)["brief_changed_at"], 0)
+        # what the tab reads: the brief as written, without the Settings block a worker's brief ends with
+        shown = self.run_cmd(self.commands.cmd_show, id="1", evidence=False)
+        self.assertEqual(shown["prompt"], "Make it instant.")
+        self.assertIn("Agent", [x["label"] for x in shown["settings"]])
+        # a title of several lines moves the rest into the brief: that changes it too
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).pop("brief_changed_at")
+            s.dirty = True
+        with mock.patch.object(self.commands, "task_tabs", lambda s, t: []):
+            self.run_cmd(self.commands.cmd_edit, id="1", title="A faster cart\nAnd a smaller one.")
+        self.assertGreater(self.task(1)["brief_changed_at"], 0)
+
+    def test_who_is_adding_goes_to_another_machine(self):
+        """SF-292: in a variable an older copy there ignores, whichever copy that machine runs."""
+        from unittest import mock
+        from herdr_task import link
+        ran = []
+        with mock.patch.object(link, "run", lambda argv, **kw: ran.append(argv)), \
+                mock.patch.object(link, "adder", lambda: "assistant"):
+            link.start("vm-demo", "j1", ["add", "Cart"])
+            link.start("vm-demo", "j2", ["edit", "1"])
+        at = ran[0].index("--")
+        self.assertEqual(ran[0][at + 1:at + 4], ["env", "HERDR_TASK_ADDED_BY=assistant", "sh"])
+        self.assertNotIn("env", ran[1])
+
+    def test_who_is_adding(self):
+        from unittest import mock
+        from herdr_task import launch
+        for labels, who in (({"herdr.role": "coordinator"}, "assistant"), ({"herdr.task": "a#1"}, "task"), ({}, None)):
+            with mock.patch.dict(os.environ, {"HC_TERMINAL_ID": "t1"}):
+                self.assertEqual(launch.caller_who(labels), who)
+        with mock.patch.dict(os.environ, {"HC_TERMINAL_ID": ""}):
+            self.assertEqual(launch.caller_who(), "person")
 
     def tick_at(self, ms):
         """One tick at that moment, the list read fresh from disk (as after a restart)."""
@@ -7668,7 +7750,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         from herdr_task import machines
         app = tempfile.mkdtemp()
         os.makedirs(os.path.join(app, "mods", "chat"))
-        for name in ("ask-hook.sh", "ask-end.py"):
+        for name in ("ask-hook.sh", "ask-end.py", "codex-review.py"):
             with open(os.path.join(app, "mods", "chat", name), "w") as f:
                 f.write(f"# {name}\n")
         from unittest import mock
@@ -7677,6 +7759,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(files[".local/share/herdr/ask/ask-hook.sh"]["data"], b"# ask-hook.sh\n")
         self.assertEqual(files[".local/share/herdr/ask/ask-hook.sh"]["mode"], 0o755)
         self.assertIn(".local/share/herdr/ask/ask-end.py", files)
+        self.assertIn(".local/share/herdr/ask/codex-review.py", files)   # without it the hook there can't tell "Approve for me"
 
     def test_codex_waits_as_long_as_the_card(self):
         sys.path.insert(0, BIN)

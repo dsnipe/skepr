@@ -230,7 +230,7 @@ describe("working is amber, queued is three dots", () => {
     const list = { machine: null, folder: "/dev/shop-site", slug: "a", prefix: "SHOP", name: "shop-site", tasks: [task(1, "Receipt email", "queued"), task(2, "Refund screen", "queued", { after: [1] })] };
     const jump: any = Object.create(Jump.prototype);
     jump.lists = new Map([["", [list]]]); jump.arts = new Map(); jump.repos = new Map(); jump.more = new Set();
-    const marks = jump.build("").filter((r: any) => r.kind === "task").map((r: any) => [r.ref, src(jump.mark(r, {}))]);
+    const marks = jump.rows("").filter((r: any) => r.kind === "task").map((r: any) => [r.ref, src(jump.mark(r, {}))]);
     expect(marks).toEqual([["SHOP-1", "mods/tasks/waiting.svg"], ["SHOP-2", "mods/tasks/v5/blocked.svg"]]);
     listFile = JSON.stringify(list);
     const head = async (id: number) => {

@@ -1,5 +1,8 @@
 // SF-78: a task opens in its own dialog (lib/task-dialog.js; its head, chat and foot: mods/chat/panel.js).
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, element, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 import { unhurried } from "../test/limit";
@@ -16,9 +19,10 @@ let given: any = {};
 let execs: string[][] = [];
 let broken = false;
 let files: Record<string, string> = {};
+let shown: any = null; // herdr-task show's answer (SF-292)
 mock.module("herdr", () => fakeHerdr({
   run: (cmd: string, args: any) => { ran.push([cmd, args]); },
-  layout: () => tree, props: () => given, exec: async (cmd: string, a: string[]) => { execs.push([cmd, ...a]); return { code: 0, stdout: cmd === "herdr-task" ? JSON.stringify({ slug: "shop" }) : "", stderr: "" }; }, hc: async (a: string[]) => { if (a[0] === "kill") killed.push(a[1]); return { code: 0, stdout: "", stderr: "" }; },
+  layout: () => tree, props: () => given, exec: async (cmd: string, a: string[]) => { execs.push([cmd, ...a]); return { code: 0, stdout: cmd === "herdr-task" ? JSON.stringify(a.includes("show") ? shown : { slug: "shop" }) : "", stderr: "" }; }, hc: async (a: string[]) => { if (a[0] === "kill") killed.push(a[1]); return { code: 0, stdout: "", stderr: "" }; },
   shared: (k: string) => shared.get(k), setShared: (k: string, v: any) => { shared.set(k, v); },
   openOverlay: (spec: any) => { if (broken) throw new Error("no overlays here"); opened.push(spec); return `o${opened.length}`; }, closeOverlay: (id: string) => { closed.push(id); },
   terminals: () => { calls.terminals = (calls.terminals ?? 0) + 1; return terms; },
@@ -27,7 +31,8 @@ mock.module("herdr", () => fakeHerdr({
   readTextFile: async (p: string) => files[p] ?? null, writeTextFile: async (p: string, text: string) => { files[p] = text; }, nextCommand: () => new Promise(() => {}),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
-mock.module("gpui-base", () => fakeGpuiBase());
+// drawn markdown keeps its id, so a test can find it
+mock.module("gpui-base", () => fakeGpuiBase({ TextView: { markdown: (id: string) => element("TextView").id(id) } }));
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 const D: any = await import("../lib/task-dialog.js");
@@ -36,6 +41,7 @@ unhurried(Tasks);
 const { default: Jump } = await import("../mods/jump/main.js");
 const { default: Chat } = await import("../mods/chat/main.js");
 const { PanelHost, openTaskThread, requestWorkerTerminal } = await import("../mods/chat/panel.js");
+const { openTaskBrowser }: any = await import("../mods/chat/panel.js");
 const taskwhere: any = await import("../lib/taskwhere.js");
 const drillTree = { id: "root", children: [{ id: "panel", children: [{ id: "panel-body", active: "tasks", children: [{ id: "tasks", active: "tasks-thread", children: [{ id: "tasks-thread", children: [{ id: "tasks-thread-body", active: "tasks-thread-pr", children: [] }] }] }] }] }] };
 
@@ -46,7 +52,7 @@ const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: ()
 
 beforeEach(() => {
   shared.clear(); opened.length = 0; closed.length = 0; ran.length = 0; killed.length = 0; built.length = 0;
-  calls = {}; tree = {}; given = {}; execs = []; files = {}; broken = false;
+  calls = {}; tree = {}; given = {}; execs = []; files = {}; broken = false; shown = null;
   terms = [worker("t15", 3), worker("t16", 4)];
 });
 
@@ -77,7 +83,7 @@ describe("what opens it", () => {
     const t: any = Object.create(Tasks.prototype);
     t.target({ list, task: list.tasks[0], live: [], section: "todo" })();
     expect(shared.get("tasks.thread")).toMatchObject({ terminal: null, note: "This task hasn't started." });
-    expect(blocks()[1]).toEqual({ mod: "chat", props: { panel: true, dialog: true } });
+    expect(blocks()[1]).toEqual({ mod: "chat", props: { panel: true, brief: true, dialog: true } });
   });
 
   test("a Waits on you card", () => {
@@ -297,6 +303,103 @@ describe("which tab", () => {
   });
 });
 
+// SF-292: every task has a Brief tab right after Chat
+describe("the Brief tab", () => {
+  const key = { machine: null, folder: "/tmp/shop", slug: "shop", id: 3 };
+  const fresh = { terminal: null, task: "SHOP-3", title: "Third", key, note: "This task hasn't started." };
+
+  test("a task never started opens on it, any other on Chat, a session that is no task has none", () => {
+    D.openTaskDialog(fresh);
+    expect(shared.get("tasks.dialog").tab).toBe("brief");
+    expect(blocks()[1]).toEqual({ mod: "chat", props: { panel: true, brief: true, dialog: true } });
+    D.showTab("chat");
+    expect(shared.get("tasks.dialog").tab).toBe("chat");
+    // started, its agent gone and no log left: still Chat
+    D.openTaskDialog({ terminal: "t9", task: "SHOP-3", key });
+    expect(shared.get("tasks.dialog").tab).toBe("chat");
+    D.openTaskDialog({ terminal: null, title: "A shell" });
+    expect(shared.get("tasks.dialog").tab).toBe("chat");
+    terms = [{ address: "t30", state: "live", status: "idle", labels: {} }];
+    D.openTaskDialog({ terminal: "t30" });
+    const h: any = new PanelHost(Chat, { panel: true, head: true, dialog: true });
+    h.cur = shared.get("tasks.thread");
+    let segs: any[] = [];
+    h.switcher = (_t: any, s: any[]) => { segs = s; return element(); };
+    h.render(cx);
+    expect(segs.map((s) => s.key)).not.toContain("brief");
+  });
+
+  test("the panel's task view, where no dialog opens, shows a never started task's brief", () => {
+    const was = console.error;
+    console.error = () => {};
+    try {
+      broken = true;
+      tree = { id: "root", children: [{ id: "panel-body", children: [{ id: "tasks-thread", children: [{ id: "tasks-thread-body", children: [{ id: "tasks-thread-brief" }] }] }] }] };
+      D.openTaskDialog(fresh);
+      expect(ran).toContainEqual(["layout.select", { stack: "tasks-thread-body", child: "tasks-thread-brief" }]);
+    } finally { console.error = was; }
+  });
+
+  const load = async (more: any) => {
+    const { dirs } = await import("../mods/chat/dirs.js");
+    files[`${dirs().tasks}/shop.json`] = JSON.stringify({ folder: "/tmp/shop", prefix: "SHOP", tasks: [{ id: 3, title: "Third", state: "todo", agents: [] }] });
+    shown = more;
+    D.openTaskDialog(fresh);
+    const h: any = new PanelHost(Chat, { panel: true, brief: true, dialog: true });
+    h.cur = shared.get("tasks.thread");
+    await h.loadBrief({ notify() {} });
+    built.length = 0;
+    h.renderBrief(cx);
+    return h;
+  };
+  const drawn = () => JSON.stringify(built.map((e) => e.kids.filter((x: any) => typeof x === "string")));
+
+  test("the brief read by itself from herdr-task show, its facts under it", async () => {
+    await load({ prompt: "Make the cart **faster**.", goal: "Faster checkout", after_refs: ["SHOP-1"], created_at: Date.now(), added_by: "person",
+      pr: { number: 7, url: "https://example.test/7" } });
+    expect(execs).toContainEqual(["herdr-task", "show", "SHOP-3", "--folder", "/tmp/shop", "--json"]);
+    for (const words of ["Goal: Faster checkout", "Comes after SHOP-1", "Pull request #7", "Asked for by you, "]) expect(drawn()).toContain(words);
+    expect(byId("task-brief-text")).toBeDefined();
+  });
+
+  test("none written: says so, never empty", async () => {
+    await load({ prompt: "  " });
+    expect(drawn()).toContain("No brief: only a title");
+  });
+
+  test("closing the Brief's copy leaves the chat, which it doesn't own", async () => {
+    let closed = 0;
+    const { inner } = await import("../mods/chat/panel.js");
+    const was = inner.chat;
+    inner.chat = { close: async () => { closed++; } } as any;
+    try {
+      await new (PanelHost as any)(Chat, { panel: true, brief: true, dialog: true }).close(cx);
+      expect(closed).toBe(0);
+      await new (PanelHost as any)(Chat, { panel: true }).close(cx);
+      expect(closed).toBe(1);
+    } finally { inner.chat = was; }
+  });
+
+  test("on another machine it is read there, and a failed read says why", async () => {
+    const h: any = new PanelHost(Chat, { panel: true, brief: true, dialog: true });
+    h.cur = { terminal: null, task: "SHOP-3", key: { ...key, machine: "vm-demo", slug: null } };
+    shown = { error: "no such task" };
+    await h.loadBrief({ notify() {} });
+    expect(execs).toContainEqual(["herdr-task", "--on", "vm-demo", "show", "SHOP-3", "--folder", "/tmp/shop", "--json"]);
+    expect(h.shownBrief).toEqual({ error: "Couldn't read the brief on vm-demo: no such task" });
+  });
+
+  test("a very long brief scrolls by itself and draws as quickly", async () => {
+    await load({ prompt: "A line of the brief.\n\n".repeat(20000) });
+    const view = byId("task-brief-text")!;
+    expect(view.calls.map(([n]: any) => n)).toContain("scrollable");
+    const h: any = await load({ prompt: "word ".repeat(100000) });
+    const t0 = performance.now();
+    h.renderBrief(cx);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+});
+
 describe("the head and the way out", () => {
   const head = (rec: any = null) => {
     const h: any = new PanelHost(Chat, { panel: true, head: true, dialog: true, overlay: shared.get("tasks.dialog")?.id });
@@ -326,8 +429,37 @@ describe("the head and the way out", () => {
 
   test("Pull request only once the task has one", () => {
     D.openTaskDialog({ terminal: "t15", task: "SHOP-3" });
-    expect(head(rec).segs().map((s) => s.key)).toEqual(["chat", "term", "artifacts", "browser"]);
-    expect(head({ ...rec, pr: { number: 7 } }).segs().map((s) => s.key)).toEqual(["chat", "term", "pr", "artifacts", "browser"]);
+    expect(head(rec).segs().map((s) => s.key)).toEqual(["chat", "brief", "term", "artifacts"]);
+    expect(head({ ...rec, pr: { number: 7 } }).segs().map((s) => s.key)).toEqual(["chat", "brief", "term", "pr", "artifacts"]);
+  });
+
+  // SF-291: no Browser tab; while the browser shows, the tabs give way to the way back
+  test("the browser has no tab, and while it shows the head leads back to the chat", () => {
+    D.openTaskDialog({ terminal: "t15", task: "SHOP-3" }, "browser");
+    expect(head(rec).segs()).toEqual([]);
+    expect(byId("thread-away-back")).toBeDefined();
+    handler(byId("thread-away-back")!, "on_click")!({}, { stop_propagation() {} });
+    expect(shared.get("tasks.dialog").tab).toBe("chat");
+  });
+
+  test("the chat's Open browser: in the open dialog, else a dialog on it", () => {
+    openTaskBrowser("t15", "SHOP-3", "Third");
+    expect(shared.get("tasks.dialog").tab).toBe("browser");
+    D.showTab("chat");
+    openTaskBrowser("t15");
+    expect(shared.get("tasks.dialog").tab).toBe("browser");
+    openTaskBrowser("t16", "SHOP-4");
+    expect(shared.get("tasks.thread")).toMatchObject({ terminal: "t16", task: "SHOP-4" });
+  });
+
+  test("a layout saved on the Browser shows the task's chat", () => {
+    tree = { id: "root", children: [{ id: "tasks-thread-body", active: "tasks-thread-browser", children: [] }] };
+    shared.set("tasks.thread", { terminal: "t15", dialog: false });
+    const h: any = new PanelHost(Chat, { panel: true, head: true });
+    const later: any[] = [];
+    h.renderHead(new Proxy(cx, { get: (t: any, k) => (k === "timer" ? { every() {}, after: (_ms: number, f: any) => later.push(f) } : t[k]) }));
+    later[0](cx);
+    expect(ran).toContainEqual(["layout.select", { stack: "tasks-thread-body", child: "tasks-thread-chat" }]);
   });
 
   test("with the Terminal tab, the dialog has a foot that says how to close; the Chat tab has none", () => {
@@ -403,6 +535,18 @@ describe("what a closed or switched dialog leaves as it was", () => {
     execs = [];
     await Object.assign(chat([]), { detaches: false }).close(cx);
     expect(execs[0].join(" ")).toContain("turn_id");
+  });
+
+  test("closing the chat leaves what only the person decides on its card (SF-289)", async () => {
+    await Object.assign(chat([]), { detaches: false }).close(cx);
+    const dir = mkdtempSync(join(tmpdir(), "asks-"));
+    try {
+      for (const d of ["req", "ans", "open"]) mkdirSync(join(dir, d));
+      writeFileSync(join(dir, "req", "t15.1.1.json"), '{"turn_id":"a","tool_input":{"command":"echo \\"skepr_person\\": x"}}');
+      writeFileSync(join(dir, "req", "t15.1.2.json"), '{"skepr_person": true, "turn_id":"a"}');
+      Bun.spawnSync(["sh", "-c", execs[0].find((a: string) => a.includes("turn_id"))!, "x", dir, "t15"]);
+      expect(readdirSync(join(dir, "ans"))).toEqual(["t15.1.1.json"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   // (kept as files of their own, and sent once by whichever chat shows next: chat-copies.test.ts)

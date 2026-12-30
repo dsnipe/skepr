@@ -1,7 +1,8 @@
 // Terminal: an agent's live herdr terminal. A task's is an item of its side panel (a tab beside its chat on a desktop,
 // a sheet from the task header's ⋯ on a phone); a coordinator's flips its chat, from the Terminal row of its top-right
-// menu. Ctrl+` opens either on a desktop. Every key goes in, Esc too: in a coordinator's while it shows, in a task's
-// while its screen has the focus (a click puts it there); Ctrl+` goes back to the chat. A phone gets a key row.
+// menu. Ctrl+` opens either on a desktop. Every key goes in, Esc too: in a coordinator's while it shows with the focus
+// nowhere else (keysReach), in a task's while its screen has the focus (a click puts it there); Ctrl+` goes back to the
+// chat. A phone gets a key row.
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react'
 import type { Terminal } from '@xterm/xterm'
@@ -10,7 +11,7 @@ import { act, agentChat, definePlugin, getState, openItem, placeOf, setUI, shown
 import { CTRL, ic, MenuItem, MenuSeparator, MenuSetting, ModelIcon, shortcut, Small, Tab, Tabs, TermIcon } from '@client/ui.tsx'
 import type { Place, TermScreen } from '@shared/types.ts'
 import { connectTerminal, streamInput } from './stream.ts'
-import { keysTerm, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
+import { keysReach, keysTerm, letGo, termInPlace, termInput, touchScreen, typedInBox } from './shown.ts'
 import { colsOf, fitFont, foldShown, frame, LINE, MAX, MIN, PAD, ZOOM } from './screen.ts'
 
 const KEYMAP: Record<string, string> = {
@@ -231,6 +232,11 @@ function TerminalView({ chatKey, panel }: { chatKey: string; panel?: boolean }) 
   // landscape iPad too), through the hidden box
   const { typed, touch } = termInput(ui.device, !!panel, touchScreen())
   const keys = (keys: string[]) => terminalInput(chatKey, { type: 'keys', keys })
+  // shown in place of a chat by a click on a button or a row: that lets go of the keyboard
+  useEffect(() => {
+    const el = !panel && ui.device === 'desktop' && document.querySelector(`[data-term-inplace="${CSS.escape(chatKey)}"]`)
+    if (el) letGo(el)
+  }, [chatKey, panel, ui.device])
   return (
     <>
       <Screen
@@ -241,6 +247,7 @@ function TerminalView({ chatKey, panel }: { chatKey: string; panel?: boolean }) 
         aria-label="Terminal"
         tabIndex={typed ? 0 : undefined}
         data-term-screen={typed ? chatKey : undefined}
+        data-term-inplace={panel ? undefined : chatKey}
         onClick={(e) => (touch ? input.current?.focus() : typed && (e.currentTarget as HTMLElement).focus())}
         className={clsx(typed && 'cursor-text focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-line2')}
       />
@@ -415,7 +422,7 @@ export default definePlugin({
           return true
         }
         const term = keysTerm(ui)
-        if (!term) return false
+        if (!term || !keysReach(e.target as Element | null, term)) return false
         const k = toKey(e)
         if (!k) return true
         e.preventDefault()

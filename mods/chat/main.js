@@ -81,10 +81,11 @@ import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
 const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
 const DICT_SLOW = 5000;
-import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
+import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, openTaskBrowser, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
 import { markRead, onScreen, unread } from "./unread.js";
 import { notifies } from "./notify.js";
 import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from "./screens.js";
+import { HERE, candidates, restartHere } from "./core/codex-here.js";
 import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
@@ -690,7 +691,7 @@ export default class Chat extends View {
   }
 
   // Closing (back to the terminal, or the pane goes): its flag goes, and a Codex agent's waiting
-  // asks are released (Codex waits on the hook), so it asks in its terminal instead. Claude's stay
+  // asks are released (Codex waits on the hook), so it asks in its terminal instead (not one only the person decides: codex-review.py). Claude's stay
   // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it.
   // A task's chat in its dialog is made again for every look at it (another tab, the dialog closed): that only detaches
   // it, as closing one more tab of a chat (copy) does. A Codex agent's ask stays waiting (Waits on you, or another copy,
@@ -723,7 +724,7 @@ export default class Chat extends View {
     if (!others.length) openFlags.drop(this.addr);
     const flag = others.length ? "" : 'rm -f "$1/open/$2"; ';
     if (!own) return void (flag && await exec("sh", ["-c", flag + "true", "x", this.askDir, this.addr]));
-    await exec("sh", ["-c", flag + 'for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
+    await exec("sh", ["-c", flag + 'for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && ! grep -q \'"skepr_person":\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
   }
 
   // ---- one draft for every copy (one-draft.js) ----------------------------------------------
@@ -1483,6 +1484,8 @@ export default class Chat extends View {
     if (!this.thread && !this.extra && !this.inner && !this.swapping && !t.labels?.["herdr.chat"] && pane && !panes().some((p) => p.terminal === this.addr)
       && panes().some((p) => p.pane === pane && p.mod === "chat")) await hc(["label", this.addr, `herdr.chat=${chatLabel(pane)}`]);
     const kind = KINDS[t.status?.app] ?? KINDS[t.foreground?.name];
+    // Its Codex quit and isn't back yet: codexHere() says each step over the chat.
+    if (!kind && this.hereNow()?.step) return;
     // Back at its shell because the session it resumed is gone: a new agent starts there.
     if (!kind) { if (this.extra || !(await this.checkLost(this.addr, cx, t))) this.set("unsupported", cx); return; }
     this.t = t;
@@ -1509,8 +1512,10 @@ export default class Chat extends View {
     let path = f.stdout.trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its own start screen, which
     // shows as a card under an empty chat.
-    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, past its start screens.
-    if ((!path || path === "daemon") && starting(t)) path = "pending";
+    if (!path && starting(t)) path = "pending";
+    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, also before it has said anything,
+    // unless its start screen's card waits to be answered.
+    if (path === "daemon" && cardsOf(this.addr).at(-1)?.state === "open") path = "pending";
     // Codex opens its log with its first message: past those screens and idle, with no message yet, it has none
     // (core/chat-reader.js, the web's: the same rule).
     if (!path && kind === "codex" && t.state === "live" && !(t.turn > 1) && t.status?.state !== "blocked") path = "pending";
@@ -3752,6 +3757,81 @@ export default class Chat extends View {
     });
   }
 
+  // "Restart to open it here" (core/codex-here.js), for this agent only: its list, step or why it didn't work.
+  hereNow() { return this.codexHere?.addr === this.addr ? this.codexHere : null; }
+
+  hereIo(cx, addr) {
+    const machine = this.machine;
+    return {
+      hc: (args) => hc(args),
+      sh: (script, args) => exec("sh", ["-c", script, "codex", ...args], { on: machine }),
+      sleep: (ms) => new Promise((done) => cx.timer.after(ms, () => done())),
+      step: (words) => { this.codexHere = { addr, step: words }; cx.notify(); },
+    };
+  }
+
+  hereFail(cx, addr, e) {
+    const failed = { addr, error: plainError(e), quit: e?.quit };
+    this.codexHere = failed;
+    cx.timer.after(120000, (cx) => { if (this.codexHere === failed) { this.codexHere = null; cx.notify(); } });
+    cx.notify();
+  }
+
+  // The server's recent conversations, for the person to pick theirs: Codex can't tell which is this one (SF-103).
+  hereLook(cx) {
+    const addr = this.addr;
+    if (this.hereNow()?.looking || this.hereNow()?.step) return;
+    this.codexHere = { addr, looking: true };
+    cx.spawn(async (cx) => {
+      try {
+        const { rows } = await candidates(this.hereIo(cx, addr), addr);
+        this.codexHere = { addr, list: rows };
+      } catch (e) { this.hereFail(cx, addr, e); }
+      cx.notify();
+    });
+  }
+
+  hereRestart(cx, id) {
+    const addr = this.addr;
+    if (this.hereNow()?.step) return;
+    this.codexHere = { addr, step: HERE.quitting };
+    cx.spawn(async (cx) => {
+      try {
+        await restartHere(this.hereIo(cx, addr), addr, id);
+        this.codexHere = null;
+      } catch (e) { this.hereFail(cx, addr, e); }
+      cx.notify();
+    });
+  }
+
+  codexNotice(t) {
+    const here = this.hereNow(), list = here?.step ? null : here?.list ?? null;
+    const busy = this.status() === "working" || this.status() === "blocked";
+    const text = (words, color) => div().max_w(420).text_center().text_size(12.5).text_color(color).child(words);
+    const open = this.button("chat-open-terminal", WORDS.openTerminal, "mods/workspace-chrome/terminal.svg", list || here?.step || busy ? "secondary" : "primary", t, () => this.toTerminal());
+    const acts = [];
+    if (list) {
+      if (!busy) acts.push(this.button("chat-codex-fresh", HERE.fresh, null, "secondary", t, (cx) => this.hereRestart(cx, null)));
+      acts.push(this.button("chat-codex-cancel", HERE.cancel, null, "ghost", t, () => { this.codexHere = null; }));
+    } else if (!here?.step && !busy && !here?.quit) {
+      acts.push(this.button("chat-codex-here", here?.looking ? HERE.looking : HERE.act, null, "primary", t, (cx) => this.hereLook(cx)));
+      acts.push(open);
+    } else acts.push(open);
+    const row = (s) => v_flex().id(`chat-codex-${s.id}`).w_full().max_w(420).flex_none().px(10).py(5).rounded(7).bg(t.hover)
+      .when(!busy, (el) => el.cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); this.hereRestart(cx, s.id); cx.notify(); }))
+      .child(div().truncate().text_size(12.5).text_color(t.foreground).child(s.title || s.id.slice(0, 8)))
+      .child(div().truncate().text_size(11.5).text_color(t.dim).child([clock(s.at), s.cwd].filter(Boolean).join(" · ")));
+    return v_flex().flex_1().min_h(0).items_center().justify_center().px(24).gap(6)
+      .child(svg("mods/workspace-chrome/terminal.svg").size(18).flex_none().text_color(t.dim))
+      .child(div().pt(4).font_medium().text_color(t.foreground).child(here?.quit ? HERE.gone : list ? HERE.pick : HERE.title))
+      .when(!here?.quit, (el) => el.child(text(here?.step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body), t.muted)))
+      .when(Boolean(here?.error), (el) => el.child(text(here.error, t.blocked)))
+      // a short pane: the rows scroll, the title and the buttons stay
+      .when(Boolean(list?.length), (el) => el.child(v_flex().id("chat-codex-list").w_full().items_center().gap(6).min_h(0).max_h(420).overflow_y_scroll().children(list.map(row))))
+      .when(busy && !here?.step, (el) => el.child(text(HERE.working, t.dim)))
+      .child(h_flex().pt(8).gap(6).children(acts));
+  }
+
   // Buttons as the tasks panel draws them: primary is the view's one main action.
   // A finished or stopped task's Resume: herdr-task resume starts its agent again on its session
   // (a handoff when that's gone); the Tasks panel's view then follows the new agent.
@@ -3933,6 +4013,8 @@ export default class Chat extends View {
           else out.push(...this.codeRows(x.id, n, p, clip(n)));
         });
         if (fold) out.push({ kind: "fold", id: `fold:${x.id}`, of: x.id, open: fold.open });
+        // it asked for the person in its task's browser (a sign-in, a captcha): the button under its words
+        if (x.browser && (this.thread || this.t?.labels?.["herdr.task"]) && !this.machine && addonOn("browser")) out.push({ kind: "openbrowser", id: `br:${x.id}` });
         const pics = md.media.filter((m) => m.kind === "image").map((m) => m.path);
         // (another machine's pictures aren't here to draw: a line saying how many, as a person's the chat can't show)
         if (pics.length && !this.machine) out.push({ kind: "imgs", id: `i:${x.id}`, paths: pics, left: true });
@@ -4149,6 +4231,7 @@ export default class Chat extends View {
       case "code": return 16 + (x.clip ?? String(x.code).split("\n").length * 19);
       case "figure": return 24 + (x.clip ?? (figure(x.code)?.lines.length ?? 1) * FIGURE_LINE);
       case "diagram": return 24 + (x.clip ?? x.pic.h);
+      case "openbrowser": return 36;
       case "fold": case "queued": return 26;
       case "day": return 18;
       case "user": case "pending": return 30 + lines(x.text, w * 0.8 - 24) * 20 + (x.from ? 17 : 0) + ((x.images || x.files?.length) ? 20 : 0);
@@ -4367,6 +4450,9 @@ export default class Chat extends View {
           .when(this.kind === "claude", (el) => el.child("·").child(this.steering
             ? div().flex_none().child(this.steering === true ? "Sending…" : this.steering)
             : div().flex_none().cursor_pointer().font_medium().text_color(t.muted).hover((st) => st.text_color(t.foreground)).child(WORDS.sendNow))), 18, 2);
+      case "openbrowser":
+        return col(h_flex().w_full().h(32).child(h_flex().h(28).px(12).items_center().rounded(14).cursor_pointer().bg(t.hover)
+          .text_size(12.5).font_medium().text_color(t.foreground).hover((s) => s.bg(t.selected)).child("Open browser")), 18, 4);
       case "fold":
         // Show more / Show less, under the reply's bubble, in line with its words (clickRow()).
         return col(h_flex().w_full().h(22).pl(12).child(h_flex().h(22).gap(4).items_center().cursor_pointer()
@@ -4530,6 +4616,11 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
+    else if (row.kind === "openbrowser") {
+      // only on the pill (the column's edge, then its width)
+      const off = (this.press?.x ?? -1) - this.edges().left;
+      if (off >= -4 && off <= 130) openTaskBrowser(this.addr, this.taskRef ?? null, null);
+    }
     else if (row.kind === "fold") {
       // Only on its words (as rowBare() draws them: the column's edge, the bubble's padding in).
       const off = (this.press?.x ?? -1) - this.edges().left - 12;
@@ -5864,10 +5955,11 @@ export default class Chat extends View {
         : this.button("chat-close", "Close chat", null, "secondary", t, () => this.closeSelf())]));
     if (this.phase === "ended" && !this.swapping) return root.child(this.notice(t, WORDS.agentEnded, null, [
       this.button("chat-close", "Close chat", null, "secondary", t, () => this.closeSelf())]));
+    // a Codex on its shared server; while it restarts, whatever its terminal is meanwhile
+    if (!this.conv && (this.phase === "daemon" || this.hereNow()?.step || this.hereNow()?.error)) return root.child(this.codexNotice(t));
     const open = this.button("chat-open-terminal", WORDS.openTerminal,"mods/workspace-chrome/terminal.svg", "primary", t, () => this.toTerminal());
     if (this.phase === "unsupported") return root.child(this.notice(t, WORDS.unsupported, WORDS.unsupportedBody, [open]));
     if (this.phase === "none") return root.child(this.notice(t, WORDS.notFound, WORDS.notFoundBody, [open]));
-    if (this.phase === "daemon") return root.child(this.notice(t, WORDS.notFound, WORDS.daemonBody, [open]));
     if ((this.phase === "finding" && !starting) || this.phase === "ended") return root.child(this.notice(t, this.swapping ? WORDS.restarting : WORDS.opening, null));
 
     this.sizeBox();

@@ -1,6 +1,6 @@
 // A task in its own dialog (SF-78): Herdr kind "dialog", the window dimmed, a click beside it closes it. It is a layout
 // overlay: a head (mods/chat props { panel, head, dialog }: id, title, status words, the tabs, the X) over one block for
-// the picked tab: the worker's chat (mod chat), its raw terminal (a terminal block), its Pull request, Artifacts or
+// the picked tab: the worker's chat (mod chat), its Brief (mod chat too), its raw terminal (a terminal block), its Pull request, Artifacts or
 // Browser. A layout overlay can't switch a block in place, so another tab is the same dialog opened again. A terminal
 // gets Esc (agents use it), so those tabs have a foot that says how to close. Which task: shared "tasks.thread", as for
 // the drill-in (mods/chat/panel.js). The open dialog: shared "tasks.dialog" = { id, tab, terminal, view }.
@@ -26,8 +26,13 @@ export function taskKeyOf(want) {
   return addr ?? null;
 }
 
+// Never started (no agent, nor a conversation left behind): it has no chat, so it opens on its brief (SF-292). Only a
+// task: an ended session without one opens on its chat.
+export const unstarted = (want) => !want.terminal && !want.log && Boolean(want.key || want.task);
+
 // Chat or Terminal, the one last used for this task (Chat the first time); Terminal only while its agent runs.
 export function firstTab(want) {
+  if (unstarted(want)) return "brief";
   const key = taskKeyOf(want);
   return key && shared("tasks.dialog.tabs")?.[key] === "term" && live(want.terminal) ? "term" : "chat";
 }
@@ -50,6 +55,7 @@ export function dialogLayout(tab, terminal, view = null) {
     : tab === "pr" ? mod("task-pr", { dialog: true })
     : tab === "artifacts" ? mod("task-artifacts", { dialog: true })
     : tab === "browser" ? mod("task-browser", { dialog: true })
+    : tab === "brief" ? mod("chat", { panel: true, brief: true, dialog: true })
     : mod("chat", { panel: true, dialog: true });
   return { type: "column", background: "background", children: [
     { type: "block", size: { px: HEAD_PX }, content: { mod: "chat", props: { panel: true, head: true, dialog: true } } },
@@ -96,7 +102,8 @@ function drillIn(want, e) {
   if (!hasNode(tree, "tasks-thread")) { if (live(want.terminal)) run("terminal.peek", { terminal: want.terminal }); return null; }
   run("layout.select", { stack: "panel-body", child: "tasks" });
   run("layout.select", { stack: "tasks", child: "tasks-thread" });
-  if (hasNode(tree, "tasks-thread-body")) run("layout.select", { stack: "tasks-thread-body", child: "tasks-thread-chat" });
+  const child = unstarted(want) && hasNode(tree, "tasks-thread-brief") ? "tasks-thread-brief" : "tasks-thread-chat";
+  if (hasNode(tree, "tasks-thread-body")) run("layout.select", { stack: "tasks-thread-body", child });
   run("layout.show", { id: "panel" });
   return null;
 }

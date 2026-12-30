@@ -187,6 +187,8 @@ class Case:
                         setattr(m, k, here + v[len(was):])
         os.environ.update(HERDR_TASK_STORE=here, HERDR_TASK_SETTINGS=self.settings, HC_TERMINAL_ID="")
         time.time = lambda: clock
+        import herdr_task.activity
+        herdr_task.activity.awake = lambda: clock  # the stand-in machine never sleeps: its awake clock moves with it
         time.sleep = lambda s: None
         sent = sys.modules.get("herdr_task.sent")
         if sent:

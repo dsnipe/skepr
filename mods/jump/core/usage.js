@@ -34,7 +34,7 @@ const bare = (v) => (typeof v === "string" ? /^(?:[\w.-]+[/:])*([\w.-]+)$/.exec(
 // place until it knows the spaces: a name is never kept.
 const made = (v) => (/^(?:sp|tb)(?=[a-f]*\d)[0-9a-f]{1,40}$/.test(bare(v) ?? "") ? bare(v) : undefined);
 // The web app's own tabs and panels.
-export const TABS = ["chat", "needs", "tasks", "artifacts", "files", "changes", "terminal", "pr", "browser"];
+export const TABS = ["chat", "brief", "needs", "tasks", "artifacts", "files", "changes", "terminal", "pr", "browser"];
 const tab = (v) => (TABS.includes(v) ? v : made(v));
 const ref = (v) => (/^[A-Za-z0-9]{1,20}-\d{1,7}$/.test(bare(v) ?? "") ? bare(v) : undefined);
 // An artifact's id is its title's words and a random end ("shop-launch-3f2a"): only the end is kept.

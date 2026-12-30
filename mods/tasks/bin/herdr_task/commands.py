@@ -29,7 +29,7 @@ from .github import (checks_stuck, already_merged, checks_missing, github_unreac
 from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
 from . import nomachine
 from .launch import (
-    attempt, base_ref, brief, caller_labels, caller_space, changed, current_base, default_space, folder_for, handoff, launch, name_tabs,
+    attempt, base_ref, brief, caller_labels, caller_space, caller_who, changed, current_base, default_space, folder_for, handoff, launch, name_tabs,
     own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, open_space, tab_title, task_tabs,
 )
 from . import copies, store
@@ -184,6 +184,10 @@ def cmd_add(args):
         mode = "here" if args.here or not worktrees_on(s) else "worktree"
         t = s.new(args.title.strip(), prompt, mode)
         split = TITLE_SPLIT if title_lines(args.title)[1].strip() else ""
+        # From another machine: who added it there (link.start). Taken out, so an agent started from here says its own.
+        who = os.environ.pop("HERDR_TASK_ADDED_BY", None) or caller_who()
+        if who in ("person", "assistant", "task"):
+            t["added_by"] = who
         space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
         if space:
             t["space"] = space  # SF-284: kept in every state, so every panel can say whose it is before it starts
@@ -1405,6 +1409,7 @@ def cmd_edit(args):
     with open_store(args) as s:
         t = s.find(args.id)
         old = t["title"]
+        brief_was = t.get("prompt") or ""
         if args.prompt is not None:
             t["prompt"] = args.prompt
         if args.prompt_file:
@@ -1415,6 +1420,10 @@ def cmd_edit(args):
             before = t.get("prompt") or ""
             retitle(t, args.title)
             split = TITLE_SPLIT if t["prompt"] != before else ""
+        # The task's Brief tab says so: its agent started from other words than these. After the title: its further
+        # lines go to the brief (retitle).
+        if t.get("started") and (t.get("prompt") or "").strip() != brief_was.strip():
+            t["brief_changed_at"] = now()
         pick = [t.get(k) for k in ("agent", "model", "effort", "flags")]
         set_opts(t, args, s)
         if [t.get(k) for k in ("agent", "model", "effort", "flags")] != pick:

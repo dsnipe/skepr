@@ -368,6 +368,26 @@ test("an empty suggest line counts as none, and a suggest line inside a code blo
   expect(agents[1].text).toContain('<hc suggest="x"/>');
 });
 
+// SF-291: the line that asks the person into the task's browser rides on its reply as a button, never as words.
+test("a reply's open-browser line marks the reply, never shows; in a code block it is just words", async () => {
+  const c = await read([
+    person,
+    reply("m1", [text('Can you sign in to the shop?\n<hc open="browser"/>')]),
+    reply("m2", [text('Thanks.\n```\n<hc open="browser"/>\n```')]),
+  ]);
+  const agents = c.items.filter((x) => x.kind === "agent");
+  expect(agents[0]).toMatchObject({ text: "Can you sign in to the shop?", browser: true });
+  expect(agents[1].browser).toBeUndefined();
+  expect(agents[1].text).toContain('<hc open="browser"/>');
+});
+
+test("a reply that is only the open-browser line still has its button", async () => {
+  const after = await read([person, reply("m1", [text("I can't get past the captcha.")]), reply("m2", [text('<hc open="browser"/>')])]);
+  expect(after.items.filter((x) => x.kind === "agent")).toMatchObject([{ text: "I can't get past the captcha.", browser: true }]);
+  const alone = await read([person, reply("m1", [text('<hc open="browser"/>')])]);
+  expect(alone.items.filter((x) => x.kind === "agent")).toMatchObject([{ text: "I need you in my browser.", browser: true }]);
+});
+
 // GitHub #1201: a Codex process holds its approval reviewer's ("guardian") and its spawned helpers' rollouts open
 // beside its own; the chat must show its own, whichever the process opened first.
 import { FIND } from "./chat-log.js";

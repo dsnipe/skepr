@@ -4,7 +4,7 @@
 // first input takes it over as in the window ("You're driving": ~/.local/state/skepr/browser/<name>.you, which herdr-browser
 // reads to hold the agent off); Hand back ends that. While a page shows it, <name>.view stays fresh, as the window's
 // view keeps it, so the session isn't closed as unwatched. This machine's tasks only.
-import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { HOME, where } from "./paths.ts";
@@ -21,6 +21,17 @@ const nameOf = (task: string) => task.replace(/[^A-Za-z0-9_-]/g, "-").replace(/-
 export const sessionOf = (task: string, name = nameOf(task)) =>
   name.length <= 32 ? `herdr-${name}` : `herdr-${name.slice(-20).replace(/^-+/, "")}-${createHash("sha256").update(task).digest("hex").slice(0, 8)}`;
 const touch = (f: string) => { const t = new Date(); try { utimesSync(f, t, t); } catch { try { writeFileSync(f, ""); } catch {} } };
+
+/** Whether the task's browser runs: agent-browser's background process for its session (as herdr-browser --running). */
+export function browserRuns(task: string, env: Record<string, string | undefined> = process.env): boolean {
+  const dir = env.AGENT_BROWSER_SOCKET_DIR || (env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, "agent-browser") : join(HOME, ".agent-browser"));
+  try {
+    const pid = Number(readFileSync(join(dir, `${sessionOf(task)}.pid`), "utf8").trim());
+    if (!(pid > 0)) return false;
+    process.kill(pid, 0);   // throws when no such process
+    return true;
+  } catch { return false; }
+}
 
 /** herdr-browser's answer: its JSON data, or why it failed (its whole message: a missing agent-browser's says the
  *  command that fixes it) */

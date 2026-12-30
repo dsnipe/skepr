@@ -90,6 +90,34 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class BrowserRunning(unittest.TestCase):
+    """SF-291: --running says whether the task's browser runs (a task's menu asks), and starts nothing."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="shep-browser-running-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.sock = os.path.join(self.home, "sock")
+        os.makedirs(self.sock)
+
+    def running(self, *args):
+        env = {"HOME": self.home, "PATH": os.environ["PATH"], "AGENT_BROWSER_SOCKET_DIR": self.sock,
+               "HERDR_BROWSER_BIN": os.path.join(self.home, "absent")}
+        return subprocess.run(["sh", HB, "--own", "--task", "dev-shop#2", "--running", *args], env=env,
+                              capture_output=True, text=True).returncode
+
+    def test_only_while_its_background_process_runs(self):
+        self.assertEqual(self.running(), 1)
+        daemon = subprocess.Popen(["sh", "-c", "sleep 30; :", "agent-browser"])
+        self.addCleanup(daemon.wait)
+        self.addCleanup(daemon.kill)
+        with open(os.path.join(self.sock, "herdr-dev-shop-2.pid"), "w") as f:
+            f.write(str(daemon.pid))
+        self.assertEqual(self.running(), 0)
+        with open(os.path.join(self.sock, "herdr-dev-shop-2.pid"), "w") as f:
+            f.write("999999999")
+        self.assertEqual(self.running(), 1)
+
+
 class BrowserAnswers(unittest.TestCase):
     """What herdr-browser says when agent-browser doesn't answer as it should: a dropped reply is tried once more
     (#1081), an open that never comes back is cut off with why (#1154), and a browser Herdr closed says so once (#1147)."""

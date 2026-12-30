@@ -10,7 +10,10 @@ import { BackIcon, Head, ic, IconButton, Menu, MenuItem, MenuSeparator, MoreIcon
 
 /** the item to show: the one picked, else the first */
 function itemOf(id: string | null): PanelItem | undefined {
-  return registry.taskPanel.find((i) => i.id === id) ?? registry.taskPanel[0]
+  // one with no tab (the Browser) is never the panel's: a device that last had it open gets the first
+  const tabbed = registry.taskPanel.filter((i) => !i.hidden)
+  // the Brief comes right after the chat, which this column stands beside: never what it opens on by itself
+  return tabbed.find((i) => i.id === id) ?? tabbed.find((i) => i.id !== 'brief') ?? tabbed[0]
 }
 
 /** The task header's toggle for the side panel (desktop) */
@@ -77,7 +80,7 @@ export function TaskPanel({ task }: { task: Task }) {
           onScroll={(e) => edges(e.currentTarget)}
           className="scroll-x flex min-w-0 flex-1 items-center gap-0.5 [--fade-l:0px] [--fade-r:0px] [mask-image:linear-gradient(to_right,transparent,#000_var(--fade-l),#000_calc(100%-var(--fade-r)),transparent)] data-more-l:[--fade-l:1.5rem] data-more-r:[--fade-r:1.5rem]"
         >
-          {itemsFor(task).map((i) => (
+          {tabsFor(task).map((i) => (
             <PanelTab key={i.id} item={i} task={task} on={i.id === item.id} />
           ))}
         </div>
@@ -156,6 +159,24 @@ const termRunning = (task: Task) => !!task.agent?.running
 
 /** A task's items as 3.0's task view has them: only those it has now (a pull request's once it has one) */
 export const itemsFor = (task: Task) => registry.taskPanel.filter((i) => i.id !== 'pr' || !!task.pr)
+/** those with a tab of their own */
+export const tabsFor = (task: Task) => itemsFor(task).filter((i) => !i.hidden)
+
+/** the view open with no tab of its own (the Browser), if one is */
+export const awayItem = (task: Task, sheet: string | null) => itemsFor(task).find((i) => i.hidden && i.id === sheet)
+
+/** in the tabs' place while it shows: which view it is, and the way back to the chat */
+export function AwayRow({ item, head }: { item: PanelItem; head?: boolean }) {
+  return (
+    <div data-away={item.id} className={clsx('flex items-center gap-2', head ? 'max-w-full min-w-0' : 'shrink-0 border-b border-line px-3 py-1.5 phone:px-4')}>
+      <button type="button" onClick={closeSheet} className="press-dim inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-hover pr-3 pl-2 text-[0.8125rem] text-fg coarse:h-9 phone:h-9 phone:text-[0.875rem]">
+        <BackIcon className={ic} />
+        Chat
+      </button>
+      <span className="truncate text-[0.8125rem] text-fg3">{item.label}</span>
+    </div>
+  )
+}
 
 /** The task view's tabs, as 3.0's (Chat, Terminal, Pull request, Artifacts, Browser): Chat is its chat; another
  *  opens its view, in the side panel on a desktop and over the chat on a phone or tablet */
@@ -163,7 +184,8 @@ export const itemsFor = (task: Task) => registry.taskPanel.filter((i) => i.id !=
  *  row; on a phone a row of its own under the header */
 export function TaskTabs({ task, head }: { task: Task; head?: boolean }) {
   const ui = useUI()
-  const items = itemsFor(task)
+  const items = tabsFor(task)
+  const away = awayItem(task, ui.sheet)
   const bar = useRef<HTMLDivElement>(null)
   // as 3.0's: a tab switches the view in place, under the same header (never another panel)
   const on = ui.sheet && items.some((i) => i.id === ui.sheet) && !(ui.sheet === 'terminal' && !termRunning(task)) ? ui.sheet : 'chat'
@@ -171,7 +193,7 @@ export function TaskTabs({ task, head }: { task: Task; head?: boolean }) {
   useLayoutEffect(() => {
     bar.current?.querySelector<HTMLElement>('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [on, task.id])
-  if (!items.length) return null
+  if (!items.length && !away) return null
   // dead: it can't open now (the window's disabled segment, its reason in its label): only Terminal, once its agent ended
   const tab = (id: string, label: string, dead: string | null, go: () => void, n?: number) => (
     <button key={id} type="button" role="tab" aria-selected={on === id} aria-disabled={dead ? true : undefined} data-off={dead ? '' : undefined} aria-label={dead ? `${label}: ${dead}` : undefined} onClick={dead ? undefined : go}
@@ -184,6 +206,7 @@ export function TaskTabs({ task, head }: { task: Task; head?: boolean }) {
       <Count n={n} />
     </button>
   )
+  if (away) return <AwayRow item={away} head={head} />
   return (
     <div ref={bar} role="tablist" aria-label={`${task.id} views`} className={clsx('scroll-x flex items-center gap-0.5', head ? 'max-w-full min-w-0 rounded-full bg-hover p-0.5' : 'shrink-0 border-b border-line px-3 py-1.5 phone:px-4')}>
       {tab('chat', 'Chat', null, closeSheet)}

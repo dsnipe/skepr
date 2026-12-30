@@ -140,6 +140,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   that tree's herdr-task with a scratch `HERDR_TASK_STORE` and a fake `hc`.
 - bun's `fs.watch` on macOS is not listening yet when it returns, and another `watch()` deafens it briefly: back a watcher
   with a slow check, and in tests write until it is heard.
+- To time a window mod's render, bundle it with stub modules for herdr and gpui (`bun build`) and run it in
+  `quickjs-emscripten` from npm: bun tests count rows, not time, and bun alone is far faster than Herdr.
 - SkeprSettings menus go through `mods/skepr-settings/over.js`.
 - Mark up (`mods/artifacts/markup.js`) imports must be listed in `MARKUP_HELPERS` in `mods/artifacts/bin/herdr-artifact`
   so each published artifact carries them (`test_every_installed_import_resolves`).
@@ -175,6 +177,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - A real Codex in one: `env -i HOME PATH TERM HC_SESSION=x CODEX_HOME=<scratch with auth.json symlinked> hc run --bg ...`.
   Another Codex version: `npm i --prefix <scratch> @openai/codex@<ver>` and run it with
   `env PATH=<scratch>/node_modules/.bin:<node's folder>:$PATH` (`hc run` children get a bare PATH and don't inherit yours); `codex debug models` shows that version's models and service tiers.
+- A real Codex chat without signing in: point a throwaway `CODEX_HOME` at a local fake model provider in its
+  `config.toml`.
 - Codex's sandbox without an agent: `codex sandbox -c sandbox_mode='"workspace-write"' -- <cmd>` runs a command the way a
   worker does (a unix socket connect is refused there).
 - A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder and the artifacts' files: paste the diff
@@ -201,6 +205,8 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
     replies arrive while scrolled up.
   - A stub chat message can carry any Message field (brief, activity, news) to show quiet rows; a question card is a message with a `question` field (kind `Question`, `other`
     true).
+  - For Settings, give each section a window page's name and `level: 'all'` (else it isn't drawn) and each row a `value`;
+    a free-text row needs `text: true` to get its box.
   - Open a viewer with `?artifact=<id>`, a task with `?task=<id>`. localStorage
     `skepr.lists = {pinned:true,chips:[],at:null}` opens the task in the middle column.
   - A Waits-on-you row offers Answer only when `snapshot.needs` has

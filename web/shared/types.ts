@@ -430,7 +430,7 @@ export interface Task {
   /** when it was pinned (ms): it shows in the Pinned group at the top of its lists */
   pinned?: number
   /** the shared browser (the browser plugin), for a task not merged: whether it works on its machine, and if not why */
-  browser?: { ready: boolean; hint?: string }
+  browser?: { ready: boolean; hint?: string; /** its browser runs now: it can be watched */ open?: boolean }
   /** what its row says it is in (3.0's Tasks): the space working in its list's folder, else the list's name */
   listName?: string
 }
@@ -627,6 +627,8 @@ export interface Message {
   who: 'you' | 'agent'
   /** the agent's suggested next message (its reply's last line): greyed out in the box until something is typed (SHEP-186) */
   suggest?: string
+  /** it asks the person into its task's browser (<hc open="browser"/>): an "Open browser" button under it */
+  browser?: boolean
   /** a live row: when it last changed; at keeps its place in the chat */
   updated?: number
   /** plain text (yours) or markdown (the agent's) */
@@ -955,6 +957,8 @@ export interface Chat {
   fresh?: boolean
   /** 3.0's notice instead of the conversation: opening it, not a chat agent, its log not found, its agent ended */
   notice?: 'opening' | 'unsupported' | 'none' | 'daemon' | 'ended' | 'gone'
+  /** "Restart to open it here" on its way (its step) or just failed (why; quit: after Codex had quit) */
+  codexHere?: { step?: string; error?: string; quit?: boolean }
   /** the turn that runs now: how far it got and its step on now, drawn as one quiet line at the end of the chat */
   live?: TurnActivity
   /** what it started in the background that still runs: subagents, shells, headless agents */
@@ -1397,11 +1401,16 @@ export type Action =
   | { type: 'stop-job'; chat: string; job: string }
   /** a Tasks row's reply, question or review card: read its words, or give one more review round (SF-61) */
   | { type: 'waits' | 'review-more'; task: string }
+  /** an open task's Brief tab (SF-292): { shown } is `herdr-task show`'s answer for that task */
+  | { type: 'brief'; task: string }
   /** a board row's card: the person's yes (with what to change, for a send-back) or no (the card goes back) */
   | { type: 'plan-answer'; task: string; keep?: boolean; note?: string; asked?: number }
   /** what the restart sheet shows for a coordinator (chat: its place id) or a task's agent (ID/Agent): RestartInfo */
   | { type: 'restart-info'; chat: string }
   | { type: 'new-session'; chat: string }
+  /** a Codex on its shared server (core/codex-here.js): its server's recent conversations, and restart it on the one picked (null: a new one) */
+  | { type: 'codex-list'; chat: string }
+  | { type: 'codex-here'; chat: string; id: string | null }
   /** start a coordinator or a task's agent again on this CLI, model and effort (none: the CLI's own; no kind: all as
       Settings say for its role); save: as its space's Settings for its role too */
   /** speed: normal, fast or ultrafast, '' for the CLI's own; left out keeps what it was started on. It lasts as long as this chat, and save leaves it out of Settings. */

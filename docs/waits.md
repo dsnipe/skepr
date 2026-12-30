@@ -101,6 +101,9 @@ by two buttons at the header's right: **Projects overview** (layers) and **Task 
   they don't fit. A ring picks its project (the header's scope follows), again or All projects clears it. Below the strip:
   **Working** (with each task's project when all are shown), **Next** in the order it will start with blocked tasks
   in place ("3 in order · 1 blocked"), and **Done today**, folded. A picked project's goal line ("Goal · 1 of 2") stays.
+- **Long parts** (any group, chip, search, Pinned or Archived) show 30 rows (150 in all) and **Show N more**, which adds 30; a task that
+  needs you, is ready or is working is never behind it, and counts are of every task. Folded groups cost nothing. If Herdr
+  cuts a render off (a very busy computer), the panel redraws itself with fewer rows for half a minute.
 - **Rings** are slots, not tokens: the green arc is the share of "Tasks at once" taken; amber, full, means queued work waits for a
   slot; an empty track is nothing running. Unknown slots: a dashed ring and "2 running". Sizes follow the panel's width (22, 25
   or 28 px in the overview rows; 16–18 in the strip).
@@ -278,6 +281,61 @@ herdr-task ask "One Major left, small." --want review-more --suggest "…"      
   the line turns calm. On a question without `--want review-more` that button only sends the suggested answer as words.
 - Where the task list is read-only (Claude Code's sandbox), `ask` and `status` leave `.herdr/ask.json` in the worktree; the
   scheduler reads it within seconds and deletes it. `.herdr/` is in the worktree's `info/exclude`.
+
+## A turn that was cut off
+
+A turn that its provider cut off (overloaded, rate limited, a dropped connection) is no question for you: the scheduler
+tells the agent to carry on after 1, 2, 4 and 8 minutes, for a task's workers and for Assistants. A fifth cut, or an
+error that waiting can't fix (signed out, out of allowance), needs you.
+
+A turn cut off by **the computer going to sleep** is carried on a minute after it wakes, however long it slept. It says
+so ("The computer went to sleep"), and it uses up none of those tries. Waits count only while the computer is awake, and
+so do the 30 minutes before a quiet task counts as stalled.
+
+Nothing is typed while you are writing to that agent: it goes once you have sent or cleared your words. The grey hint in
+an empty prompt is not your words.
+
+## Who decides a permission in Codex
+
+Codex asks before a command leaves its sandbox: a package install, a browser, anything that needs the network or writes outside
+the folder. Who answers is Codex's own setting; you change it with `/permissions` in Codex, and Skepr only reads it:
+
+| In Codex's `/permissions` | Who decides | What you see |
+|---|---|---|
+| Ask for approval | you | a card for each request, which waits for you |
+| Approve for me | Codex's own reviewer, a second model | nothing: no card, no count, no sound. A refused command goes back to the agent with the reason, and it looks for another way |
+| Full Access | nobody: nothing is asked | nothing |
+
+**To have fewer questions**, pick *Approve for me*. Skepr never turns it on for you, and while it is on it allows nothing itself: it
+steps aside, and Codex's reviewer says yes or no.
+
+- A switch counts from the agent's next turn, in Codex and in Skepr. Switched off in the middle of a turn, you get cards at
+  once; one you leave unanswered still goes to Codex's reviewer until that turn ends.
+- **You still get a card** when Skepr can't tell who decides, and for a tool of an app connected to Codex, which can have a reviewer of
+  its own. You then answer first; send the card back to the terminal and Codex goes on with its own rules.
+- Codex doesn't come back to you after its reviewer's no, or when the reviewer took too long; to let a refused command through once,
+  type `/approve` in Codex. One case asks you all the same: a company's managed rule that wants a person for a command. Codex asks
+  that in its terminal, so it is a wait without a card (**Answer in the terminal**).
+- **Still yours with *Approve for me* on**: questions, plans, folder trust, and a card for a command that
+  - accepts, merges or closes a task, sets how it merges or how many review rounds it has, or merges a pull request;
+  - answers or speaks for you, gives a review round, or says yes or no for the planner board;
+  - uses a secret;
+  - types or presses keys in another agent's terminal (`hc send`, `hc keys`), which can answer its question. `herdr-task tell` passes
+    a message on without a card;
+  - is any other `herdr-task`, `herdr-secret`, `herdr-artifact`, `herdr-app` or `hc` command than the everyday ones (list, show, add,
+    start, status, tell, publish, run, read and the like).
+
+  That card waits until you answer it, also while you look at the agent's terminal. Sent back to the terminal it is refused, never
+  left to the reviewer; to answer there, switch to *Ask for approval*. Skepr knows these commands by their words: a guard, not a
+  lock. A script can hide them, a browser can press the same buttons, and on a machine without `jq` no card can wait.
+- A task's worker runs a short list of its own commands without asking anybody (its status, its proof, its browser, its commits, its own
+  reviewer, and a secret you gave it, by name), as before.
+
+Claude Code needs none of this: in its auto mode it decides first, and asks Skepr for a card only when it wants you.
+
+For developers: Codex (0.180.0) runs its PermissionRequest hooks before its reviewer, and a hook's input doesn't name the reviewer.
+`mods/chat/codex-review.py` reads it from the session's log: the `turn_context` line of the turn that asks and any
+`thread_settings_applied` after it must both say `auto_review`. Any doubt is a card.
 
 ## How long a card waits
 

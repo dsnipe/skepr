@@ -443,6 +443,13 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const next = await compat.agents.restart(a, reader, pick);
     return { ok: true, terminal: next };
   }
+  // "Restart to open it here": a Codex on its shared server, quit and opened again in its terminal
+  if (b?.type === "codex-list" && typeof b.chat === "string" && compat.agents)
+    return { ok: true, sessions: await (compat.agents as any).hereList(chat(b.chat)) };
+  if (b?.type === "codex-here" && typeof b.chat === "string" && (b.id === null || typeof b.id === "string") && compat.agents) {
+    (compat.agents as any).hereRestart(chat(b.chat), b.id);
+    return { ok: true };
+  }
   if (b?.type === "new-session" && typeof b.chat === "string" && compat.agents) {
     const a = chat(b.chat);
     return { ok: true, terminal: await (compat.agents as any).newSession(a, compat.reader?.(a)) };
@@ -678,7 +685,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     if (!t) throw new Error("That task isn't here any more.");
     b = { ...b, ref: t.ref, folder: t.folder, machine: t.machine };
   }
-  else if ((b?.type === "evidence" || b?.type === "accept" || b?.type === "waits" || b?.type === "review-more" || b?.type === "plan-answer") && typeof b.task === "string") {
+  else if ((b?.type === "evidence" || b?.type === "accept" || b?.type === "waits" || b?.type === "review-more" || b?.type === "plan-answer" || b?.type === "brief") && typeof b.task === "string") {
     const t = compat.taskOf(b.task);
     if (!t) throw new Error("That task isn't here any more.");
     b = { ...b, ref: t.ref, folder: t.folder, machine: t.machine };
@@ -733,6 +740,16 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       const r = await task(["show", ref, "--evidence"], folder, machine);
       if (r.code !== 0) throw new Error(r.stderr.trim() || "herdr-task show failed");
       return JSON.parse(r.stdout);
+    }
+    case "brief": {
+      // a task's Brief tab (SF-292): the one task, read when it is asked for (the lists carry no briefs); the web draws
+      // it (core/task-brief.js). Where it can't be read (another machine out of reach), a plain line says why
+      const { ref, folder, machine } = taskOf(b);
+      const r = await task(["show", ref], folder, machine);
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || !out || out.error) throw new Error(`Couldn't read the brief${machine ? ` on ${machine}` : ""}: ${out?.error || r.stderr.trim().split("\n").pop() || "herdr-task show failed"}`);
+      return { ok: true, shown: out };
     }
     case "waits": {
       // the words of a reply, question or review card (SF-61), as herdr-task show gives the window's
