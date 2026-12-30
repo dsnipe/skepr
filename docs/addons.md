@@ -11,7 +11,7 @@ machines on Machines and Web on Phone & web (`off` under `everywhere` in `~/.con
 | Core | always on | The layout: left panel with plain spaces (spaces-chat; the Projects add-on's takes its place while that is on), tab bar (tabs-tasks), pane header (pane-chat), sidebar foot, toasts, menus and dialogs, Skepr settings | — |
 | Tasks | always on | The Tasks panel, the Plan window ([the planner link](planner.md#the-plan-window)), the **New task** form (`task-new`), a task's view (files, changes, pull request), the Accept card, `herdr-task`, worker.md and reviewer.md | — |
 | Assistants | always on | An Assistant per space (coordinator, assistant.md), task news. Needs Tasks | — |
-| Chat | always on | Agents as a chat, model choice, opened images | — |
+| Chat | always on | Agents as a chat, model choice, opened images, the window of a message's file links (`file-links`) | — |
 | Questions and permissions | always on | Question and permission cards from Claude Code and Codex hooks. Needs Chat | — |
 | Secrets | always on | `herdr-secret`, the masked card, Settings → Secrets | — |
 | Keyboard | always on | Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux), the keys list (Ctrl+Shift+?) | — |

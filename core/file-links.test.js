@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { documentFolder, hasFileLinks, namedPath, readLink } from "./file-links.js";
+import { documentFolder, fileTargets, hasFileLinks, namedPath, readLink } from "./file-links.js";
 
 test("file destinations decode once and drop editor line references", () => {
   for (const [url, path] of [
@@ -49,6 +49,17 @@ test("words with none of a destination's marks are answered at once, without rea
   try { expect(hasFileLinks("Plain words with [a note] and `code`.")).toBe(false); }
   finally { String.prototype.split = split; }
   for (const link of ["<FILE:///repo/a.md>", "<a HREF='a.md'>a</a>", "[a][b]\n\n[b]: a.md"]) expect(hasFileLinks(link)).toBe(true);
+});
+
+test("a note or a footnote that starts like a definition is no link", () => {
+  for (const text of ["[Note]: this is fine", "[^1]: README.md", "[^1]: See the README"]) expect([...fileTargets(text)]).toEqual([]);
+  expect([...fileTargets('[a]: a.md "Title"\n  [b]: <my b.md>  ')]).toEqual(["a.md", "my b.md"]);
+});
+
+test("each file is listed once, without its line, and HTML links only where HTML is drawn", () => {
+  const words = "[a](a.md:3) [again](a.md) [b](<my b.md>) [site](https://example.com) <a href='c.md'>c</a>";
+  expect([...fileTargets(words)]).toEqual(["a.md", "my b.md", "c.md"]);
+  expect([...fileTargets(words, false)]).toEqual(["a.md", "my b.md"]);
 });
 
 test("the file-links dialog is offered for file destinations, including references and autolinks", () => {

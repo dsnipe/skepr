@@ -1,22 +1,16 @@
 // All native Markdown and card links use this click handler. No remote command or shell is
 // involved. The file opener lives in the always-installed chat mod, including for recipes.
-import { div } from "gpui-kit";
-import { h_flex, v_flex, TextView } from "gpui-base";
-import { appHome, exec, home, theme } from "herdr";
-import { literal, namedPath, readLink } from "./core/file-links.js";
+import { TextView } from "gpui-base";
+import { appHome, exec, home, notify, openOverlay } from "herdr";
+import { fileTargets, literal, namedPath, readLink } from "./core/file-links.js";
 
-function notice(message, path) {
-  window.open_dialog(() => {
-    const t = theme();
-    const button = (label, action) => div().id(`file-link-${label}`).px(10).py(7).rounded(6)
-      .border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { action(cx); window.close_dialog(); }).child(label);
-    return v_flex().w(420).max_w_full().p(16).gap(12).rounded(10).bg(t.popover).text_color(t.foreground)
-      .child(div().child(`${message} ${path}`))
-      .child(h_flex().gap(8).justify_end().child(button("Copy path", (cx) => cx.write_to_clipboard(path)))
-        .child(button("Close", () => {})));
-  });
+// Herdr draws a window for a mod only as an overlay: gpui's own window.open_dialog() shows nothing there (SF-301).
+function show(props, height, what, detail) {
+  try { if (!openOverlay({ mod: "file-links", kind: "dialog", width: 560, height, props })) throw new Error("Herdr opened no window"); }
+  catch (e) { notify({ title: what, body: detail ? `${detail} (${e})` : String(e), level: "error" }); }
 }
+
+const notice = (message, path) => show({ message, path }, 170, message, path);
 
 export function clickLink(url, cx, source) {
   cx.stop_propagation();
@@ -60,18 +54,10 @@ export function rowWords(id, text) {
   return /\]\(/.test(text) ? TextView.markdown(id, literal(text)).selectable(true) : text || " ";
 }
 
-// Opened by a list-level click, outside lazy layout. Let the native Markdown
-// parser identify the actual destination, then use the same safe opener as
-// the other file links. A message may contain several links or reference links.
-export function fileLinksDialog(text, source, rawHtml = true) {
-  window.open_dialog(() => {
-    const t = theme();
-    return v_flex().w(560).max_w_full().p(16).gap(12).rounded(10).bg(t.popover).text_color(t.foreground)
-      .child(div().font_semibold().child("File links"))
-      .child(div().text_size(12).text_color(t.muted).child("Choose a link to open its file."))
-      .child(div().id("file-links-words").w_full().max_h(400).overflow_y_scrollbar()
-        .child(linkedMarkdown("file-links-text", text, source).raw_html(rawHtml)))
-      .child(h_flex().justify_end().child(div().id("file-links-close").px(10).py(7).rounded(6).border_1().border_color(t.border)
-        .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => window.close_dialog()).child("Close")));
-  });
+// A press on a "File links…" line, outside lazy layout. One file is opened at once; several are listed in a window,
+// where the native Markdown parser identifies the actual destination for the same safe opener.
+export function openFileLinks(text, cx, source, rawHtml = true) {
+  const [first, second] = fileTargets(text, rawHtml);
+  if (first !== undefined && second === undefined) openFilePath(first, cx, source);
+  else show({ text, source, rawHtml }, 480, "Could not show the file links.");
 }

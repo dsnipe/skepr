@@ -704,7 +704,8 @@
       ],
       "herdr": {
         "mods": [
-          "chat"
+          "chat",
+          "file-links"
         ]
       },
       "web": {
