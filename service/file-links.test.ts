@@ -99,7 +99,7 @@ test('permission commands and diffs stay literal, even if they look like links',
   const plan = words({ tool_name: 'ExitPlanMode', tool_input: { plan: '[Guide](docs/guide.md)\n```sh\n' + cmd + '\n```' } })
   const detail = cards.strips({ id: 'plan', words: plan }, { source: { folder: '/repo' }, terminal: false }).find((s: any) => s.kind === 'detail')!
   built.length = 0
-  const rendered = strip({}, detail, false, false)
+  const rendered = strip({}, detail, false, false, '', () => {})
   expect(built.filter((e) => e.kind === 'TextView' && handler(e, 'on_link_click')).length).toBe(1)
   expect(rendered.kids[0].kids[2].kids).toEqual([cmd])
   const question = words({ tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Choose', options: [{ label: 'One', preview: 'handlers[key](arg)' }] }] } })

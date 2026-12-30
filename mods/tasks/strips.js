@@ -69,7 +69,9 @@ export function strip(t, s, first, last, pre = "", press = null, lit = false) {
 }
 
 function body(t, s, pre, press) {
-  const words = (text, id) => s.source ? linkedWords(`${s.source.id ?? ""}-${id}`, text, s.source) : text || " ";
+  // Only the eager Tasks panel supplies press. The chat's lazy rows may never
+  // register a handler, including TextView.on_link_click.
+  const words = (text, id) => press && s.source ? linkedWords(`${s.source.id ?? ""}-${id}`, text, s.source) : text || " ";
   // Plans and option previews may show fenced code. A link-shaped string inside that
   // code must remain literal, just as every line of a permission's detail does.
   const detail = (lines) => {
@@ -97,7 +99,7 @@ function body(t, s, pre, press) {
     case "text":
       return div().min_w(0).text_size(TEXT.label).line_height("18px").text_color(tone(t, s.tone)).child(s.text);
     case "detail":
-      if (s.scroll) return div().id(`${pre}${s.key}`).w_full().max_h(s.clip).px(8).py(6).rounded(RADIUS.control).bg(t.background)
+      if (press && s.scroll) return div().id(`${pre}${s.key}`).w_full().max_h(s.clip).px(8).py(6).rounded(RADIUS.control).bg(t.background)
         .overflow_y_scrollbar().track_scroll(s.scroll).when(Boolean(s.onScroll), (el) => el.on_scroll_wheel((_e, cx) => s.onScroll(cx)))
         .text_size(TEXT.label).text_color(t.muted).children(detail(detailLines(s.lines, Boolean(s.source))).map((content, i) => div().id(`${pre}${s.key}-${i}`).flex_none().min_w(0).on_size_change((size, cx) => s.onLine?.(i, size.height, cx)).child(content)));
       return div().w_full().px(8).py(6).rounded(RADIUS.control).bg(t.background).overflow_hidden()

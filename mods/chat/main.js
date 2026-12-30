@@ -26,7 +26,7 @@
 // a day's line (Today, Yesterday, ...) goes where a new day starts.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, VirtualListScrollHandle, v_virtual_list, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, VirtualListScrollHandle, TextView, v_virtual_list, InputState, Input } from "gpui-base";
 import { focused, props, run, theme, home, hc, exec, shared, setShared, watchFolder, window, settings, playSound, notify, appHome, readTextFile, writeTextFile, nextCommand, openOverlay, closeOverlay, knownAgents, machines, layout } from "herdr";
 import { agents, panes, terminals, spaces, inRender } from "./live.js";
 import { chatPane, chatLabel } from "./core/spaces.js";
@@ -58,7 +58,7 @@ import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
-import { linkedMarkdown, linkedWords, openFilePath } from "./file-links.js";
+import { openFilePath } from "./file-links.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
@@ -4301,7 +4301,9 @@ export default class Chat extends View {
   }
 
   rowBare(x, t, pre = "") {
-    const md = (id, text) => linkedMarkdown(id, text, this.linkSource());
+    // TextView's own selection and URL opening are native. Registering a script
+    // link handler here throws during virtual-list layout, even on text with no links.
+    const md = (id, text) => TextView.markdown(id, text).selectable(true);
     // A readable column, centered when the pane is wide.
     // At a block's edge a row drops its outer room there: spaced() puts the gap between blocks.
     const col = (el, px = 18, py = 6) => h_flex().w_full().justify_center()
@@ -4516,7 +4518,7 @@ export default class Chat extends View {
               .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().child(mark))
               .child(div().flex_none().font_medium().text_color(t.muted).child(x.ref))
               .child(div().flex_none().text_color(x.live ? red() : t.muted).child(x.what)))
-            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(linkedWords(`${pre}ask-news-${x.id}`, x.text, { machine: this.machine, folder: x.task?.worktree ?? x.folder }))))
+            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(x.text)))
             .when(Boolean(x.suggest), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(t.dim).child(`${WORDS.suggestedAnswer} ${x.suggest}`))))
           // The button's zone: the line's right end, its full height (a press is found by x alone, as Accept's).
           .when(Boolean(x.act), (el) => el.child(div().w(ASK_ZONE[x.act]).flex_none().flex().items_center().justify_center().border_l(1).border_color(t.border)

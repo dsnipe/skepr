@@ -12,6 +12,7 @@ export type Element = any;
 
 // Every element built since the last reset, in order.
 export const built: Element[] = [];
+let lazyDepth = 0;
 
 export function element(kind = "div"): Element {
   const calls: Call[] = [];
@@ -35,7 +36,10 @@ export function element(kind = "div"): Element {
         return self;
       };
       if (k === "when") return (c: unknown, f: (e: Element) => Element) => (c ? f(self) : self);
-      return (...args: unknown[]) => { calls.push([k, args]); return self; };
+      return (...args: unknown[]) => {
+        if (lazyDepth && /^on_/.test(k)) throw new Error(`${k} is forbidden inside a lazy list renderer`);
+        calls.push([k, args]); return self;
+      };
     },
   });
   built.push(self);
@@ -68,15 +72,29 @@ export function dispatch(target: Element, name: string, cx: any = {}): Element[]
 // an svg and an image keep their path ("src"), so a test can tell which mark a row draws
 const factory = (kind: string) => Object.assign((...a: unknown[]) => { const e = element(kind); if (kind === "svg" || kind === "image") e.src(a[0]); return e; }, { new: (..._a: unknown[]) => element(kind), vertical: (..._a: unknown[]) => element(kind) });
 
+// Simulate layout by drawing the requested items. The stand-in has no viewport, so all
+// items are visible. Native gpui refuses per-item handlers for all four lazy lists.
+const lazyList = (kind: string) => (_id: string, count: number, ...args: any[]) => {
+  const el = element(kind), render = args.at(-1);
+  lazyDepth++;
+  try {
+    if (kind === "list") {
+      for (let i = 0; i < count; i++) el.child(render(i, {}));
+    } else if (count) el.children(render({ start: 0, end: count }, {}));
+  } finally { lazyDepth--; }
+  return el;
+};
+
 export function fakeGpuiKit(given: Record<string, unknown> = {}): Record<string, unknown> {
-  return { View: Stub, div: factory("div"), svg: factory("svg"), image: factory("image"), ...given };
+  return { View: Stub, div: factory("div"), svg: factory("svg"), image: factory("image"), list: lazyList("list"), uniform_list: lazyList("uniform_list"), ...given };
 }
 
 export function fakeGpuiBase(given: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     Editor: factory("Editor"), EditorState: Stub, Input: factory("Input"), InputState: Stub, Popup: factory("Popup"), Popover: factory("Popover"),
     Scrollbar: factory("Scrollbar"), TextView: Object.assign(factory("TextView"), { markdown: () => element("TextView") }), Textarea: factory("Textarea"), TextareaState: Stub,
-    VirtualListScrollHandle: Stub, ScrollHandle: Stub, h_flex: factory("h_flex"), v_flex: factory("v_flex"), v_virtual_list: factory("v_virtual_list"),
+    VirtualListScrollHandle: Stub, ScrollHandle: Stub, h_flex: factory("h_flex"), v_flex: factory("v_flex"),
+    v_virtual_list: lazyList("v_virtual_list"), h_virtual_list: lazyList("h_virtual_list"),
     ...given,
   };
 }

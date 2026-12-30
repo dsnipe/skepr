@@ -2,7 +2,7 @@
 // bar's Source / Picture and Copy, a press on a diagram, search, folding, and how often the diagram program runs.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
-import { fakeGpuiBase, fakeGpuiKit, built } from "./fake-gpui";
+import { fakeGpuiBase, fakeGpuiKit, built, element } from "./fake-gpui";
 
 const theme = new Proxy({ surface: "#222328" } as Record<string, string>, { get: (t, k: string) => t[k] ?? "#000000" });
 const runs: { file: string; jobs: { src: string; dark: boolean; bg: string }[]; shown: string[] }[] = [];
@@ -30,6 +30,10 @@ mock.module("gpui-base", () => fakeGpuiBase());
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 const { default: Chat } = await import("../mods/chat/main.js");
+const { AskCards } = await import("../mods/chat/cards.js");
+const { SecretCards } = await import("../mods/chat/secret-card.js");
+const { screenStrips } = await import("../mods/chat/screens.js");
+const { words } = await import("../core/asks.js");
 const D: any = await import("../mods/chat/diagrams.js");
 
 const copied: string[] = [];
@@ -49,6 +53,72 @@ const text = (e: any): string => (typeof e === "string" || typeof e === "number"
 const draw = (c: any, row: any) => { built.length = 0; return c.rowBare(row, theme, "v0-"); };
 
 beforeEach(() => { runs.length = 0; copied.length = 0; opened.length = 0; notified = 0; });
+
+describe("lazy list layout", () => {
+  const { v_virtual_list: vertical, h_virtual_list: horizontal } = fakeGpuiBase() as any;
+  const { list, uniform_list: uniform } = fakeGpuiKit() as any;
+  const key = (i: number) => String(i);
+  const lists = [
+    (draw: () => any) => vertical("v", 1, 24, key, () => [draw()]),
+    (draw: () => any) => horizontal("h", 1, 24, key, () => [draw()]),
+    (draw: () => any) => uniform("u", 1, key, () => [draw()]),
+    (draw: () => any) => list("l", 1, key, draw),
+  ];
+  test("rejects handlers in every lazy renderer, allows styles and list-level handlers", () => {
+    for (const draw of lists) {
+      for (const method of ["on_click", "on_link_click", "on_selection_change", "on_size_change", "on_scroll_wheel", "on_item_click"]) {
+        expect(() => draw(() => element()[method](() => {}))).toThrow(`${method} is forbidden inside a lazy list renderer`);
+      }
+      expect(() => draw(() => element().hover((s: any) => s.opacity(1))).on_item_click(() => {})).not.toThrow();
+    }
+    expect(() => element().on_click(() => {})).not.toThrow();
+  });
+
+  const link = "Read [the report](report.md) and [the site](https://example.com).";
+  const cases = [
+    { kind: "agent", text: link },
+    { kind: "user", text: link },
+    { kind: "pending", text: link },
+    { kind: "agent", text: link + "\n" + "More words\n".repeat(40), clip: 100 },
+    { kind: "brief", label: "Brief", text: link },
+    { kind: "brief", who: "Worker", text: link },
+    { kind: "ask", text: link },
+    { kind: "tasknews", ask: true, ref: "SHOP-1", what: "asks", text: link, live: true },
+    { kind: "tasknews", accept: true, ref: "SHOP-1", mark: "ready", what: "Ready" },
+    { kind: "artifact", title: "Report", version: 1, peek: { text: link, paths: [] } },
+  ];
+  for (const [i, fixture] of cases.entries()) test(`chat row ${i}: ${fixture.kind} draws inside a virtual list`, () => {
+    const c = chat(), row = { ...fixture, id: "row" };
+    c.opened.add(row.id);
+    const view = vertical("chat-rows", 1, 200, key, () => [c.row(row, theme, "v0-")]);
+    expect(view.kids.length).toBe(1);
+  });
+
+  for (const req of [
+    { tool_name: "Bash", tool_input: { command: "cat report.md" } },
+    { tool_name: "ExitPlanMode", tool_input: { plan: link } },
+    { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: link, options: [{ label: "Read", preview: "[not a link](literal)" }] }] } },
+  ]) test(`${req.tool_name} card draws every strip inside a virtual list`, () => {
+    const cards = new AskCards({}, {});
+    const ask = { id: "ask", req, words: words(req) };
+    const ss = cards.strips(ask, { source: { folder: "/repo" } });
+    const c = chat();
+    const view = vertical("chat-rows", ss.length, 100, key, (range: any) => ss.slice(range.start, range.end).map((s: any, i: number) =>
+      c.row({ kind: "cardstrip", id: `ask-${i}`, s, first: i === 0, last: i === ss.length - 1, ask, owner: cards }, theme, "v0-")));
+    expect(view.kids.length).toBe(ss.length);
+  });
+
+  test("secret and start-screen cards draw every strip inside a virtual list", () => {
+    const secret = new SecretCards().strips({ address: "t1", name: "DEMO_KEY", why: "Read the report" });
+    const screen = screenStrips({ id: "screen", cli: "claude", words: "Trust this folder?", choices: [{ label: "Trust" }] });
+    const c = chat();
+    for (const ss of [secret, screen]) {
+      const view = vertical("chat-rows", ss.length, 100, key, (range: any) => ss.slice(range.start, range.end).map((s: any, i: number) =>
+        c.row({ kind: "cardstrip", id: `card-${i}`, s, first: i === 0, last: i === ss.length - 1 }, theme, "v0-")));
+      expect(view.kids.length).toBe(ss.length);
+    }
+  });
+});
 
 describe("a figure block in the window's chat", () => {
   const code = "┌─{accent:Lead}─┐\n│ {odd:x} 日 │";
