@@ -70,9 +70,9 @@ import { guardStart } from "./host-full-view.js";
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
-// SF-294: a long part draws PAGE rows, and each "Show N more" adds as many. SF-124: after a cut-off render, for
+// SF-294: a long part draws PAGE rows, all parts together ALL, and each "Show N more" adds PAGE to its part. SF-124: after a cut-off render, for
 // LEAN_FOR, a part draws at most LEAN_ROWS and all parts together LEAN_ALL, halved by each further cut.
-const PAGE = 30, LEAN_ROWS = 12, LEAN_ALL = 48, LEAN_FOR = 30000;
+const PAGE = 30, ALL = 150, LEAN_ROWS = 12, LEAN_ALL = 48, LEAN_FOR = 30000;
 // never behind "N more": a task that needs the person, is ready, or is being worked on or merged
 const NEVER_CUT = new Set(["needs", "ready", "merging", "working"]);
 const USUAL_WEEK = USUAL_DAYS * 86400000; // the window core/project-view.js's usualTime reads
@@ -178,7 +178,7 @@ export default class Tasks extends View {
     this.extra = new Map(); // a part's key -> rows "Show N more" added to it
     // A cut-off render (render()) is followed by a lean one at once: nothing else may redraw the panel for a while. A
     // timer never runs during a render, so `rendering` still true here says one was cut off. It gives up after a few.
-    cx.timer.every(1000, (cx) => { if (this.rendering && (this.cuts ?? 0) < 4) cx.notify(); });
+    every(cx, 1000, (cx) => { if (this.rendering && (this.cuts ?? 0) < 4) cx.notify(); });
     // Waits on you is open unless the person closed it, by scope ("" every project; a project's key; a goal's),
     // remembered (SF-88).
     this.waitsClosed = saved("waitsclosed");
@@ -438,9 +438,14 @@ export default class Tasks extends View {
     if (this.rendering) {
       this.cuts = at < (this.leanUntil ?? 0) ? this.cuts + 1 : 1;
       this.leanUntil = at + LEAN_FOR;
+      this.extra.clear(); // what was opened may be why it was cut off: not drawn again by itself
     }
     this.rendering = true;
-    try { return inRender(() => this.draw(cx)); }
+    try {
+      const out = inRender(() => this.draw(cx));
+      if (!this.lean()) this.cuts = 0;
+      return out;
+    }
     finally { this.frame = null; this.rendering = false; }
   }
 
@@ -465,7 +470,8 @@ export default class Tasks extends View {
   // The items of a part that are drawn, and how many wait behind "N more". of(item): its placed task, if it is one.
   slice(key, items, of = (p) => p) {
     const lean = this.lean();
-    const cap = lean ? Math.min(LEAN_ROWS, this.leanLeft) : PAGE + (this.extra.get(key) ?? 0);
+    // what "Show N more" added is over the limit for all parts
+    const first = Math.min(lean ? LEAN_ROWS : PAGE, this.left), cap = first + (lean ? 0 : this.extra.get(key) ?? 0);
     const shown = [];
     let used = 0, cut = 0;
     for (const x of items) {
@@ -475,7 +481,7 @@ export default class Tasks extends View {
       else if (used < cap) { used++; shown.push(x); }
       else cut++;
     }
-    if (lean) this.leanLeft -= used;
+    this.left -= Math.min(used, first);
     return { shown, cut };
   }
 
@@ -493,21 +499,26 @@ export default class Tasks extends View {
     if (cut && this.lean()) return h_flex().flex_none().h(24).px(8).items_center().text_size(TEXT.label).text_color(t.dim).child(`${cut + hidden} more, shown in full again shortly`);
     const rest = cut + hidden;
     if (!rest && !less) return null;
-    return h_flex().id(`more-${key}`).flex_none().h(28).pl(32).pr(8).items_center().rounded(RADIUS.card).cursor_pointer()
+    const link = (id, words, go) => h_flex().id(id).h(28).px(8).items_center().rounded(RADIUS.card).cursor_pointer()
       .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
-        if (!rest) { this.extra.delete(key); this.allDone.delete(key); }
-        if (cut) this.extra.set(key, (this.extra.get(key) ?? 0) + PAGE);
-        if (hidden) this.allDone.add(key);
+        go();
         try { localStorage.setItem("alldone", JSON.stringify([...this.allDone])); } catch {}
         cx.notify();
       })
-      .child(rest ? `Show ${rest} more` : "Show less");
+      .child(words);
+    return h_flex().flex_none().pl(24).gap(8)
+      .when(rest > 0, (el) => el.child(link(`more-${key}`, `Show ${rest} more`, () => {
+        if (cut) this.extra.set(key, (this.extra.get(key) ?? 0) + PAGE);
+        if (hidden) this.allDone.add(key);
+      })))
+      .when(less, (el) => el.child(link(`less-${key}`, "Show less", () => { this.extra.delete(key); this.allDone.delete(key); })));
   }
 
   draw(cx) {
     spaceAt = null;
-    this.leanLeft = LEAN_ALL >> Math.min((this.cuts ?? 1) - 1, 3);
+    // rows left for all parts together
+    this.left = this.lean() ? LEAN_ALL >> Math.min((this.cuts || 1) - 1, 3) : ALL;
     const t = theme();
     // A toast's "needs you" (inbox.js showInbox): Needs you opens.
     const show = shared("tasks.show");

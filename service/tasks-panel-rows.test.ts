@@ -36,11 +36,12 @@ let redraws = 0;
 const cx: any = new Proxy({ spawn: () => {}, notify: () => { redraws++; }, timer: { every: (ms: number, f: any) => timers.push({ ms, f }), after: () => {} }, focus_handle: () => ({ focus: () => {}, is_focused: () => false }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 
-// five spaces of 60 tasks: 2 working, 2 ready, 1 waiting on the person, 5 queued, 4 To do, 46 done (16 of them archived)
+// five spaces of 60 tasks: 2 working, 2 ready, 1 waiting on the person, 8 queued, 3 To do, 44 done (a third archived)
+const automations = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, title: `Automation ${i + 1}`, space: "sp0" }));
 const SPACES = 5, PER = 60;
 const now = Date.now(), ago = (m: number) => now - m * 60000;
-const stateOf = (n: number) => n <= 2 || n === 5 ? "running" : n <= 4 ? "ready" : n <= 10 ? "queued" : n <= 14 ? "todo" : "done";
-function world() {
+const stateOf = (n: number) => n <= 2 || n === 5 ? "running" : n <= 4 ? "ready" : n <= 13 ? "queued" : n <= 16 ? "todo" : "done";
+function world(withAutomations = false) {
   spacesList = []; terms = [];
   const projects: any = {}, lists: any[] = [];
   for (let i = 0; i < SPACES; i++) {
@@ -54,7 +55,7 @@ function world() {
         ready_at: ago(500), needs_since: n === 5 ? ago(10) : undefined, attention: n === 5 ? "which layout?" : undefined,
         done_at: done ? ago(n % 2 ? 60 : 9000) : 0, archived: done && n % 3 === 0 ? ago(100) : undefined };
     });
-    lists.push({ machine: null, folder, slug: "p" + i, prefix: "S" + i, name: "shop-" + i, slots: 3, automations: [], tasks });
+    lists.push({ machine: null, folder, slug: "p" + i, prefix: "S" + i, name: "shop-" + i, slots: 3, automations: i || !withAutomations ? [] : automations, tasks });
   }
   return { lists, projects: JSON.stringify({ version: 1, projects }) };
 }
@@ -62,10 +63,10 @@ const all = () => world().lists.flatMap((l) => l.tasks.map((x: any) => ({ ...x, 
 // the rows one view shows of a status, whatever it cuts
 const DONE = all().filter((x) => x.state === "done" && !x.archived).length, ARCHIVED = all().filter((x) => x.archived).length;
 
-function panel(o: { group?: string; view?: string; scope?: string; filter?: string; q?: string; pinned?: boolean; archived?: boolean; shut?: string[] } = {}) {
+function panel(o: { group?: string; view?: string; scope?: string; filter?: string; q?: string; pinned?: boolean; archived?: boolean; shut?: string[]; automations?: boolean } = {}) {
   shown = { "tasks.view": o.view ?? "list", "tasks.scope": o.scope ?? "", "tasks.group": o.group ?? "you",
     "tasks.pinned": o.pinned ? all().filter((x) => x.id > 20).map((x) => x.key) : [] };
-  const { lists, projects } = world();
+  const { lists, projects } = world(o.automations);
   const t: any = new Tasks();
   t.init({}, cx);
   t.lists = lists; t.ready = true; t.projectsText = projects; t.width = 360; t.height = 800;
@@ -80,10 +81,13 @@ function draw(t: any) { built.length = 0; drawn = []; t.render(cx); return drawn
 const words = (e: any) => { const out: string[] = []; const walk = (x: any) => (typeof x === "string" ? out.push(x) : x?.kids?.forEach(walk)); walk(e); return out; };
 const texts = () => built.flatMap((e: any) => e.kids.filter((k: any) => typeof k === "string"));
 const click = (t: any, id: string) => { handler(byId(id)!, "on_click")!({}, cx); return draw(t); };
+// (a waiting one's row under Waits on you is its Needs-you item's, keyed by its terminal)
 const rowOf = (l: number, n: number) => drawn.some((id) => new RegExp(`/dev/shop-${l}#${n}$`).test(id));
+const waiting = () => Array.from({ length: SPACES }, (_, l) => rowOf(l, 5) || drawn.some((id) => id.startsWith("need-") && id.includes(`w-${l}-5`))).every(Boolean);
 // every task that needs the person, is ready or is working has its row (a waiting one's under Waits on you)
 const nothingHidden = () => {
   for (let l = 0; l < SPACES; l++) for (const n of [1, 2, 3, 4]) expect(rowOf(l, n)).toBe(true);
+  expect(waiting()).toBe(true);
 };
 
 beforeEach(() => { shown = {}; asked = {}; });
@@ -104,7 +108,7 @@ describe("a bounded number of rows in every view", () => {
     ["the Working chip", { filter: "working" }, 25],
     ["the Queued chip", { filter: "queued" }, 45],
     ["the Done chip", { filter: "done" }, 45],
-    ["pinned", { pinned: true }, 80],
+    ["pinned", { pinned: true }, 100],
     ["pinned, by status", { group: "status", pinned: true }, 100],
     ["Archived", { archived: true }, 45],
   ];
@@ -125,9 +129,9 @@ describe("a bounded number of rows in every view", () => {
     panel({ group: "status" });
     const open = drawn.length;
     panel({ group: "status", shut: ["queued", "done"] });
-    expect(open - drawn.length).toBe(25 + 5);
+    expect(open - drawn.length).toBe(30 + 5);
     expect(words(byId("head-done"))).toContain(String(DONE));
-    expect(words(byId("head-queued"))).toContain(String(5 * SPACES));
+    expect(words(byId("head-queued"))).toContain(String(8 * SPACES));
   });
 
   test("headings and chips count every task, drawn or not", () => {
@@ -144,9 +148,9 @@ describe("a bounded number of rows in every view", () => {
     expect(drawn.length).toBe(15 + 30); // Waits on you's, then a page
     expect(words(byId("more-filter-done"))).toEqual([`Show ${DONE - 30} more`]);
     let n = drawn.length;
-    while (words(byId("more-filter-done"))[0] !== "Show less") n = click(t, "more-filter-done");
+    while (byId("more-filter-done")) n = click(t, "more-filter-done");
     expect(n).toBe(15 + DONE);
-    expect(click(t, "more-filter-done")).toBe(15 + 30);
+    expect(click(t, "less-filter-done")).toBe(15 + 30);
   });
 
   test("a group's Show N more opens its Done ones, then pages them", () => {
@@ -156,6 +160,33 @@ describe("a bounded number of rows in every view", () => {
     expect(click(t, "more-done")).toBe(before + 25);
     expect(words(byId("more-done"))).toEqual([`Show ${DONE - 30} more`]);
     expect(click(t, "more-done")).toBe(before + 55);
+  });
+
+  test("Next, Done today and Automations page too", () => {
+    const t = panel({ automations: true });
+    const before = drawn.length;
+    expect(words(byId("more-next"))).toEqual(["Show 10 more"]);
+    expect(click(t, "more-next")).toBe(before + 10);
+    expect(words(byId("more-automations"))).toEqual(["Show 10 more"]);
+    expect(click(t, "more-automations")).toBe(before + 20);
+    const today = panel({ shut: ["project-done:"] });
+    expect(byId("more-today")).toBeDefined();
+    expect(click(today, "more-today")).toBeGreaterThan(before);
+  });
+
+  test("opened Done has Show less beside Show N more", () => {
+    const t = panel({ group: "status" });
+    const before = drawn.length;
+    click(t, "more-done");
+    expect(words(byId("less-done"))).toEqual(["Show less"]);
+    expect(click(t, "less-done")).toBe(before);
+  });
+
+  test("all parts together are bounded, however many", () => {
+    const t = panel({ group: "space", q: "task" });
+    expect(drawn.length).toBeLessThanOrEqual(15 + 150 + 25);
+    t.lists = [...t.lists, ...t.lists.map((l: any, i: number) => ({ ...l, folder: l.folder + "-2", slug: "q" + i, tasks: l.tasks.filter((x: any) => x.state === "done") }))];
+    expect(draw(t)).toBeLessThanOrEqual(15 + 150 + 25);
   });
 
   test("the task just added shows, however far down its list", () => {
@@ -188,6 +219,17 @@ describe("a render Herdr cut off", () => {
       expect(lean).toBeLessThan(full);
       expect(lean).toBeLessThanOrEqual(15 + 10 + 48); // what's never cut, then the lean rows of all parts
     }
+  });
+
+  test("what was opened is not drawn again by itself after a cut", () => {
+    const t = panel({ filter: "done" });
+    const one = drawn.length;
+    click(t, "more-filter-done");
+    click(t, "more-filter-done");
+    cut(t);
+    t.leanUntil = 0;
+    expect(draw(t)).toBe(one);
+    expect(t.cuts).toBe(0); // and the next cut redraws by itself again
   });
 
   test("cut again, it draws fewer still; after a while, everything again", () => {
