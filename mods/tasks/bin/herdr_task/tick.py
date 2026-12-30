@@ -17,7 +17,7 @@ from .agents import (
 from .provider import nudge, provider_cut, provider_error, PROVIDER_WAITS, REASON_SLEPT
 from .sessions import find_lost_logs, refresh_sessions, session_of
 from .github import (CHECKS_STUCK, checks_stuck, stuck_words, already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
-                     pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
+                     keep_unsaid, pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
 from .launch import default_space, end_rest, settle_start, track
 from . import archive_file, copies, store
 from .archive_file import ending, lost_log
@@ -160,6 +160,7 @@ def facts(s, t, report):
         v = pr_view(t)
         if not v:
             return
+        v = keep_unsaid(pr, v)
         note_checks(s, t, v)
         # #1106: its Accept card then says Accept, not "Accept and merge" (proof.evidence)
         if v.get("state") == "CLOSED":

@@ -607,6 +607,31 @@ def merge_checks(task, v):
     return out
 
 
+def keep_unsaid(pr, v):
+    """SF-297: GitHub answers mergeable UNKNOWN for a while each time the base moves: that isn't "no conflict". What it
+    last said of this head commit (conflicting, behind) stands in v until it says otherwise, so the Needs you line, the
+    wait and the news don't go and come back. Kept in pr["unmergeable"]."""
+    head = v.get("headRefOid")
+    if v.get("state") != "OPEN" or not head:
+        return v
+    kept = pr.get("unmergeable") or {}
+    kept = dict(kept) if kept.get("head") == head else {"head": head}
+    for key, word, bad, unsaid in (("mergeable", "conflict", "CONFLICTING", ("", "UNKNOWN")),
+                                   ("mergeStateStatus", "behind", "BEHIND", ("", "UNKNOWN", "DIRTY"))):
+        said = v.get(key) or ""
+        if said == bad:
+            kept[word] = True
+        elif said not in unsaid:
+            kept.pop(word, None)
+        elif kept.get(word) and said != "DIRTY":
+            v = {**v, key: bad}
+    if len(kept) > 1:
+        pr["unmergeable"] = kept
+    else:
+        pr.pop("unmergeable", None)
+    return v
+
+
 def pr_pending(v):
     if v.get("runs_pending"):
         return True

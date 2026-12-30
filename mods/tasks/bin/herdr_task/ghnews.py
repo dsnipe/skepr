@@ -113,7 +113,8 @@ def pr_news(s, t, v, report):
         failed = []
     head = v.get("headRefOid") or ""
     mark = f"{head}:" + ",".join(sorted(c.get("name") or c.get("context") or "check" for c in failed)) if failed else None
-    # A conflict with its base goes back to its agent too (SHEP-175), once per commit.
+    # A conflict with its base goes back to its agent too (SHEP-175), once per commit: the marks told at this head
+    # stay until GitHub says otherwise in words (SF-297: UNKNOWN, or no answer, after the base moved says nothing).
     conflict = (f"{head}:conflict" if v.get("mergeable") == "CONFLICTING"
                 else f"{head}:behind" if v.get("mergeStateStatus") == "BEHIND" else None)
     # #1174: the merge queue dropped it at this commit, its merge group failed: back to its agent to merge
@@ -121,16 +122,25 @@ def pr_news(s, t, v, report):
     out = t.get("queue_out") or {}
     if not conflict and out.get("head") and out["head"] == head:
         conflict = f"{head}:queue"
+    told = w.get("conflict") or []
+    told = [m for m in ([told] if isinstance(told, str) else told) if not head or m.startswith(f"{head}:")]
+    if v.get("mergeable") == "MERGEABLE":
+        told = [m for m in told if not m.endswith(":conflict")]
+    if v.get("mergeStateStatus") not in (None, "", "UNKNOWN", "BEHIND", "DIRTY"):
+        told = [m for m in told if not m.endswith(":behind")]
+    w["conflict"] = told
     # A new failure or conflict goes to its agent at once: the task stays Working, never Needs you first.
-    new = (mark and mark != w.get("failed")) or (conflict and conflict != w.get("conflict"))
+    news_conflict = conflict if conflict and conflict not in told else None
+    new = (mark and mark != w.get("failed")) or news_conflict
     if (now() - (w.get("checked") or 0) < PR_NEWS_EVERY and not new) or not resting(s, t):
         pr["watch"] = w
         return
     w["checked"] = now()
     s.dirty = True
-    news_conflict = conflict if conflict and conflict != w.get("conflict") else None
-    w["conflict"] = conflict
-    green = bool(checks) and not failed and all((c.get("conclusion") or c.get("state") or "").upper() in ("SUCCESS", "NEUTRAL", "SKIPPED") for c in checks)
+    if news_conflict:
+        w["conflict"] = told + [news_conflict]
+    # Not when optional checks were left out (merge_checks()): one of them may be the failure already told.
+    green = bool(checks) and not v.get("optional_checks") and not failed and all((c.get("conclusion") or c.get("state") or "").upper() in ("SUCCESS", "NEUTRAL", "SKIPPED") for c in checks)
     news_checks = failed if mark and mark != w.get("failed") else []
     w["failed"] = mark or (None if green else w.get("failed"))
     all_c = pr_comments(pr["repo"], pr["number"])
