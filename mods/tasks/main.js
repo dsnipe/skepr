@@ -79,10 +79,13 @@ const NEVER_CUT = new Set(["needs", "ready", "merging", "working"]);
 const USUAL_WEEK = USUAL_DAYS * 86400000; // the window core/project-view.js's usualTime reads
 const DONE_SHOWN = 5; // Done rows a group shows before "Show N more"
 const NOTHING_NOW = "Nothing running or queued. Later work is in Plan.";
-// A time in seconds or ms is today.
-const isToday = (at) => Boolean(at) && new Date(at * (at < 1e12 ? 1000 : 1)).toDateString() === new Date().toDateString();
 // The row of a question nothing holds a card for any more: its agent waits in its own terminal (SF-36, T6).
 const IN_TERMINAL = "Answer in the terminal";
+// The states whose place() comes from the task alone: no agent, helper or clock changes it.
+const STILL = new Set(["todo", "queued", "scheduled", "done"]);
+const byDone = order("done");
+// What names each space and says where it is: what was kept by space is made again when it changes.
+const spacesSig = () => spaces().map((s) => `${s.id}\n${s.name}\n${s.folder}\n${s.machine}`).join("\n");
 // The kinds a Waits on you > Answer row answers in place; an answered row stays out this long, until its agent moves on.
 const ANSWERABLE = new Set(["question", "permission", "plan", "reply", "review", "terminal", "board"]);
 // Task ids in monospace, small and dim at the start of a row's second line (Herdr ships JetBrains Mono).
@@ -392,10 +395,53 @@ export default class Tasks extends View {
     return this.frame ? (this.frame.machines ??= machines()) : machines();
   }
 
-  // Every loaded task found by what names it, once a render: a wait's row asks by ref, by agent or by key, and scanning
-  // the lists for each made a render's work grow with waits times tasks (SF-40).
+  // What the lists alone say, kept until they are read again (SF-300: a load makes new lists, a list's tasks never change
+  // in place). A render follows every change of a terminal, and most tasks are done or archived: placing them all again
+  // each time was what Herdr cut off. order: every task not archived, a task whose place nothing live changes (STILL)
+  // placed already; shelf: the archived ones, the latest first, and by ref (refs) and by task label (labels).
+  kept() {
+    if (this.keptMemo?.lists === this.lists) return this.keptMemo;
+    const orderAll = [], shelf = [], refs = new Map(), labels = new Map(), counted = new Set();
+    for (const list of this.lists) for (const task of list.tasks) {
+      if (!STILL.has(task.state)) { orderAll.push({ list, task }); continue; }
+      const p = this.place(list, task);
+      p.kept = true; // lives as long as the lists: its entry may be kept (entry())
+      refs.set(`${list.machine ?? ""}:${list.folder}:${refOf(list, task)}`, p);
+      if (task.archived && task.state === "done") {
+        const label = `${list.slug}#${task.id}`;
+        shelf.push(p);
+        if (!labels.has(label)) labels.set(label, []);
+        labels.get(label).push(p);
+        continue;
+      }
+      // a done task counts for nothing in a project's numbers, only that its space has tasks: one a space says that
+      if (task.state === "done") {
+        const where = `${list.machine ?? ""}:${list.folder}:${task.space ?? ""}`;
+        if (counted.has(where)) p.again = true; else counted.add(where);
+      }
+      orderAll.push(p);
+    }
+    shelf.sort((a, b) => (b.task.archived ?? 0) - (a.task.archived ?? 0));
+    // the done ones among the others, the latest first, so a render only sees that they are in order
+    const done = orderAll.filter((p) => p.section === "done").sort(byDone);
+    let next = 0;
+    const order = orderAll.map((p) => (p.section === "done" ? done[next++] : p));
+    return (this.keptMemo = { lists: this.lists, order, shelf, refs, labels, goalsOn: goalsShow(this.lists.flatMap((l) => l.tasks)) });
+  }
+
+  // The archived tasks that match, kept while the tasks and what narrows them stay (name: which narrowing).
+  narrowed(name, items, sig, fits) {
+    const memo = (this.narrowMemo ??= {}), k = memo[name];
+    if (k && k.items === items && k.sig === sig) return k.out;
+    const out = items.filter(fits);
+    memo[name] = { items, sig, out };
+    return out;
+  }
+
+  // Every loaded task found by what names it, kept until the lists change: a wait's row asks by ref, by agent or by key,
+  // and scanning the lists for each made a render's work grow with waits times tasks (SF-40).
   index() {
-    if (this.frame?.index) return this.frame.index;
+    if (this.indexMemo?.lists === this.lists) return this.indexMemo.ix;
     const at = (machine, folder) => `${machine ?? ""}:${folder}`;
     const ix = { lists: new Map(), refs: new Map(), slugs: new Map(), keys: new Map(), listOfTask: new Map() };
     for (const list of this.lists) {
@@ -407,7 +453,7 @@ export default class Tasks extends View {
         ix.listOfTask.set(task, list);
       }
     }
-    if (this.frame) this.frame.index = ix;
+    this.indexMemo = { lists: this.lists, ix };
     return ix;
   }
 
@@ -453,12 +499,18 @@ export default class Tasks extends View {
   // The usual time of a project (SF-73): the median of its last done tasks. Only the Done ones of the last week are read from
   // the archived tasks (not an entry each), and the answer is kept until the lists change (SF-124).
   usualOf(scoped, shelved) {
-    const week = Date.now() - USUAL_WEEK;
-    const gone = shelved.filter(({ task: x }) => x.state === "done" && (x.done_at ?? 0) > week);
-    let sum = 0;
+    const week = Date.now() - USUAL_WEEK, minute = Math.floor(Date.now() / 60000);
+    // the archived ones are read once a minute, or when they are others
+    if (this.recent?.of !== shelved || this.recent.minute !== minute) {
+      const gone = shelved.filter(({ task: x }) => x.state === "done" && (x.done_at ?? 0) > week);
+      let sum = 0;
+      for (const { task: x } of gone) sum += (x.done_at || 0) + (x.started || 0) + (x.first_ready_at || 0) + (x.ready_at || 0);
+      this.recent = { of: shelved, minute, gone, sum };
+    }
+    const { gone } = this.recent;
+    let sum = this.recent.sum;
     for (const e of scoped) if (e.state === "done") sum += (e.doneAt || 0) + (e.startedAt || 0) + (e.firstReadyAt || 0) + (e.readyAt || 0);
-    for (const { task: x } of gone) sum += (x.done_at || 0) + (x.started || 0) + (x.first_ready_at || 0) + (x.ready_at || 0);
-    const key = `${scoped.length}:${shelved.length}:${gone.length}:${sum}:${Math.floor(Date.now() / 60000)}`;
+    const key = `${scoped.length}:${shelved.length}:${gone.length}:${sum}:${minute}`;
     if (this.usualMemo?.key === key) return this.usualMemo.value;
     const value = usualTime([...scoped, ...gone.map(({ task: x }) => ({ state: x.state, startedAt: x.started ?? 0, firstReadyAt: x.first_ready_at ?? 0, readyAt: x.ready_at ?? 0, doneAt: x.done_at ?? 0 }))]);
     this.usualMemo = { key, value };
@@ -578,29 +630,50 @@ export default class Tasks extends View {
       }
     }
     if (this.pick && this.pick.was !== this.pickState()) this.pick = null;
-    this.goalsOn = goalsShow(this.lists.flatMap((l) => l.tasks));
+    const asRead = this.kept();
+    this.goalsOn = asRead.goalsOn;
     this.wantView(cx);
     // This space: the shown space's only; not for a jump (the Plan, a call) while its words are still in the search field.
     const here = this.here && !this.turnWant && !this.turnHeld() && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
-    let placed = this.lists.flatMap((l) => l.tasks.map((task) => this.place(l, task)));
-    const picks = this.pick ? this.picksOf(placed) : null; // before This space and archiving: a picked task shows anyway
-    // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
-    const truth = new Map(placed.map((p) => [`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`, p]));
-    if (here) placed = placed.filter((p) => inSpace(here, { machine: p.list.machine ?? null, folder: p.list.folder, space: p.task.space }, spaces()));
+    // (near: the ones placed now, found by ref; the others are in the lists' own refs)
+    const refKey = (p) => `${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`;
+    const near = new Map();
+    let placed = asRead.order.map((x) => {
+      if (x.live) return x;
+      const p = this.place(x.list, x.task);
+      near.set(refKey(p), p);
+      return p;
+    });
     // Archived tasks (herdr-task: Done ones archive themselves after a while) leave every list and
-    // count: only the Archived view and a search show them, the latest archived first.
-    const archived = placed.filter((p) => this.shelved(p)).sort((a, b) => (b.task.archived ?? 0) - (a.task.archived ?? 0));
-    const gone = new Set(archived);
-    placed = placed.filter((p) => !gone.has(p));
+    // count: only the Archived view and a search show them, the latest archived first. One whose agent is at it again is
+    // back (shelved()): only those with a terminal of their own are asked.
+    const back = new Set();
+    for (const label of this.liveNow().byTask.keys()) for (const p of asRead.labels.get(label) ?? []) if (!this.shelved(p)) back.add(p);
+    let archived = back.size ? asRead.shelf.filter((p) => !back.has(p)) : asRead.shelf;
+    placed.push(...back);
+    const picks = this.pick ? this.picksOf([...placed, ...archived]) : null; // before This space: a picked task shows anyway
+    // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
+    for (const p of back) near.set(refKey(p), p);
+    const all = placed.slice(); // before This space
+    const truth = { get: (k) => near.get(k) ?? asRead.refs.get(k) };
+    // what names a space and where it is, for the archived ones kept narrowed
+    const spacesNow = here || shared("tasks.scope") ? spacesSig() : "";
+    if (here) {
+      const fits = (p) => inSpace(here, { machine: p.list.machine ?? null, folder: p.list.folder, space: p.task.space }, spaces());
+      placed = placed.filter(fits);
+      archived = this.narrowed("here", archived, `${here.id}\n${spacesNow}`, fits);
+    }
     this.prunePins(placed, cx);
     // The scope menu (SF-39): a project's (a space's, with none) tasks only, waits and summary included.
     const entries = placed.map((p) => this.entry(p));
+    // what the projects' numbers are counted from: not every done task (p.again)
+    const tally = entries.filter((_, i) => !placed[i].again);
     this.lastPlaced = placed;
     const text = this.projectsText, addon = addonOn("projects");
     this.unblocked = unblocks(entries);
     // and the spaces in no project that fold into "No project" (SF-41), from every task
     const picked = splitScope(shared("tasks.scope"));
-    const { scope, fold: loose } = scopeOf(picked.bucket, entries, text, addon);
+    const { scope, fold: loose } = scopeOf(picked.bucket, tally, text, addon);
     this.scope = scope;
     this.loose = loose;
     // (core/plan-view.js asks with a list's name: the task's own space names it, SF-284)
@@ -630,7 +703,10 @@ export default class Tasks extends View {
     // Needs you: asks, stuck agents, problems, failed automations (a task ready to merge is in Ready).
     // a row answered here leaves at once, not when the list hears of it (SF-37)
     // each task once (waits-list.js, the sidebar's count too)
-    let inbox = waitsRows({ placed: [...truth.values()], inbox: holdingItems(needs(), truth).filter((x) => !this.justAnswered(x.key, x.at)), terminals: this.liveNow().terminals }).items;
+    const holding = holdingItems(needs(), truth).filter((x) => !this.justAnswered(x.key, x.at));
+    // (of the archived tasks, only those an item names)
+    const named = holding.map((x) => x.ref && x.folder && `${x.machine ?? ""}:${x.folder}:${x.ref}`).filter((k) => k && !near.has(k)).map((k) => asRead.refs.get(k)).filter((p) => p && p.task.archived);
+    let inbox = waitsRows({ placed: [...all, ...named], inbox: holding, terminals: this.liveNow().terminals }).items;
     if (here) inbox = inbox.filter((x) => this.needHere(here, x));
     const waiting = inbox; // every project's, for the scope menu's "2 wait"
     if (scope) inbox = inbox.filter((x) => wanted(this.needEntry(x, truth)));
@@ -644,7 +720,9 @@ export default class Tasks extends View {
     }
     // an archived task is placed by a light entry: its space, folder and goal, nothing else made (SF-73)
     const shelfIn = scope || goalFilter ? (p) => wanted({ space: p.task.space ?? null, folder: p.list.folder, name: placeName(p.list, p.task.space), goal: goalKey(p.task.goal) }) : () => true;
-    const found = archived.filter((p) => shelfIn(p) && (!q || this.found(p, q)));
+    const inShelf = scope || goalFilter
+      ? this.narrowed("scope", archived, [scope, goalFilter, text, addon, loose ? [...loose].sort().join() : "", spacesNow].join("\n"), shelfIn) : archived;
+    const found = q ? inShelf.filter((p) => this.found(p, q)) : inShelf;
     // Pinned (the person's pins, shared "tasks.pinned"): at the top of the grouped list, and in no
     // other group there, Needs you included (its item for a pinned task shows as that task's row).
     const pinSet = this.pins();
@@ -681,7 +759,11 @@ export default class Tasks extends View {
     const needRows = needList.map((n) => n.row);
     // Each status's tasks, in its order (Done newest first), and the automations.
     const tasksOf = {};
-    for (const s of ORDER.slice(1, -1)) tasksOf[s] = sorted(placed.filter((p) => p.section === s));
+    for (const s of ORDER.slice(1, -1)) {
+      const ps = placed.filter((p) => p.section === s);
+      // (the done ones come in order from kept(), unless what is shown was put together otherwise)
+      tasksOf[s] = s === "done" && ps.every((p, i) => !i || byDone(ps[i - 1], p) <= 0) ? ps : sorted(ps);
+    }
     const autos = lists.flatMap((l) => (l.automations ?? []).filter((a) => !q || matches(q, a.title, placeName(l, a.space), l.name, l.machine))
       .filter((a) => !here || inSpace(here, { machine: l.machine ?? null, folder: l.folder, space: a.space }, spaces()))
       .filter((a) => !goalFilter && (!scope || bucket({ space: a.space ?? null, folder: l.folder, name: placeName(l, a.space) }) === scope))
@@ -717,7 +799,7 @@ export default class Tasks extends View {
     }
     // The projects at work, every one whatever is picked (their rings never move), with what waits on the person in each.
     const stray = everywhere.filter((p) => p.section === "needs" && !inNeeds(p) && !this.justAnswered(taskKey(p.list, p.task), p.task.needs_since));
-    const live = this.liveBuckets(entries, waiting, stray, truth, bucket, text, addon, loose);
+    const live = this.liveBuckets(entries, tally, waiting, stray, truth, bucket, text, addon, loose);
     // The picked project's last task done or gone (it was at work, now isn't): every project again, still the list, and
     // the pinned rows stay where they are.
     if (scope && this.liveKeys.includes(scope) && !live.some((b) => b.key === scope)) cx.timer.after(0, () => { if ((splitScope(shared("tasks.scope")).bucket) === scope) this.setScope(""); });
@@ -822,7 +904,7 @@ export default class Tasks extends View {
       // the panel is a part of the window's one sheet, no card of its own
       // The panel's keys, wherever in it the keyboard is (the list, a view button, a ring); the search field keeps its own.
       .on_key_down((e, cx) => this.onKey(e, cx, view))
-      .child(this.header(scope, everywhere.map((p) => this.entry(p)), waiting.map((x) => this.needEntry(x, truth)), scoped, t, goals, goalFilter, by, view))
+      .child(this.header(scope, tally, waiting.map((x) => this.needEntry(x, truth)), scoped, t, goals, goalFilter, by, view))
       // Waits on you: always right under the header, in both views and every scope, outside the scroll area (SF-87); its
       // rows right under it, the strip or the projects below them (SF-88).
       .child(this.waitsBar(waits.items, wkey, expanded, t, lastAnswer(scoped)))
@@ -1145,10 +1227,21 @@ export default class Tasks extends View {
 
   // A task as panel-summary.js counts it, made once a render: it is asked for every task, several times over (SF-40).
   entry(p) {
-    const made = this.frame ? (this.frame.entries ??= new Map()) : null;
+    const made = this.frame ? (p.kept ? this.stillEntries() : (this.frame.entries ??= new Map())) : null;
     let e = made?.get(p);
     if (!e) made?.set(p, (e = this.makeEntry(p)));
     return e;
+  }
+
+  // The entries of the tasks nothing live changes (kept()), kept with the lists (kept()): made again only when the day or
+  // what names and colours a space changed. A closed Done group then costs a render no entry at all (SF-300).
+  stillEntries() {
+    if (this.frame.still) return this.frame.still;
+    const asRead = this.kept();
+    this.isToday(1); // the day's two ends
+    const sig = [this.frame.day[0], spacesSig(), JSON.stringify(this.colours())].join("\n");
+    if (asRead.entrySig !== sig) { asRead.entrySig = sig; asRead.entries = new Map(); }
+    return (this.frame.still = asRead.entries);
   }
 
   // The spaces' colours, once a render: each shared() is a copy from Herdr, and every task's entry asks.
@@ -1157,12 +1250,25 @@ export default class Tasks extends View {
     return (this.frame.colours ??= shared("space.colors") ?? {});
   }
 
-  // A list's tasks by their number, once a render.
+  // A list's tasks by their number, made once for a list as read.
   byNumber(list) {
-    if (!this.frame) return tasksById(list);
-    const made = (this.frame.byNumber ??= new Map());
+    const made = (this.numbers ??= new WeakMap());
     if (!made.has(list)) made.set(list, tasksById(list));
     return made.get(list);
+  }
+
+  // Whether a time is today. The day's two ends are found once a render, not two dates made for every done task.
+  isToday(at) {
+    if (!at) return false;
+    let day = this.frame?.day;
+    if (!day) {
+      const from = new Date(); from.setHours(0, 0, 0, 0);
+      const to = new Date(from); to.setDate(to.getDate() + 1);
+      day = [from.getTime(), to.getTime()];
+      if (this.frame) this.frame.day = day;
+    }
+    const ms = at < 1e12 ? at * 1000 : at;
+    return ms >= day[0] && ms < day[1];
   }
 
   makeEntry(p) {
@@ -1171,7 +1277,7 @@ export default class Tasks extends View {
     return { id: `${m}:${refOf(list, task)}`, list: `${m}:${list.folder}`, space: task.space ?? null, folder: list.folder, name: own.name,
       colour: spaceColour(this.colours()?.[own.id]),
       state: task.state, priority: priorityOf(task.priority), holds: task.state === "running" && p.live.length > 0, held: task.held ?? null, after: task.state === "done" ? [] : afterIds(list, task, list.machine, this.byNumber(list)), slots: list.slots ?? null,
-      goal: goalKey(task.goal), doneToday: task.state === "done" && isToday(task.done_at), answeredAt: task.answered_at ?? 0, merging: p.section === "merging", readyIn: readyIn(p),
+      goal: goalKey(task.goal), doneToday: task.state === "done" && this.isToday(task.done_at), answeredAt: task.answered_at ?? 0, merging: p.section === "merging", readyIn: readyIn(p),
       position: task.position ?? 0, queuedAt: task.queued_at ?? 0, startsAt: task.scheduled_for ?? 0, startedAt: task.started ?? 0, reopenedAt: task.reopened_at ?? 0,
       firstReadyAt: task.first_ready_at ?? 0, readyAt: task.ready_at ?? 0, doneAt: task.done_at ?? 0 };
   }
@@ -1491,14 +1597,16 @@ export default class Tasks extends View {
   // waiting on the person. Each with how many of its waits are to answer (answer) and its tasks' usual prefix.
   // What waits in each counts as the pinned row does: Needs you's items and the tasks whose own state needs the person
   // (stray), "to answer" for the Answer section's kinds, "stuck" for the rest; ready tasks are the buckets' own.
-  liveBuckets(entries, waiting, stray, truth, bucket, text, addon, loose) {
+  liveBuckets(entries, tally, waiting, stray, truth, bucket, text, addon, loose) {
     const answer = new Map(), stuck = new Map(), mine = new Map();
     const count = (k, kind) => { const m = sectionOf(kind) === "answer" ? answer : stuck; m.set(k, (m.get(k) ?? 0) + 1); };
     for (const x of waiting) count(bucket(this.needEntry(x, truth)), this.waitOf(x).kind);
     for (const p of stray) count(bucket(this.entry(p)), kindOfNeeds(p.needs, p.why));
-    for (const e of entries) { const k = bucket(e); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(e); }
-    return buckets(entries, text, { dark: settings()?.dark !== false, on: addon, fold: loose })
-      .filter((b) => lineShows(b) || answer.get(b.key) || stuck.get(b.key))
+    const shown = buckets(tally, text, { dark: settings()?.dark !== false, on: addon, fold: loose })
+      .filter((b) => lineShows(b) || answer.get(b.key) || stuck.get(b.key));
+    // the tasks' usual prefix is read from every one, only where something is at work
+    if (shown.length) for (const e of entries) { const k = bucket(e); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(e); }
+    return shown
       .map((b) => ({ ...b, answer: answer.get(b.key) ?? 0, stuck: stuck.get(b.key) ?? 0, prefix: prefixOf(mine.get(b.key) ?? []) }));
   }
 

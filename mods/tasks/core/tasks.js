@@ -337,8 +337,8 @@ export function holdingItems(items, truth) {
 
 // The queued tasks of its list that get a slot before this one (herdr-task's "position", else as they joined): not
 // those held by another task.
-// The queued tasks not held by another are found once per byId (the caller's per-list map, made again with each render:
-// SF-127), not once per queued task asking.
+// The queued tasks not held by another are found once per byId (the caller's per-list map, made again when the list may
+// have changed: SF-127), not once per queued task asking.
 const FREE_QUEUED = new WeakMap();
 const orderKey = (t) => [t.position ?? Infinity, t.queued_at ?? 0, t.id];
 const orderBefore = (a, b) => { const x = orderKey(a), y = orderKey(b); const i = x.findIndex((v, k) => v !== y[k]); return i >= 0 && x[i] < y[i]; };

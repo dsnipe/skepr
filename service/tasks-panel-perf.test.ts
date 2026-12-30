@@ -154,6 +154,8 @@ function withGoals(t: any, nGoals: number) {
   });
   t.view = { here: "", configured: true, runs_here: true, projects, goals };
   t.viewAt = Date.now();
+  t.lists = [...t.lists]; // (the tasks changed in place: a load makes new lists)
+  t.render(cx); // what else the new lists make is made here, not counted with the goals
   t.goalsMade = null; t.goalsRuns = 0;
 }
 

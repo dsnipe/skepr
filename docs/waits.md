@@ -6,7 +6,10 @@ What waits on the person, in the Tasks panel (window and web) and in `herdr-task
 
 **Render time.** Herdr gives a window render about 50 ms, then shows the last one that worked. What a render reads is made once a
 render (a task's entry, a list's tasks by number, Herdr's machines), never once a row; `service/tasks-render.test.ts` fails when the
-work grows faster than the tasks, and `TASKS_BENCH=1 bun test service/tasks-render.test.ts` prints the times.
+work grows faster than the tasks, and `TASKS_BENCH=1 bun test service/tasks-render.test.ts` prints the times. A render follows
+every change of a terminal, so what the lists alone say is kept until they are read again: where each task not started, done or
+archived goes, its entry (made again when the day or a space's name or colour changes) and the lists by number
+(`service/tasks-kept.test.ts`).
 
 Tasks is minimal by default: **Waits on you**, then a summary of a few lines; the rest opens on a click. The web
 app's side column does so; the phone keeps its earlier layout. The window has two views instead
