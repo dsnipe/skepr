@@ -78,7 +78,7 @@ export class AskCards {
       ...(long ? [linkCtl(`ask-all-${id}`, open ? "Show less" : "Show all", () => { if (open) this.open.delete(id); else this.open.add(id); })] : []),
       ...(opts.terminal !== false ? [this.terminalLink(ask)] : []), this.dismissLink(ask)];
     const out = [headStrip({ who: opts.who, links }), { key: "title", kind: "title", text: w.title }];
-    if (w.detail) out.push({ key: "detail", kind: "detail", lines: w.detail.split("\n"), clip: opts.scroll ? opts.scroll.room : long && !open ? SHORT : null,
+    if (w.detail) out.push({ key: "detail", kind: "detail", source: (w.kind === "plan" || w.kind === "question") && opts.source ? { ...opts.source, id } : undefined, lines: w.detail.split("\n"), clip: opts.scroll ? opts.scroll.room : long && !open ? SHORT : null,
       ...(opts.scroll ? { scroll: opts.scroll.handle, onScroll: opts.scroll.on, onLine: opts.scroll.line } : {}) });
     if (w.cut) out.push({ key: "cut", kind: "text", tone: "dim", text: "Some of it is too long for the chat; the terminal shows it all." });
     if (w.kind === "question") {
@@ -328,7 +328,7 @@ export class AskCards {
       });
     } else {
       const qq = w.questions[step];
-      out.push({ key: `q${step}`, kind: "title", text: qq.text });
+      out.push({ key: `q${step}`, kind: "title", source: opts.source && { ...opts.source, id }, text: qq.text });
       if (qq.multi) out.push({ key: `multi${step}`, kind: "text", tone: "dim", gap: 2, text: "Pick any that apply." });
       qq.options.forEach((o, k) => out.push({ key: `q${step}-${k}`, kind: "option", gap: k ? 2 : 6, on: q.picks[step].has(k), multi: qq.multi,
         label: o.name, desc: o.description, tag: o.recommended ? "Recommended" : null, cur: q.nav[step] && q.cur[step] === k, fn: () => this.pick(ask, step, k) }));

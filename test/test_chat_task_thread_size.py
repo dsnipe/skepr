@@ -19,6 +19,12 @@ class TaskThreadTextSize(unittest.TestCase):
         src = (PANEL.parent / "main.js").read_text()
         self.assertIn('.id("chat").size_full().bg(t.background).text_color(t.foreground).text_size(this.thread ? TEXT.body : 13)', src)
 
+    def test_brief_uses_the_shared_link_handler_with_its_task_source(self):
+        src = PANEL.read_text()
+        self.assertIn('import { linkedMarkdown } from "./file-links.js"', src)
+        self.assertIn('linkedMarkdown("task-brief-text", literal(v.brief), this.shownBrief)', src)
+        self.assertIn('next = { view: briefView(shown), machine, folder: shown.worktree || rec?.worktree || folder }', src)
+
 
 if __name__ == "__main__":
     unittest.main()

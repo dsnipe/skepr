@@ -7,6 +7,7 @@ import { enterHint, sendsNow } from '@client/enter.ts'
 import { field, LinkButton, Primary, TextBox } from '@client/ui.tsx'
 import type { Need, Task } from '@shared/types.ts'
 import clsx from 'clsx'
+import { MarkdownWords } from '@plugins/chat/markdown.tsx'
 
 export type WaitWords = { text?: string; source?: string; suggest?: string; rounds?: { used: number; of: number }; findings?: string; want?: string; browser?: boolean }
 type Says = { rule: string; head: string; findings: string; text: string; from: string; suggest: string; chip: string; whole: string }
@@ -26,8 +27,8 @@ export function answerOf(kind: string, words: string, suggest: string | null, wa
 
 const box = clsx('min-h-10 w-full resize-none rounded-row bg-transparent px-3 py-[9px] placeholder:text-fg3 coarse:min-h-11 phone:min-h-11 phone:text-[1rem]', field)
 
-export function WordsCard({ taskRef, kind, wait, said, busy, error, text, onText, onSend, onRound, onOpen, onBrowser }: {
-  taskRef: string; kind: string; wait: WaitWords | null | undefined; said?: string; busy?: boolean; error?: string
+export function WordsCard({ taskRef, chat, kind, wait, said, busy, error, text, onText, onSend, onRound, onOpen, onBrowser }: {
+  taskRef: string; chat?: string; kind: string; wait: WaitWords | null | undefined; said?: string; busy?: boolean; error?: string
   text: string; onText: (v: string) => void
   /** words: the suggested answer's chip, else the box's */
   onSend: (words: string, chip?: boolean) => void; onRound: () => void; onOpen: () => void; onBrowser?: () => void
@@ -39,11 +40,11 @@ export function WordsCard({ taskRef, kind, wait, said, busy, error, text, onText
   return (
     <div data-words-card={kind} className="flex flex-col gap-2 rounded-card border border-line bg-raised p-3 text-[0.875rem] phone:text-[1rem]">
       {says.head ? <div data-words-head>{says.head}</div> : null}
-      {says.findings ? <div className="line-clamp-3 text-fg2">{says.findings}</div> : null}
+      {says.findings ? <div className="line-clamp-3 text-fg2"><MarkdownWords text={says.findings} chat={chat} /></div> : null}
       {says.rule ? <div data-round-rule className="text-[0.75rem] text-fg3">{says.rule}</div> : null}
-      {reading || says.text ? <div data-ask-text className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap">{reading ? 'Reading what it said…' : says.text}</div> : null}
+      {reading || says.text ? <div data-ask-text className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap">{reading ? 'Reading what it said…' : <MarkdownWords text={says.text} chat={chat} />}</div> : null}
       {says.from ? <div className="text-[0.75rem] text-fg3">{says.from}</div> : null}
-      {says.whole ? <div data-suggest-whole className="break-words whitespace-pre-wrap">{says.whole}</div> : null}
+      {says.whole ? <div data-suggest-whole className="break-words whitespace-pre-wrap"><MarkdownWords text={says.whole} chat={chat} /></div> : null}
       {says.chip ? (
         <div>
           <button type="button" data-suggest disabled={busy} onClick={() => onSend(says.suggest, true)}
@@ -96,7 +97,7 @@ export function WordsRow({ need, t, kind, onDone }: { need: Need; t: Task; kind:
   }
   // the chip sends its own words, the box stays as typed; the box's words clear once sent
   return (
-    <WordsCard taskRef={t.id.split(':').pop()!} kind={kind} wait={read ? read.wait : undefined} said={read?.why || t.sub} busy={busy} error={error}
+    <WordsCard chat={need.chat} taskRef={t.id.split(':').pop()!} kind={kind} wait={read ? read.wait : undefined} said={read?.why || t.sub} busy={busy} error={error}
       text={text} onText={setText} onOpen={() => openTask(t.id)} onBrowser={registry.taskPanel.some((i) => i.id === 'browser') ? () => openBrowser(t.id) : undefined}
       // a review card (SF-75): a yes adds the round itself, as One more round does; anything else goes with the rule
       onSend={(words, chip) => {
@@ -110,8 +111,8 @@ export function WordsRow({ need, t, kind, onDone }: { need: Need; t: Task; kind:
 }
 
 /** what the planner board asks: the yes and the no, or (a send-back with no comment) the words to send back with */
-export function BoardCard({ ask, taskRef, busy, error, text, onText, onYes, onNo, onOpen }: {
-  ask: { kind: string; text: string } | undefined; taskRef: string; busy?: boolean; error?: string
+export function BoardCard({ ask, taskRef, chat, busy, error, text, onText, onYes, onNo, onOpen }: {
+  ask: { kind: string; text: string } | undefined; taskRef: string; chat?: string; busy?: boolean; error?: string
   text: string; onText: (v: string) => void
   /** note: what to change, for a send-back */
   onYes: (note?: string) => void; onNo: () => void; onOpen: () => void
@@ -120,7 +121,7 @@ export function BoardCard({ ask, taskRef, busy, error, text, onText, onYes, onNo
   const typed = text.trim()
   return (
     <div data-board-card={ask?.kind} className="flex flex-col gap-2 rounded-card border border-line bg-raised p-3 text-[0.875rem] phone:text-[1rem]">
-      <div data-ask-text className="break-words">{says.text}</div>
+      <div data-ask-text className="break-words"><MarkdownWords text={says.text} chat={chat} /></div>
       {says.note ? (
         <TextBox name="reply" data-kept label={`What to change in ${taskRef}`} className={box} placeholder="What to change…" value={text} onChange={onText} enterKeyHint={enterHint()}
           onKeyDown={(e) => { if (sendsNow(e, getState().ui.keyboard)) { e.preventDefault(); if (!busy && typed) onYes(typed) } }} />
@@ -157,7 +158,7 @@ export function BoardRow({ t, onDone }: { t: Task; onDone: () => void }) {
     }
   }
   return (
-    <BoardCard ask={t.planAsk} taskRef={t.id.split(':').pop()!} busy={busy} error={error} text={text} onText={setText}
+    <BoardCard chat={`${t.id}/worker`} ask={t.planAsk} taskRef={t.id.split(':').pop()!} busy={busy} error={error} text={text} onText={setText}
       onOpen={() => openTask(t.id)} onYes={(note) => void answer(false, note)} onNo={() => void answer(true)} />
   )
 }

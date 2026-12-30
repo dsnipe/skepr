@@ -1,7 +1,7 @@
 // One look of the preview viewer (viewer.tsx) at its artifact: the record, then the recipe of the version to show when
 // it isn't the one shown. The recipe is made ready to draw (normalize) before it counts as shown (#1108): one that
 // can't be counted as shown before it failed, and the page stayed on Loading, never trying it again nor saying why.
-export type Meta = { id: string; title: string; version: number; versions: { v: number; at: number; note?: string }[] }
+export type Meta = { id: string; title: string; version: number; folder?: string; versions: { v: number; at: number; note?: string; source_folder?: string }[] }
 
 export async function lookOnce<R>(
   get: (url: string) => Promise<any>, api: string, pinned: number | null, shown: number,

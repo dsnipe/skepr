@@ -31,6 +31,7 @@ export const InputState = { new: (o) => {
   const s = { o, value: () => "" }; made.push(s); return s; } };
 export const theme = () => new Proxy({}, { get: () => "#000" });
 export const asset = (x) => x, reply = async () => true;
+export const sourceFolder = "/repo", machine = null, linkedMarkdown = () => el();
 """
 
 HARNESS = r"""
@@ -51,7 +52,7 @@ def run(recipe):
     d = tempfile.mkdtemp(prefix="recipe-view-")
     try:
         src = open(VIEW, encoding="utf-8").read()
-        src = re.sub(r'from "(gpui-kit|gpui-base|herdr|\./artifact\.js)"', 'from "./stub.js"', src)
+        src = re.sub(r'from "(gpui-kit|gpui-base|herdr|\./artifact\.js|\./file-links\.js)"', 'from "./stub.js"', src)
         with open(os.path.join(d, "recipe-view.js"), "w") as f:
             f.write(src)
         shutil.copy(RECIPE, os.path.join(d, "recipe.js"))

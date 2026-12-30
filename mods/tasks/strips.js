@@ -18,6 +18,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
+import { linkedWords } from "./file-links.js";
 import { button, red, RADIUS, TEXT } from "./ui.js";
 
 const PAD = 12, LINK_GAP = 12;
@@ -55,7 +56,8 @@ export function sig(s) {
 }
 
 // A detail's lines as the children of its own scroll area: a very long one in pieces, so that the keys can step through it.
-export const detailLines = (lines) => lines.flatMap((l) => (l.length > 400 ? l.match(/[^]{1,120}/g) : [l]));
+const hasLink = (text) => /\]\(/.test(text);
+export const detailLines = (lines, linked = false) => lines.flatMap((l) => (l.length > 400 && !(linked && hasLink(l)) ? l.match(/[^]{1,120}/g) : [l]));
 
 // One strip, in the card's frame. first / last: whether it draws the card's top / bottom edge. lit: the card holds the keyboard.
 export function strip(t, s, first, last, pre = "", press = null, lit = false) {
@@ -67,6 +69,21 @@ export function strip(t, s, first, last, pre = "", press = null, lit = false) {
 }
 
 function body(t, s, pre, press) {
+  const words = (text, id) => s.source ? linkedWords(`${s.source.id ?? ""}-${id}`, text, s.source) : text || " ";
+  // Plans and option previews may show fenced code. A link-shaped string inside that
+  // code must remain literal, just as every line of a permission's detail does.
+  const detail = (lines) => {
+    let fence = null;
+    return lines.map((line, i) => {
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+        return line || " ";
+      }
+      if (marker) { fence = marker[1]; return line || " "; }
+      return words(line, `${pre}${s.key}-${i}-words`);
+    });
+  };
   const tap = (el) => (press && s.fn && !s.disabled ? el.id(`${pre}${s.key}`).on_click((_e, cx) => { cx.stop_propagation(); press(s.fn, cx); }) : el);
   switch (s.kind) {
     case "head":
@@ -76,16 +93,16 @@ function body(t, s, pre, press) {
           .child(div().min_w(0).truncate().text_size(TEXT.label).font_medium().text_color(s.dot ? t.muted : red()).child(s.who)))
         .when((s.links ?? []).length > 0, (el) => el.child(h_flex().flex_none().gap(LINK_GAP).items_center().children(s.links.map((c) => ctlEl(t, c, pre, press)))));
     case "title":
-      return div().min_w(0).text_size(TEXT.body).font_medium().text_color(t.foreground).child(s.text);
+      return div().min_w(0).text_size(TEXT.body).font_medium().text_color(t.foreground).child(words(s.text, `${pre}${s.key}-words`));
     case "text":
       return div().min_w(0).text_size(TEXT.label).line_height("18px").text_color(tone(t, s.tone)).child(s.text);
     case "detail":
       if (s.scroll) return div().id(`${pre}${s.key}`).w_full().max_h(s.clip).px(8).py(6).rounded(RADIUS.control).bg(t.background)
         .overflow_y_scrollbar().track_scroll(s.scroll).when(Boolean(s.onScroll), (el) => el.on_scroll_wheel((_e, cx) => s.onScroll(cx)))
-        .text_size(TEXT.label).text_color(t.muted).children(detailLines(s.lines).map((l, i) => div().id(`${pre}${s.key}-${i}`).flex_none().min_w(0).on_size_change((size, cx) => s.onLine?.(i, size.height, cx)).child(l || " ")));
+        .text_size(TEXT.label).text_color(t.muted).children(detail(detailLines(s.lines, Boolean(s.source))).map((content, i) => div().id(`${pre}${s.key}-${i}`).flex_none().min_w(0).on_size_change((size, cx) => s.onLine?.(i, size.height, cx)).child(content)));
       return div().w_full().px(8).py(6).rounded(RADIUS.control).bg(t.background).overflow_hidden()
         .when(s.clip != null, (el) => el.max_h(s.clip))
-        .text_size(TEXT.label).text_color(t.muted).children(s.lines.map((l) => div().min_w(0).child(l || " ")));
+        .text_size(TEXT.label).text_color(t.muted).children(detail(s.lines).map((content) => div().min_w(0).child(content)));
     case "controls":
       return h_flex().w_full().gap(s.ctls.every((c) => c.look === "pill") ? GAPS.pill : GAPS.controls).items_center()
         .when(s.align === "end", (el) => el.justify_end())

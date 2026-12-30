@@ -14,7 +14,7 @@ import * as CH from '@core/codex-here.js'
 import type { Chat, Message, ReplyQuote } from '@shared/types.ts'
 import { openAccept, useAccepting } from '@client/screens/Accept.tsx'
 import { ForkIcon, openPicker, RewindIcon } from '@plugins/reactions/client.tsx'
-import { Markdown } from './markdown.tsx'
+import { Markdown, MarkdownWords } from './markdown.tsx'
 import { forkChat } from './fork.ts'
 import { jumpTo, startReply } from './reply.ts'
 
@@ -138,11 +138,11 @@ function Opens({ label, text, bare, children }: { label: ReactNode; text?: strin
 
 /** a launch brief ("Task brief", "New session"): its label, then its words when opened, as written (a "<word>" in them
  *  shows, as in the person's own bubble); a message between agents: AgentRow */
-export function BriefRow({ msg }: { msg: Message }) {
-  if (msg.brief!.from) return <AgentRow from={msg.brief!.from} to={msg.brief!.to} text={msg.text} at={msg.at} />
+export function BriefRow({ msg, chat }: { msg: Message; chat?: string }) {
+  if (msg.brief!.from) return <AgentRow from={msg.brief!.from} to={msg.brief!.to} text={msg.text} at={msg.at} chat={chat} />
   return (
     <Opens label={msg.brief!.label} text={msg.text} bare={msg.brief!.bare}>
-      <Markdown text={literal(msg.text ?? '')} />
+      <Markdown text={literal(msg.text ?? '')} chat={chat} />
     </Opens>
   )
 }
@@ -162,7 +162,7 @@ function Avatar({ name, own }: { name: string; own?: boolean }) {
  *  Home") or one this chat's agent sent another ("Assistant → SHEP-4"). One quiet row like a news line: a speech
  *  bubble in the accent, who (→ whom) a step stronger, its first words, its time; it opens in place to the whole
  *  message as a speech bubble from that agent, its initial beside the name, and closes again from the same line */
-function AgentRow({ from, to, text, at }: { from: string; to?: string; text?: string; at?: number }) {
+function AgentRow({ from, to, text, at, chat }: { from: string; to?: string; text?: string; at?: number; chat?: string }) {
   const [open, setOpen] = useState(false)
   const first = String(text ?? '').split('\n').find((l) => l.trim()) ?? ''
   const time = at ? clock(at) : ''
@@ -184,7 +184,7 @@ function AgentRow({ from, to, text, at }: { from: string; to?: string; text?: st
       </button>
       {open ? (
         <div className="mt-1 mb-1 ml-8 max-w-[min(100%_-_2rem,640px)] self-start rounded-[14px] rounded-tl-[4px] bg-bubble px-3 py-2 text-[0.8125rem] text-fg phone:text-[0.9375rem]">
-          <Markdown text={text ?? ''} />
+          <Markdown text={text ?? ''} chat={chat} />
         </div>
       ) : null}
     </div>
@@ -252,7 +252,7 @@ function AskRow({ n }: { n: NonNullable<Message['news']> }) {
         <span className="shrink-0 font-medium text-fg2">{n.ref}</span>
         <span className={clsx('shrink-0', n.live ? 'text-need' : 'text-fg2')}>{n.what}</span>
       </div>
-      {n.text ? <div data-ask-question className={clsx('break-words whitespace-pre-wrap pl-5', n.live ? 'text-fg' : 'text-fg2')}>{n.text}</div> : null}
+      {n.text ? <div data-ask-question className={clsx('break-words whitespace-pre-wrap pl-5', n.live ? 'text-fg' : 'text-fg2')}><MarkdownWords text={n.text} chat={`${n.task}/worker`} /></div> : null}
       {n.suggest ? <div data-ask-suggest className="break-words whitespace-pre-wrap pl-5 text-fg3">{WORDS.suggestedAnswer} {n.suggest}</div> : null}
       {n.live && n.act ? (
         <div className="flex flex-wrap items-center gap-2 pl-5 pt-0.5" onClick={(e) => e.stopPropagation()}>
@@ -407,14 +407,14 @@ export function ErrorRow({ msg }: { msg: Message }) {
 }
 
 /** the agent's own question as the log has it: red while its dialog is open; once it's gone, calm */
-export function AskedRow({ msg }: { msg: Message }) {
+export function AskedRow({ msg, chat }: { msg: Message; chat?: string }) {
   const closed = msg.asked !== 'open'
   return (
     <div className="flex w-full flex-col gap-1 self-start rounded-[10px] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line2)]">
       <div className={clsx('text-[0.75rem] font-medium phone:text-[0.8125rem]', closed ? 'text-fg3' : 'text-need')}>
         {msg.asked === 'answered' ? WORDS.askedAnswered : closed ? WORDS.askedClosed : WORDS.asked}
       </div>
-      <div className={closed ? 'text-fg2' : 'text-fg'}><Markdown text={msg.text ?? ''} /></div>
+      <div className={closed ? 'text-fg2' : 'text-fg'}><Markdown text={msg.text ?? ''} chat={chat} /></div>
     </div>
   )
 }

@@ -18,7 +18,7 @@ test("a short label on a picture's line becomes its caption", () => {
 
 test("a link to a video keeps its words; the video shows", () => {
   const r = mediaIn("See [the recording](/tmp/rec.mp4) of it.");
-  expect(r.text).toBe("See the recording of it.");
+  expect(r.text).toBe("See [the recording](/tmp/rec.mp4) of it.");
   expect(r.media[0]).toMatchObject({ path: "/tmp/rec.mp4", kind: "video" });
 });
 

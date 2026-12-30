@@ -26,7 +26,7 @@
 // a day's line (Today, Yesterday, ...) goes where a new day starts.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, VirtualListScrollHandle, TextView, v_virtual_list, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, VirtualListScrollHandle, v_virtual_list, InputState, Input } from "gpui-base";
 import { focused, props, run, theme, home, hc, exec, shared, setShared, watchFolder, window, settings, playSound, notify, appHome, readTextFile, writeTextFile, nextCommand, openOverlay, closeOverlay, knownAgents, machines, layout } from "herdr";
 import { agents, panes, terminals, spaces, inRender } from "./live.js";
 import { chatPane, chatLabel } from "./core/spaces.js";
@@ -58,6 +58,7 @@ import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
+import { linkedMarkdown, linkedWords, openFilePath } from "./file-links.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
@@ -1246,9 +1247,9 @@ export default class Chat extends View {
   // { id, at, strips, owner (its AskCards, for keys), ask, question (a questions card) }.
   timelineCards() {
     const out = [];
-    for (const a of this.asks) out.push({ id: `card:${a.id}`, at: askAt(a.id), strips: this.cards.strips(a, { who: this.cli() }), owner: this.cards, ask: a, question: a.words.kind === "questions" });
+    for (const a of this.asks) out.push({ id: `card:${a.id}`, at: askAt(a.id), strips: this.cards.strips(a, { who: this.cli(), source: this.linkSource() }), owner: this.cards, ask: a, question: a.words.kind === "questions" });
     const cq = this.codexCard();
-    if (cq) out.push({ id: `card:${cq.id}`, at: cq.at, strips: this.codexCards.strips(cq, { who: "Codex" }), owner: this.codexCards, ask: cq, question: true });
+    if (cq) out.push({ id: `card:${cq.id}`, at: cq.at, strips: this.codexCards.strips(cq, { who: "Codex", source: this.linkSource() }), owner: this.codexCards, ask: cq, question: true });
     for (const a of this.sasks ?? []) {
       if (!a.kept) out.push({ id: `card:s:${a.name}`, at: this.seenAt(`s:${a.address}|${a.name}`), strips: this.secretCards.strips(a, { who: this.cli() }) });
     }
@@ -1263,7 +1264,7 @@ export default class Chat extends View {
         if (!a.secret.kept) out.push({ id: `card:${a.id}`, at: this.afterNews(a.ref, this.seenAt(`s:${a.secret.address}|${a.secret.name}`)),
           strips: this.secretCards.strips(a.secret, { who: a.ref, links: open(a.id, a.ref, a.title, a.terminal) }) });
       } else out.push({ id: `card:${a.id}`, at: this.afterNews(a.ref, askAt(a.id)), owner: this.workerCards, ask: a,
-        strips: this.workerCards.strips(a, { who: a.ref, links: open(a.id, a.ref, a.title, a.terminal), terminal: false, chatHint: "Or write to it in its own chat." }) });
+        strips: this.workerCards.strips(a, { who: a.ref, source: this.linkSource(a.terminal), links: open(a.id, a.ref, a.title, a.terminal), terminal: false, chatHint: "Or write to it in its own chat." }) });
     }
     for (const [addr, x] of this.workerTasks()) {
       // Its secret asks' moments, noted even while a question of its hides them (seenAt()).
@@ -2658,7 +2659,7 @@ export default class Chat extends View {
     const q = this.findQuery();
     if (!q || /[*_`\[\]\\]/.test(q)) return text;
     const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    return String(text).split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(re, (m) => `**${m}**`))).join("");
+    return String(text).split(/(```[\s\S]*?```|`[^`\n]*`|\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))*)\))/).map((part, i) => (i % 2 ? part : part.replace(re, (m) => `**${m}**`))).join("");
   }
 
   // The find bar: the box, how many, up and down, earlier messages, close.
@@ -2852,7 +2853,7 @@ export default class Chat extends View {
       const last = x.agents?.[x.agents.length - 1];
       const at = last?.address ? (this.machine && !String(last.address).includes("/") ? `${this.machine}/${last.address}` : last.address) : null;
       openTaskDialog({ terminal: at, task: taskRef(x), title: x.title,
-        key: { machine: this.machine ?? null, folder: x.folder ?? null, slug: null, id: x.id },
+        key: { machine: this.machine ?? null, folder: x.folder ?? null, worktree: x.worktree, slug: null, id: x.id },
         log: at && last.log ? { path: last.log, kind: last.agent ?? null } : null,
         note: at ? null : "This task hasn't started." });
       return;
@@ -4290,7 +4291,17 @@ export default class Chat extends View {
           : p.pill ? pill(p.pill) : icon(p.what))));
   }
 
+  linkSource(terminal = this.addr) {
+    if (terminal && terminal !== this.addr) {
+      const t = terminals().find((x) => x.address === terminal);
+      const machine = terminal.includes("/") ? terminal.split("/")[0] : null;
+      return { machine, folder: t?.foreground?.cwd ?? t?.cwd };
+    }
+    return { machine: this.machine ?? this.taskKey?.machine, folder: this.t?.foreground?.cwd ?? this.t?.cwd ?? this.taskKey?.worktree ?? this.taskKey?.folder ?? props()?.folder };
+  }
+
   rowBare(x, t, pre = "") {
+    const md = (id, text) => linkedMarkdown(id, text, this.linkSource());
     // A readable column, centered when the pane is wide.
     // At a block's edge a row drops its outer room there: spaced() puts the gap between blocks.
     const col = (el, px = 18, py = 6) => h_flex().w_full().justify_center()
@@ -4303,12 +4314,12 @@ export default class Chat extends View {
       // accent's own text color on the full accent was too faint on light accents).
       div().max_w(most).px(12).py(8).rounded(12).bg(t.accent + "33").border_1().border_color(t.accent + "4d")
         .text_color(t.foreground).when(faded, (el) => el.opacity(0.55))
-        .child(TextView.markdown(`${pre}chat-md-${x.id}`, this.findMark(typed(this.mentionsIn(text))) || " ").selectable(true)));
+        .child(md(`${pre}chat-md-${x.id}`, this.findMark(typed(this.mentionsIn(text))) || " ")));
     const theirs = (text) => h_flex().w_full().justify_start().child(
       div().max_w(most).px(12).py(8).rounded(12).bg(t.raised).text_color(t.foreground)
         // Folded: only the lines that show (shownLines()), as their own view
-        .child(x.clip ? this.clipped(t.raised, x.clip, TextView.markdown(`${pre}chat-md-fold-${x.id}`, this.findMark(this.mentionsIn(shownLines(text, x.clip, most - 24))) || " ").selectable(true))
-          : TextView.markdown(`${pre}chat-md-${x.id}`, this.findMark(this.mentionsIn(text)) || " ").selectable(true)));
+        .child(x.clip ? this.clipped(t.raised, x.clip, md(`${pre}chat-md-fold-${x.id}`, this.findMark(this.mentionsIn(shownLines(text, x.clip, most - 24))) || " "))
+          : md(`${pre}chat-md-${x.id}`, this.findMark(this.mentionsIn(text)) || " ")));
     const fileLine = (label) => h_flex().gap(5).items_center().text_size(12).text_color(t.dim)
       .child(svg("mods/chat/paperclip.svg").size(12).flex_none()).child(div().truncate().child(label));
     switch (x.kind) {
@@ -4364,7 +4375,7 @@ export default class Chat extends View {
               .child(div().flex_1().min_w(0).truncate().child(open ? "" : String(x.text ?? "").split("\n").find((l) => l.trim()) ?? ""))
               .when(x.at > 1e12, (el) => el.child(div().flex_none().text_color(t.dim).child(clock(x.at)))))
             .when(open, (el) => el.child(h_flex().w_full().pl(26).pt(6).pb(2).child(div().max_w(most).px(12).py(8).rounded(12).bg(t.raised)
-              .text_size(13).text_color(t.foreground).child(TextView.markdown(`${pre}chat-brief-${x.id}`, x.text || " ").selectable(true))))), 12, 0);
+              .text_size(13).text_color(t.foreground).child(md(`${pre}chat-brief-${x.id}`, x.text || " "))))), 12, 0);
         }
         return col(v_flex().w_full().px(6).py(QUIET_PY).rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
           .child(h_flex().gap(6).items_center().text_size(12).text_color(t.dim)
@@ -4372,7 +4383,7 @@ export default class Chat extends View {
             .child(div().flex_none().text_color(t.muted).child(x.label))
             .when(!open && !x.bare, (el) => el.child(div().flex_1().min_w(0).truncate().child(String(x.text ?? "").split("\n").find((l) => l.trim()) ?? ""))))
           .when(open, (el) => el.child(div().pl(18).pt(6).text_size(12.5).text_color(t.muted)
-            .child(TextView.markdown(`${pre}chat-brief-${x.id}`, literal(x.text) || " ").selectable(true)))), 12, 0);
+            .child(md(`${pre}chat-brief-${x.id}`, literal(x.text) || " ")))), 12, 0);
       }
       case "video":
         // A video the agent showed: the window can't play one, so a line that opens it in the system's player (clickRow)
@@ -4505,7 +4516,7 @@ export default class Chat extends View {
               .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().child(mark))
               .child(div().flex_none().font_medium().text_color(t.muted).child(x.ref))
               .child(div().flex_none().text_color(x.live ? red() : t.muted).child(x.what)))
-            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(x.text)))
+            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(linkedWords(`${pre}ask-news-${x.id}`, x.text, { machine: this.machine, folder: x.task?.worktree ?? x.folder }))))
             .when(Boolean(x.suggest), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(t.dim).child(`${WORDS.suggestedAnswer} ${x.suggest}`))))
           // The button's zone: the line's right end, its full height (a press is found by x alone, as Accept's).
           .when(Boolean(x.act), (el) => el.child(div().w(ASK_ZONE[x.act]).flex_none().flex().items_center().justify_center().border_l(1).border_color(t.border)
@@ -4528,7 +4539,7 @@ export default class Chat extends View {
         return pad(v_flex().w_full().gap(4).px(12).py(10).rounded(10).border_1().border_color(t.border)
           .child(div().text_size(12).font_medium().text_color(x.closed ? t.dim : t.blocked)
             .child(x.closed === "answered" ? WORDS.askedAnswered : x.closed ? WORDS.askedClosed : WORDS.asked))
-          .child(div().text_color(x.closed ? t.muted : t.foreground).child(TextView.markdown(`${pre}chat-md-${x.id}`, x.text).selectable(true))));
+          .child(div().text_color(x.closed ? t.muted : t.foreground).child(md(`${pre}chat-md-${x.id}`, x.text))));
       case "error":
         return pad(div().w_full().text_size(12.5).text_color(t.blocked).child(x.text));
       case "tools": {
@@ -4641,7 +4652,7 @@ export default class Chat extends View {
           if (off >= edge && off <= edge + boxes[i].w) { this.openImages(row.paths, i); break; }
       }
     }
-    else if (row.kind === "video") this.openVideo(row.path);
+    else if (row.kind === "video") this.openVideo(row.path, cx);
     cx.notify();
   }
 
@@ -5122,10 +5133,9 @@ export default class Chat extends View {
 
   // A video the agent showed, in the system's player: the window can't play one. Another machine's is there, not
   // here: the web app plays it.
-  openVideo(path) {
-    if (this.machine || !path) { toast({ title: "It's on another machine", body: "Open this chat in the web app to see it.", level: "info" }); return; }
-    const os = window()?.platform;
-    (os === "macos" ? exec("open", [path]) : os === "windows" ? exec("cmd", ["/c", "start", "", path]) : exec("xdg-open", [path])).catch(() => {});
+  openVideo(path, cx) {
+    if (!path) { toast({ title: "It's on another machine", body: "Open this chat in the web app to see it.", level: "info" }); return; }
+    openFilePath(path, cx, this.linkSource());
   }
 
   // What an artifact's card shows of it: its key pictures (linked for image(): needViews) and its first lines, from its

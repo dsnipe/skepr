@@ -34,6 +34,7 @@ import { usualTime, USUAL_DAYS, workingTime, working, queueRows, queueWords, don
 import { FOLD, foldPolicy, ringPolicy, stripCells, stripRings, rowRings, ringSizes, ringOf, rowSlots, rowWords, overviewNext, shortLabels, waitsAge, prefixOf } from "./core/project-view.js";
 import { words, howAnswered, rowLine, allow } from "./core/asks.js";
 // A wait answered right in its row (SF-37): the chat's own cards and their delivery (lib/cards.js, strips.js, ask-answer.js).
+import { linkedWords } from "./file-links.js";
 import { AskCards, linkCtl } from "./cards.js";
 import { strip, ctlEl, detailLines } from "./strips.js";
 import { isMain, mainText, mainQuiet, MainButton } from "./main-key.js";
@@ -1941,7 +1942,7 @@ export default class Tasks extends View {
       const list = this.listOf(slug, m);
       const task = list?.tasks.find((y) => String(y.id) === id);
       return openThread({ terminal: address, task: x?.ref ?? this.taskRef(address), title: x?.title ?? task?.title ?? "",
-        key: list ? { machine: m, folder: list.folder, slug, id: Number(id) } : null });
+        key: list ? { machine: m, folder: list.folder, worktree: task?.worktree, slug, id: Number(id) } : null });
     }
     toAgent(address);
   }
@@ -2050,7 +2051,7 @@ export default class Tasks extends View {
     const list = x ? this.index().listOfTask.get(task) : p.list;
     const key = `t:${taskKey(list, task)}`;
     return { key: x?.key ?? key, spec: { type: "board", ask, terminal: x?.terminal ?? p?.live.find((a) => a.role !== "reviewer")?.address ?? null,
-      of: ask.at, since: task.needs_since, taskKey: taskKey(list, task), machine: list.machine ?? null, folder: list.folder, ref: refOf(list, task) } };
+      of: ask.at, since: task.needs_since, taskKey: taskKey(list, task), machine: list.machine ?? null, folder: list.folder, worktree: task.worktree, ref: refOf(list, task) } };
   }
 
   sinceOf(key) {
@@ -2208,7 +2209,7 @@ export default class Tasks extends View {
     const kind = ask?.words.kind;
     if (!ask || (kind !== "permission" && kind !== "plan")) { this.askSeen = null; return; }
     if (this.askSeen?.id !== ask.id)
-      this.askSeen = { id: ask.id, card: new SeenWhole(), detail: new SeenWhole(), read: false, scroll: ScrollHandle.new(), lines: [], count: ask.words.detail ? detailLines(ask.words.detail.split("\n")).length : 0 };
+      this.askSeen = { id: ask.id, card: new SeenWhole(), detail: new SeenWhole(), read: false, scroll: ScrollHandle.new(), lines: [], count: ask.words.detail ? detailLines(ask.words.detail.split("\n"), ["plan", "question"].includes(ask.words.kind)).length : 0 };
     this.askWhole(ask);
   }
 
@@ -2409,11 +2410,13 @@ export default class Tasks extends View {
     const on = Boolean(r && (r.on || this.cardFocus.is_focused?.())), hint = on ? mainText() : null;
     if (r) r.spec = spec;  // Enter answers the question now shown, as the buttons do
     const says = boardSays(spec.ask);
+    const terminal = terminals().find((x) => x.address === spec.terminal);
+    const source = { machine: spec.machine ?? machineOf(spec.terminal), folder: terminal?.foreground?.cwd ?? terminal?.cwd ?? spec.worktree ?? spec.folder };
     const press = (fn, cx) => { fn(cx); cx.notify(); };
     const button = (id, label, look, disabled, fn) => ctlEl(t, { id: `tk-board-${id}-${key}`, label, look, disabled, fn, hint: look === "primary" ? hint : null }, "", press);
     return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
       .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
-      .child(div().text_size(TEXT.label).text_color(t.foreground).child(says.text))
+      .child(div().text_size(TEXT.label).text_color(t.foreground).child(linkedWords(`board-${key}`, says.text, source)))
       .when(says.note && Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
       .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
@@ -2552,7 +2555,9 @@ export default class Tasks extends View {
     const ask = this.askFor(spec);
     if (!ask) return note(spec.type === "remote" && this.remoteAsks.get(spec.terminal) === undefined ? "Reading what it asks…" : "No card holds its question: it waits in its terminal.");
     const open = linkCtl(`tasks-open-${ask.id}`, "Open chat", () => this.toWorker(spec.terminal));
-    const strips = this.cards.strips(ask, { who: this.taskRef(spec.terminal) ?? "Claude", links: [open], ...(this.askSeen?.id === ask.id && ask.words.detail ? { scroll: this.askScrolls() } : {}) });
+    const terminal = terminals().find((x) => x.address === spec.terminal);
+    const source = { machine: machineOf(spec.terminal), folder: terminal?.foreground?.cwd ?? terminal?.cwd };
+    const strips = this.cards.strips(ask, { source, who: this.taskRef(spec.terminal) ?? "Claude", links: [open], ...(this.askSeen?.id === ask.id && ask.words.detail ? { scroll: this.askScrolls() } : {}) });
     // one card takes the keys (the sink); a press on it hands them over
     const press = (fn, cx) => { this.cards.keyed = ask; this.cardFocus.focus(); fn(cx); cx.notify(); };
     return box().children(strips.map((s, i) => strip(t, s, i === 0, i === strips.length - 1, "tk-", press, this.cards.lit(ask))));
@@ -2574,16 +2579,18 @@ export default class Tasks extends View {
     // the main key answers the question now shown, never one that came in its place
     if (r) { r.about = JSON.stringify([key, spec.of ?? null, read?.wait ?? null]); this.mainOf(r).seen(r.about); }
     const on = Boolean(r?.on), main = on ? this.replyMain(key, spec) : null;
+    const terminal = terminals().find((x) => x.address === spec.terminal);
+    const source = { machine: spec.machine ?? machineOf(spec.terminal), folder: terminal?.foreground?.cwd ?? terminal?.cwd ?? spec.folder };
     const line = (words, color) => div().text_size(TEXT.label).text_color(color).child(words);
     return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
       .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
       .when(Boolean(says.head), (el) => el.child(line(says.head, t.foreground)))
-      .when(Boolean(says.findings), (el) => el.child(line(says.findings, t.muted)))
+      .when(Boolean(says.findings), (el) => el.child(div().text_size(TEXT.label).text_color(t.muted).child(linkedWords(`findings-${key}`, says.findings, source))))
       .when(Boolean(says.rule), (el) => el.child(line(says.rule, t.muted)))
       .when(Boolean(text), (el) => el.child(div().id(`said-${key}`).max_h(180).overflow_y_scrollbar().px(8).py(6).rounded(RADIUS.control).bg(t.background)
-        .text_size(TEXT.label).text_color(t.muted).children(text.split("\n").map((l) => div().min_w(0).child(l || " ")))))
+        .text_size(TEXT.label).text_color(t.muted).children(text.split("\n").map((l, i) => div().min_w(0).child(linkedWords(`reply-${key}-${i}`, l, source))))))
       .when(Boolean(says.from), (el) => el.child(line(says.from, t.muted)))
-      .when(Boolean(says.whole), (el) => el.child(line(says.whole, t.foreground)))
+      .when(Boolean(says.whole), (el) => el.child(div().text_size(TEXT.label).text_color(t.foreground).child(linkedWords(`whole-${key}`, says.whole, source))))
       .when(Boolean(says.chip), (el) => el.child(h_flex().child(ctlEl(t, { id: `tk-suggest-${key}`, label: says.chip, look: "secondary", disabled: !r || r.busy, fn: (cx) => this.sendReply(key, spec, cx, says.suggest) }, "", press))))
       .when(Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
@@ -2603,7 +2610,7 @@ export default class Tasks extends View {
   target(p) {
     const { list, task } = p;
     const m = list.machine ?? null;
-    const key = { machine: m, folder: list.folder, slug: list.slug, id: task.id };
+    const key = { machine: m, folder: list.folder, worktree: task.worktree, slug: list.slug, id: task.id };
     const open = (terminal, more = {}) => () => openThread({ terminal, task: refOf(list, task), title: task.title, key, ...more });
     const worker = p.live.find((x) => x.role !== "reviewer" && x.status === "blocked") ?? p.live.find((x) => x.role !== "reviewer") ?? p.live[0];
     if (worker) return open(worker.address);

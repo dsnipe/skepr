@@ -23,7 +23,21 @@ const { renderToStaticMarkup } = await import('react-dom/server')
 const { scopeNow, rowGoal, goalsOn, GoalEnd, phoneLines, buckets, Calm, DoneLine, entryOf, HeldGlyph, isHeld, lineShows, nextLine, PlanButton, phoneRest, planCount, headerPlanCount, Summary, ListWarnings } = await import('./panel.tsx')
 const { filteredGroups, getState, setUI, shownGroups } = await import('@client/kernel.ts')
 const { BoardCard, WordsCard, answerOf, answersInPlace } = await import('./words.tsx')
+const { BriefText } = await import('./brief.tsx')
+const { namedPath, readLink } = await import('@core/file-links.js')
 const text = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/<[^>]*>/g, '')
+
+test('a Brief link uses its task’s remote machine and checkout, even without a worker chat', () => {
+  const task = { id: 'vm-demo:SHOP-1', on: 'vm-demo', taskFolder: '/repo/shop', worktreeFolder: '/worktrees/shop-1' }
+  const message = '[Source](src/main.rs:12)'
+  const props = BriefText({ text: message, task: task as never }).props
+  expect(props.text).toBe(message)
+  expect(props.source).toEqual({ machine: 'vm-demo', folder: '/worktrees/shop-1' })
+  const link = readLink('src/main.rs:12')
+  expect(link?.kind === 'file' && namedPath(link.path, props.source.folder)).toBe('/worktrees/shop-1/src/main.rs')
+  const unstarted = BriefText({ text: message, task: { ...task, worktreeFolder: undefined } as never }).props
+  expect(unstarted.source.folder).toBe('/repo/shop')
+})
 
 // SF-136: a damaged or lost task list is said on top of the panel
 test('lists that can not be read are said, nothing when all can', () => {
@@ -217,6 +231,11 @@ describe('the words card', () => {
     find(WordsCard(p), (x) => x['data-suggest'])!.onClick()
     expect(sent).toEqual(['Yes, keep it'])
   })
+  test('a wait card passes links and the originating chat to the common renderer', () => {
+    const message = '[Guide](docs/guide.md)'
+    const props = find(WordsCard(card({ chat: 'vm-demo:SHOP-1/worker', wait: { text: message } })), (x) => x['data-ask-text'] !== undefined)!
+    expect(props.children.props).toMatchObject({ text: message, chat: 'vm-demo:SHOP-1/worker' })
+  })
   test('the words fall back: the waiting text, the row\'s words, the generic line only when nothing is known', () => {
     expect(words(card({ wait: { text: 'Which form?' }, said: 'row words' }))).toContain('Which form?')
     expect(words(card({ wait: {}, said: 'Needs one more review round' }))).toContain('Needs one more review round')
@@ -231,6 +250,12 @@ describe('the board card', () => {
   const card = (over: Partial<Props> = {}): Props => ({ taskRef: 'SF-7', ask: { kind: 'accept', text: 'Accept from the planner?' }, text: '', onText: noop, onYes: noop, onNo: noop, onOpen: noop, ...over })
   const words = (p: Props) => renderToStaticMarkup(<BoardCard {...p} />).replace(/<[^>]*>/g, ' ')
 
+  test('the board card passes a linked question and its chat to the renderer', () => {
+    const message = '[Guide](docs/guide.md)'
+    const el = BoardCard(card({ chat: 'vm-demo:SHOP-1/worker', ask: { kind: 'accept', text: message } }))
+    const content = el.props.children[0].props.children.props
+    expect(content).toMatchObject({ text: message, chat: 'vm-demo:SHOP-1/worker' })
+  })
   test('an accept offers Accept and Keep in review; a send-back a box and Send back', () => {
     for (const part of ['Accept from the planner?', 'Accept', 'Keep in review']) expect(words(card())).toContain(part)
     const back = renderToStaticMarkup(<BoardCard {...card({ ask: { kind: 'sendback', text: 'Say what to change.' } })} />)
