@@ -34,6 +34,10 @@ scripts/parity.py        a scratch install against this machine's live Herdr hom
 RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ```
 
+The [user guide](https://dsnipe.github.io/skepr/)'s site is the branch `gh-pages`: built files only, its root is the site.
+A push to it publishes at once.
+So it needs the maintainer's yes and a [leak check](#the-leak-check) first.
+
 ## Rules
 
 - Edit `lib/<file>` or `core/<file>`, never a mod's copy, then run `bin/sync-shared`; `bin/sync-shared --check` must pass.
