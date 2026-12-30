@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { documentFolder, namedPath, readLink } from "./file-links.js";
+import { documentFolder, hasFileLinks, namedPath, readLink } from "./file-links.js";
 
 test("file destinations decode once and drop editor line references", () => {
   for (const [url, path] of [
@@ -41,4 +41,19 @@ test("a document's links resolve beside the document", () => {
   expect(documentFolder("/worktree", "docs/overview.md")).toBe("/worktree/docs");
   expect(documentFolder("/worktree", "README.md")).toBe("/worktree");
   expect(documentFolder(undefined, "docs/overview.md")).toBeUndefined();
+});
+
+test("the file-links dialog is offered for file destinations, including references and autolinks", () => {
+  for (const text of [
+    "[Report](docs/report.md)", "[`source.ts`](src/source.ts:12:3)", "[Report](<docs/my report.md> \"Title\")",
+    "[Report](docs/report(2).pdf)", "[Report][r]\n\n[r]: docs/report.md", "<file:///repo/report.md>",
+    '<a href="report.md">Report</a>', "[Report](file://localhost/repo/report.md)",
+    "[Site](https://example.com) and [Report](report.md)", "[![Badge](badge.png)](report.md)",
+  ]) expect(hasFileLinks(text)).toBe(true);
+  for (const text of [
+    "The report is ready", "[Site](https://example.com)", "[Site][s]\n\n[s]: https://example.com",
+    "[Task](task:SHOP-1)", "[Anchor](#heading)", "[Bad](javascript:alert(1))",
+    "![Shot](/tmp/shot.png)", "![Shot](<my shots/a(1).png> \"Title\")",
+    "`[Report](report.md)`", "```md\n[Report](report.md)\n```", "~~~md\n[Report](report.md)\n~~~",
+  ]) expect(hasFileLinks(text)).toBe(false);
 });
