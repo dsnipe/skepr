@@ -9,16 +9,33 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { placement, run, shared, setShared, theme } from "herdr";
+import { machines, placement, run, shared, setShared, theme } from "herdr";
 import { note } from "./usage.js";
 import { TOASTS, TEXT, RADIUS, red, amber } from "./ui.js";
 // How many, how wide, how long and in which color: core/toasts.js, shared with the web app's toasts.
-import { every } from "./repeat.js";
+import { every, go } from "./repeat.js";
 import { HOST_FULL, TITLE, BODY, NO_MEMORY, hostFull, isOutOfMemory } from "./host-full.js";
 import { ADVICE, ADVICE_TITLE, ADVICE_BODY, readAdvice, dropAdvice, closeAdvice } from "./restart-advice.js";
+import { readRelease, releaseRun } from "./release-files.js";
+import { cardOf, BY_HAND, UPDATE, LATER, CLOSE, COPY } from "./core/release.js";
 import { SHOWN, WIDTH, LINES, BODY_MAX, tone, clip, unexpired } from "./core/toasts.js";
 
 const LINE = 18;    // the body's line height: LINES (3) lines at most
+
+// The card about a newer release, as last read: shared, so the view draws it and a press changes it at once.
+const RELEASE = "release.card";
+// lines of what is new, and characters of each, in the window's narrow card
+const NEW_LINES = 8, NEW_CHARS = 100;
+
+async function readCard(error = null) {
+  const r = await readRelease();
+  const card = cardOf({ ...r, others: machines().some((m) => m.name && !m.temporary) });
+  const next = card ? { ...card, ...(error ? { error } : {}) } : null;
+  const was = shared(RELEASE);
+  // an error stays while the card it is about does
+  if (next && !error && was?.error && was.kind === next.kind && was.version === next.version) next.error = was.error;
+  if (JSON.stringify(was ?? null) !== JSON.stringify(next)) setShared(RELEASE, next);
+}
 
 const color = (level, t) => ({ red: red(), amber: amber() }[tone(level)] ?? t.accent);
 
@@ -39,11 +56,42 @@ export default class Toasts extends View {
       const left = unexpired(list);
       if (left.length !== list.length) setShared(TOASTS, left);
     });
-    every(cx, 20000, () => readAdvice()); } catch (e) { if (!hostFull(e) || isOutOfMemory(e)) throw e; }
+    every(cx, 20000, () => readAdvice());
+    every(cx, 3000, () => readCard());
+    go(cx, () => readCard()); } catch (e) { if (!hostFull(e) || isOutOfMemory(e)) throw e; }
   }
 
   dismiss(id) {
     setShared(TOASTS, (shared(TOASTS) ?? []).filter((n) => n.id !== id));
+  }
+
+  press(cx, ...args) {
+    go(cx, async () => { await readCard(await releaseRun(...args)); });
+  }
+
+  // A newer release (core/release.js): its words and buttons, in the place of the restart card.
+  release(card, advice, t) {
+    const small = (id, label, onClick) => div().id(id).px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
+      .cursor_pointer().text_size(TEXT.label).text_color(t.foreground).hover((s) => s.bg(t.hover)).on_click(onClick).child(label);
+    const text = (words, c) => div().pl(18).min_w(0).line_height(`${LINE}px`).text_size(TEXT.label).text_color(c).child(words);
+    const buttons = card.kind === "new"
+      ? [small("release-update", UPDATE, (_e, cx) => this.press(cx, "update")), small("release-later", LATER, (_e, cx) => this.press(cx, "later", card.version))]
+      : card.kind === "running" ? [] : [
+        // the update changed mods under this window: the same card says the restart, and has its button
+        ...(card.kind === "done" && advice ? [small("release-restart", "Restart Herdr", () => run("app.restart"))] : []),
+        ...(card.kind === "failed" ? [small("release-copy", COPY, (_e, cx) => cx.write_to_clipboard(BY_HAND))] : []),
+        small("release-close", CLOSE, (_e, cx) => { if (card.kind === "done" && advice) closeAdvice(); this.press(cx, "close"); }),
+      ];
+    return v_flex().id("toast-release").w_full().px(12).py(10).gap(6).rounded(RADIUS.card)
+      .child(h_flex().w_full().gap(10).items_start()
+        .child(div().size(8).mt(5).flex_none().rounded(4).bg(color(card.kind === "failed" ? "error" : "info", t)))
+        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_semibold().text_color(t.foreground).child(card.title)))
+      .when(card.lines.length > 0, (el) => el.child(v_flex().w_full().max_h(LINE * NEW_LINES * 2).overflow_hidden()
+        .children(card.lines.slice(0, NEW_LINES).map((line) => text(clip(line, NEW_CHARS), t.muted)))))
+      .when(Boolean(card.more), (el) => el.child(text(card.more, t.dim)))
+      .when(card.kind === "done" && advice, (el) => el.child(text(ADVICE_BODY, t.dim)))
+      .when(Boolean(card.error), (el) => el.child(text(card.error, red())))
+      .when(buttons.length > 0, (el) => el.child(h_flex().pl(18).gap(8).children(buttons)));
   }
 
   item(n, first, t) {
@@ -95,15 +143,19 @@ export default class Toasts extends View {
   render() {
     const list = (shared(TOASTS) ?? []).slice(-SHOWN);
     const full = shared(HOST_FULL), isFull = Boolean(full && !full.closed), advice = shared(ADVICE);
+    const release = shared(RELEASE), advised = Boolean(advice && !advice.closed);
+    // one card at a time: the full window first, then an update's own words, then the restart, then news of a release
+    const news = release && !isFull && (release.kind !== "new" || !advised) ? release : null;
     // the same button cures both, so one card at a time
-    const up = isFull || Boolean(advice && !advice.closed);
+    const up = isFull || advised || Boolean(news);
     if (!list.length && !up) return div();
     const t = theme();
     return v_flex().id("toasts").w(WIDTH)
       .when(isFull, (el) => el.child(this.restart("toast-host-full", { level: "error", title: TITLE, body: full.memory ? NO_MEMORY : BODY,
         // drafts are saved by a timer, which a full window refuses
         more: "Copy anything you typed and didn't send first.", close: () => setShared(HOST_FULL, { ...shared(HOST_FULL), closed: true }) }, t)))
-      .when(up && !isFull, (el) => el.child(this.restart("toast-restart", { level: "info", title: ADVICE_TITLE, body: ADVICE_BODY, close: closeAdvice }, t)))
+      .when(Boolean(news), (el) => el.child(this.release(news, advised, t)))
+      .when(advised && !isFull && !news, (el) => el.child(this.restart("toast-restart", { level: "info", title: ADVICE_TITLE, body: ADVICE_BODY, close: closeAdvice }, t)))
       .children(list.map((n, i) => this.item(n, i === 0 && !up, t)));
   }
 }

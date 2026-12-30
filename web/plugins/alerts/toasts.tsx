@@ -12,8 +12,9 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { follow } from '@client/gestures.ts'
-import { goChat, openNeeds, openTask, useSnap, useStore, visibleChats } from '@client/kernel.ts'
+import { act, goChat, openNeeds, openTask, useSnap, useStore, visibleChats } from '@client/kernel.ts'
 import { XIcon } from '@client/ui.tsx'
+import { ReleaseCardView, type Press } from './release.tsx'
 import { asTold, notifies, questionKey, taskWho } from '@shared/alerts.ts'
 import { taskChatId, type Snapshot } from '@shared/types.ts'
 import * as T from '@core/toasts.js'
@@ -82,12 +83,29 @@ function news(was: Snapshot, now: Snapshot, looking: string[]) {
   return out
 }
 
+/** The card while there is one, with its buttons sent to the service. */
+export function useReleaseCard() {
+  const card = useStore((s) => s.snap?.release?.card ?? null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const press: Press = (what, version) => {
+    setBusy(true)
+    setError('')
+    act({ type: 'release', what, version })
+      .then((r: { ok?: boolean; error?: string }) => setError(r.ok === false ? r.error || 'That did not work.' : ''))
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  return card ? <ReleaseCardView key={`${card.kind}:${card.version}`} card={card} press={press} busy={busy} error={error} /> : null
+}
+
 /** Watches the snapshots for what the window toasts, and draws the toasts. */
 export function Toasts() {
   const snap = useSnap()
   const ui = useStore((s) => s.ui)
   const phone = ui.device === 'phone'
   const all = useToasts()
+  const card = useReleaseCard()
   const shown = all.slice(-T.SHOWN)
   const last = useRef<Snapshot | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -114,8 +132,9 @@ export function Toasts() {
     return () => clearInterval(t)
   }, [shown.length, hovered])
 
-  if (!shown.length) return null
-  if (phone) return <PhoneToast items={all} />
+  if (!shown.length && !card) return null
+  // a phone shows one thing at the top: a toast while there is one, the release card otherwise
+  if (phone && shown.length) return <PhoneToast items={all} />
   return (
     <div
       role="status"
@@ -128,6 +147,7 @@ export function Toasts() {
       )}
       style={phone ? undefined : { width: T.WIDTH }}
     >
+      {card}
       {shown.map((n, i) => (
         <div
           key={n.id}
@@ -135,7 +155,7 @@ export function Toasts() {
           tabIndex={n.go ? 0 : undefined}
           onClick={n.go ? () => { n.go!(); dismiss(n.id) } : undefined}
           onKeyDown={n.go ? (e) => { if (e.key === 'Enter') { n.go!(); dismiss(n.id) } } : undefined}
-          className={clsx('group flex items-start gap-2.5 py-2.5 pr-1.5 pl-3', i > 0 && 'border-t border-line', n.go && 'cursor-pointer hover:bg-hover')}
+          className={clsx('group flex items-start gap-2.5 py-2.5 pr-1.5 pl-3', (i > 0 || card) && 'border-t border-line', n.go && 'cursor-pointer hover:bg-hover')}
         >
           <span aria-hidden className={clsx('mt-[5px] size-2 shrink-0 rounded-full', DOT[T.tone(n.level)])} />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

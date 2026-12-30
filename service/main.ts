@@ -59,6 +59,7 @@ import { Machines } from "./machines.ts";
 import { Push, alertsOf, alertsDue, agentAlerts, type Alerted } from "./push.ts";
 import { waiting } from "../web/shared/alerts.ts";
 import { GlanceFeed, glanceOf, openUrlOk } from "./glance.ts";
+import { Releases, releaseCli } from "./release.ts";
 import { Shows, showInWindow } from "./show.ts";
 import { dictate, liveToken, cachedKey, refused } from "./dictate.ts";
 import { readUsage } from "../core/voice.js";
@@ -272,6 +273,8 @@ setInterval(() => {
   void moveSecrets(null).catch(() => {});
 }, 30_000);
 const settings = new Settings();
+// A new release is out (service/release.ts): asked at most once a day, its card drawn here and by the window
+const releases = new Releases(releaseCli(ROOT), VERSION);
 // a space's Assistant started from the web runs the agent Settings › Agents chooses for it, as the window's (#1051)
 // unless the person chose in its chat before its first message (the window's model button or the web's model menu:
 // core/agents.js CHOICE_KEY, SHEP-263)
@@ -320,8 +323,19 @@ let pushing: Promise<unknown> = Promise.resolve();
 onWritten((file) => { pushing = pushing.then(() => Promise.all(model.machineNames().map((m) => exec(hub, ["sh", "-c", PUSH, "sh", pushBody(file, m)], m).catch(() => null)))); });
 // start() calls the listeners at once, while what is declared further down isn't there yet (SF-118): only the model
 // here; the web app's own listener is added beside tailnet()
-settings.on(() => model.rebuild());
+// Later, pressed in the window (bin/skepr writes the file), reaches the other machines as a web change does
+let updatesWere: string | null = null;
+const updatesKept = () => { try { return JSON.stringify(JSON.parse(readFileSync(settingsFile(), "utf8"))?.everywhere?.updates ?? null); } catch { return updatesWere; } };
+settings.on(() => {
+  const now = updatesKept();
+  if (updatesWere !== null && now !== updatesWere && host.serving()) {
+    try { const file = JSON.parse(readFileSync(settingsFile(), "utf8")); for (const m of model.machineNames()) void exec(hub, ["sh", "-c", PUSH, "sh", pushBody(file, m)], m).catch(() => null); } catch {}
+  }
+  updatesWere = now;
+  model.rebuild();
+});
 settings.start();
+releases.start(() => model.rebuild());
 const artifacts = new Artifacts();
 compat.artifacts = artifacts;
 // other machines' artifacts, read there through herdr-core
@@ -409,7 +423,8 @@ const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live
     // waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
       secrets: secretNames.filter((x) => (s.id === "all" ? !x.space : x.space === s.id)) })),
-    switchRows((k) => model.value(k))], off: offList(), offPlugins: offPlugins(),
+    ((s) => ({ ...s, rows: [...s.rows, ...releases.rows()] }))(switchRows((k) => model.value(k)))], off: offList(), offPlugins: offPlugins(),
+  release: releases.info(b.known.length > 0),
   // every machine the window's sidebar lists: one not connected reads "Offline" (or "Connecting…") under its header
   // in the order the person dragged them into (SHEP-153): this computer first until then
   machines: (SPm.byMachineOrder as any)([{ name: me?.host ?? "this machine", here: true, state: "connected" }, ...b.known.map((m) => ({ name: m.name, here: false, state: m.state }))],
@@ -749,6 +764,19 @@ async function doAction(body: any): Promise<Response> {
       settings.set("agents.reactions", v);
       return json({ ok: true });
     } catch (err) { return json({ ok: false, error: (err as Error).message }); }
+  }
+  if (body?.type === "release" || (body?.type === "setting" && body.key === "updates.update")) {
+    // the card's buttons, and Settings' Update: each one `skepr release` (one update at a time is its business)
+    const what = body.type === "setting" ? "update" : body.what;
+    if (what === "later") {
+      if (typeof body.version !== "string" || !/^\d+\.\d+\.\d+$/.test(body.version)) return json({ ok: false, error: "No such version." });
+      try { settings.set("updates.later", body.version); } catch (err) { return json({ ok: false, error: (err as Error).message }); }
+    } else if (what === "update" || what === "close") {
+      const error = await releases.run([what]);
+      if (error) return json({ ok: false, error });
+    } else return json({ ok: false, error: "No such button." });
+    model.rebuild();
+    return json({ ok: true });
   }
   if (body?.type === "setting" && typeof body.key === "string" && /^(window|addon|projects)\./.test(body.key)) {
     try { await setWindow(body.key, typeof body.value === "string" ? body.value : null, (k, v) => store.set(k, v)); return json({ ok: true }); }

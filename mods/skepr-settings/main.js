@@ -25,6 +25,7 @@ import { keptDue, secretsInit, secretsSection } from "./secrets-section.js";
 import { baseDue, baseInit, baseRow } from "./base-branch.js";
 import { branchInit, branchRow } from "./branch-names.js";
 import { feedbackRow } from "./feedback.js";
+import { releaseDue, releaseInit, releaseRows } from "./release-rows.js";
 import { autopilotInit, autopilotSection, autopilotFlush } from "./autopilot-section.js";
 import { spaceName } from "./core/spaces.js";
 import { NOTIFY, NOTIFY_DEFAULT, notifyMachine, notifyMachineOwn, notifyOf, notifyOwn, notifyEverywhere,
@@ -103,8 +104,10 @@ export default class SkeprSettings extends View {
     // What these pages ask while they are drawn comes after that draw. Herdr redraws a mod for its own notify() and for
     // shared keys it read, not for another mod's changes, so the answer is looked for here.
     every(cx, 1000, (cx) => {
-      if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : baseDue(this)) cx.notify();
+      if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : this.section === "general" ? releaseDue(this) : baseDue(this)) cx.notify();
     });
+    // Settings › General's version and Update (release-rows.js).
+    releaseInit(this, cx);
     // Autopilot: one setting for every space, kept by herdr-task (autopilot-section.js).
     this.ap = autopilotInit(this, cx);
     // Tasks > Extra CLI flags (flags.js).
@@ -544,7 +547,7 @@ export default class SkeprSettings extends View {
   general(t, cx) {
     return this.grouped(t, "general", { ...this.notifyRows(t), "projects.strip": stripRow(this, t, cx), "window.topics": switchRow(this, t, "topics"),
       ...Object.fromEntries(["projects", "artifacts", "voice", "browser", "autopilot", "insights"].map((id) => [`addon.${id}`, addonRow(this, t, id) ?? []])),
-      "addon.usage": usageRow(this, t) ?? [], "agents.feedback": feedbackRow(this, t) });
+      "addon.usage": usageRow(this, t) ?? [], "agents.feedback": feedbackRow(this, t), ...releaseRows(this, t) });
   }
 
   // Messages from Assistants (notify.js): what reaches you from a space's Assistant. A space's own is set in its settings or

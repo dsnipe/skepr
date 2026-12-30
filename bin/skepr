@@ -65,6 +65,7 @@ import argparse
 import base64
 import ctypes
 import datetime
+import fcntl
 import hashlib
 import http.client
 import json
@@ -78,10 +79,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.sax.saxutils
 
 VERSION = "0.1.0"
 HERDR_APP_MIN = "0.1.12"
@@ -992,9 +996,295 @@ def cmd_channel(a):
         web = json_file(os.path.join(root, WEB_RECORD)) if rel == RECORD else None
         if web and os.path.realpath(web.get("source") or "/") == os.path.realpath(src):
             atomic_write(os.path.join(root, WEB_RECORD), (json.dumps(dict(web, channel=a.to), indent=2, sort_keys=True) + "\n").encode())
+        release_prune(root)
         say(f"channel: {a.to} from now on. Nothing else changed yet.")
     for x in channel_lines(rec, root):
         say(f"  {x}")
+    return 0
+
+
+# ---- a new release is out (SF-305) ------------------------------------------------------------------------
+# The service asks once a day (service/release.ts), with the very steps an update takes (ask_origin, next_release), and
+# says nothing when it can't. What it found, and how an update started from a card goes, are two small files the window,
+# the web app and the service only read (core/release.js). The update runs as a job of its own (launchd's, or a systemd
+# unit), never as the service's child: `skepr update` stops the service, and a child would go with it.
+RELEASE_FILE = f"{SHARE}/release.json"      # {"at": ms asked, "current", "newer": {"version", "notes": []} or None}
+UPDATE_FILE = f"{SHARE}/update.json"        # {"state": "running" | "done" | "failed", "from", "version", "at", "beat", "step", "why"}
+UPDATE_LOG = f"{SHARE}/update.log"
+UPDATE_AGENT = "dev.skepr.update"
+UPDATE_UNIT = "skepr-update"
+CHECK_EVERY_MS = 24 * 3600 * 1000
+UPDATE_LIMIT_S = 30 * 60
+BEAT_S, BEAT_LOST_MS = 5, 60 * 1000
+NOTE_LINES, NOTE_CHARS = 8, 200
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def write_state(path, value):
+    atomic_write(path, (json.dumps(value, sort_keys=True) + "\n").encode())
+
+
+def installed_record(root):
+    return load_record(root) or load_web_record(root) or {}
+
+
+def told_about_releases(root):
+    """Settings > General > Tell me about new versions (on unless false)."""
+    return dig(json_file(where_for(root).path("settings")), ("everywhere", "updates", "notify")) is not False
+
+
+def plain_line(line):
+    """One line of somebody's Markdown as plain words: no control or direction characters, no links, no HTML."""
+    line = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp") else c for c in line).strip()
+    line = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", line)
+    line = re.sub(r"<[^>]*>|`|\*\*", "", line)
+    line = re.sub(r"^#+\s*", "", line)
+    return re.sub(r"^[-*]\s+", "• ", line)
+
+
+def release_notes(src, commit, version):
+    """What the release's own CHANGELOG.md says of it, as a few lines of plain text: it comes from the network."""
+    text = git(src, "show", f"{commit}:CHANGELOG.md")[1]
+    part = re.search(rf"^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    out = [x for x in (plain_line(line) for line in (part.group(1) if part else "").splitlines()) if x]
+    out = [x if len(x) <= NOTE_CHARS else x[:NOTE_CHARS - 1].rstrip() + "…" for x in out]
+    return out[:NOTE_LINES] + (["…"] if len(out) > NOTE_LINES else [])
+
+
+def newer_release(root, rec):
+    """-> (answered, the release an update from here would take, or None). The update's own steps: the releases
+    channel, a clone made to install from, origin asked, next_release. Not answered: the network or git couldn't."""
+    src = rec.get("source") or ""
+    if channel_of(rec) != "releases" or not is_clone(src):
+        return True, None
+    src = os.path.realpath(src)
+    if not is_its_clone(src, rec) and working_checkout(src):
+        return True, None
+    if ask_origin(src, timeout=60):
+        return False, None
+    how, new = next_release(src, rec)
+    if how != "go" or local_work(src, rec):
+        return True, None
+    return True, {"version": new["version"], "notes": release_notes(src, new["commit"], new["version"])}
+
+
+def release_prune(root):
+    """After an install, an update or a change of channel: what is installed now is no news any more."""
+    path = os.path.join(root, RELEASE_FILE)
+    state = json_file(path)
+    if not state:
+        return
+    rec = installed_record(root)
+    current = rec.get("release") or rec.get("version")
+    newer = state.get("newer")
+    if newer and (channel_of(rec) != "releases" or version_tuple(newer.get("version")) <= version_tuple(current)):
+        newer = None
+    if state.get("current") != current or state.get("newer") != newer:
+        write_state(path, dict(state, current=current, newer=newer))
+
+
+def release_files_go(r):
+    """Uninstall: what the card left beside the service."""
+    for rel in (RELEASE_FILE, UPDATE_FILE, UPDATE_LOG, f"{SHARE}/update.plist", f"{SHARE}/update.lock", f"{SHARE}/update-start.lock"):
+        if os.path.lexists(r.p(rel)):
+            os.remove(r.p(rel))
+
+
+def release_check(root, due_only):
+    """At most one question a day (due_only), none while the switch is off, silence when nobody answers."""
+    rec = installed_record(root)
+    if not rec or (due_only and not told_about_releases(root)):
+        return
+    release_prune(root)
+    path = os.path.join(root, RELEASE_FILE)
+    state = json_file(path) or {}
+    at = state.get("at") if isinstance(state.get("at"), int) else 0
+    # abs: a clock set back mustn't hold the question until it catches up
+    if due_only and abs(now_ms() - at) < CHECK_EVERY_MS:
+        return
+    # a scratch root asks nobody (SKEPR_CHECK_UPDATES=1: it does), as `skepr channel`
+    if root != os.path.realpath(real_home()) and os.environ.get("SKEPR_CHECK_UPDATES") != "1":
+        return
+    # written before the question: one that hangs or dies counts as today's too
+    state = {"at": now_ms(), "current": rec.get("release") or rec.get("version"), "newer": state.get("newer")}
+    write_state(path, state)
+    answered, newer = newer_release(root, rec)
+    if answered:
+        write_state(path, dict(state, newer=newer))
+
+
+def later(root, version):
+    """Later: that release's card is gone for good, on every device (the settings are every machine's)."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
+        raise Stop(f"not a version: {version!r}")
+    path = where_for(root).path("settings")
+    raw = read(path)
+    try:
+        cfg = json.loads(raw) if raw else {"version": 1}
+        cfg.setdefault("everywhere", {}).setdefault("updates", {})["later"] = version
+    except (ValueError, AttributeError, TypeError):
+        raise Stop(f"the settings file can't be read ({path}): nothing was changed")
+    atomic_write(path, (json.dumps(cfg, indent=2) + "\n").encode(), 0o600)
+
+
+def lock_file(root, name):
+    path = os.path.join(root, SHARE, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return open(path, "a")
+
+
+def job_runs(root, state):
+    """Is the update in `state` still going? Its job holds update.lock; between the launch and that, its beat is new."""
+    if (state or {}).get("state") != "running":
+        return False
+    with lock_file(root, "update.lock") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+    return abs(now_ms() - (state.get("beat") or 0)) < BEAT_LOST_MS
+
+
+def job_env():
+    return {k: v for k, v in os.environ.items() if k in ("PATH", "SKEPR_HOME", "SHEPHERDR_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                                                         "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR",
+                                                         "SKEPR_PORT", "LANG")}
+
+
+def launch_update(root):
+    """Starts `skepr release run` outside the service: a launchd job of its own (macOS) or a transient systemd unit
+    (Linux), which the service's restart never touches. A scratch root, and a service nobody's systemd keeps, start it
+    in a session of its own."""
+    argv = [sys.executable, os.path.realpath(__file__), "release", "run", "--root", root]
+    how = os.environ.get("SKEPR_UPDATE_LAUNCH")
+    if not how:
+        how = "detached" if root != os.path.realpath(real_home()) else "launchd" if sys.platform == "darwin" else "systemd"
+    log = os.path.join(root, UPDATE_LOG)
+    env = job_env()
+    if how == "launchd":
+        plist = os.path.join(root, SHARE, "update.plist")
+        x = xml.sax.saxutils.escape
+        args = "".join(f"<string>{x(a)}</string>" for a in argv)
+        envs = "".join(f"<key>{k}</key><string>{x(v)}</string>" for k, v in sorted(env.items()))
+        atomic_write(plist, (
+            '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n'
+            f'  <key>Label</key><string>{UPDATE_AGENT}</string>\n'
+            f'  <key>ProgramArguments</key><array>{args}</array>\n'
+            f'  <key>EnvironmentVariables</key><dict>{envs}</dict>\n'
+            '  <key>RunAtLoad</key><true/>\n'
+            f'  <key>StandardOutPath</key><string>{x(log)}</string>\n  <key>StandardErrorPath</key><string>{x(log)}</string>\n'
+            '</dict>\n</plist>\n').encode())
+        launchd_gone(UPDATE_AGENT)   # the last one's, which ran and stayed loaded
+        if not launchd_start(plist):
+            raise Stop("launchd didn't start the update")
+        return
+    if how == "systemd":
+        try:
+            ok = subprocess.run(["systemd-run", "--user", "--collect", "--quiet", f"--unit={UPDATE_UNIT}",
+                                 *[f"--setenv={k}={v}" for k, v in sorted(env.items())], *argv], capture_output=True).returncode == 0
+        except OSError:
+            ok = False
+        if ok:
+            return
+        # inside a unit (INVOCATION_ID) a child would die with the service's restart: better no update than half of one
+        if os.environ.get("INVOCATION_ID"):
+            raise Stop("systemd-run didn't start the update")
+    with open(log, "a") as out:
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+
+
+def start_update(root):
+    """The card's Update. One at a time, however many devices press it."""
+    path = os.path.join(root, UPDATE_FILE)
+    with lock_file(root, "update-start.lock") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        if job_runs(root, json_file(path)):
+            return
+        rec = installed_record(root)
+        newer = (json_file(os.path.join(root, RELEASE_FILE)) or {}).get("newer")
+        if not newer:
+            raise Stop("no newer release is known: `skepr update` says")
+        state = {"state": "running", "from": rec.get("release") or rec.get("version"), "version": newer["version"],
+                 "at": now_ms(), "beat": now_ms(), "step": "Starting…"}
+        write_state(path, state)
+        try:
+            launch_update(root)
+        except (Stop, OSError) as e:
+            write_state(path, dict(state, state="failed", why=str(e)[:400]))
+
+
+def run_update(root):
+    """The job: `skepr update`, its last line kept as the progress, and how it ended."""
+    path = os.path.join(root, UPDATE_FILE)
+    lock = lock_file(root, "update.lock")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    state = json_file(path) or {}
+    if state.get("state") != "running":
+        return
+    guard = threading.Lock()
+
+    def put(**what):
+        with guard:
+            state.update(what, beat=now_ms())
+            write_state(path, state)
+
+    over = threading.Event()
+
+    def beat():
+        while not over.wait(BEAT_S):
+            put()
+
+    said = []
+    try:
+        where = [] if root == os.path.realpath(real_home()) else ["--root", root]
+        p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "update", "--yes", *where], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                             env=dict(os.environ, PYTHONUNBUFFERED="1"), start_new_session=True)
+        stop = threading.Timer(UPDATE_LIMIT_S, lambda: os.killpg(p.pid, signal.SIGKILL))
+        stop.daemon = True
+        stop.start()
+        threading.Thread(target=beat, daemon=True).start()
+        for line in p.stdout:
+            print(line, end="", flush=True)
+            if line.strip():
+                said.append(line.strip())
+                put(step=line.strip()[:NOTE_CHARS])
+        code = p.wait()
+        stop.cancel()
+        release_prune(root)
+        now = installed_record(root).get("release")
+        if code == 0 and now and version_tuple(now) >= version_tuple(state.get("version")):
+            put(state="done", version=now, step="")
+        else:
+            at = max((i for i, x in enumerate(said) if x.startswith("skepr: ")), default=max(len(said) - 2, 0))
+            why = " ".join(said[at:]).removeprefix("skepr: ") if said else ""
+            put(state="failed", why=(why or f"skepr update ended with {code}")[:400], step="")
+    except Exception as e:   # whatever it was, the card ends in words, not in a turning wheel
+        put(state="failed", why=str(e)[:400], step="")
+    finally:
+        over.set()
+
+
+def cmd_release(a):
+    root = os.path.realpath(a.root or real_home())
+    if a.what == "check":
+        release_check(root, a.if_due)
+    elif a.what == "later":
+        later(root, a.version)
+    elif a.what == "update":
+        start_update(root)
+    elif a.what == "run":
+        run_update(root)
+    else:
+        path = os.path.join(root, UPDATE_FILE)
+        if not job_runs(root, json_file(path)) and os.path.exists(path):
+            os.remove(path)
     return 0
 
 
@@ -3835,6 +4125,7 @@ def cmd_install(a, update=False):
         say("  keys.json: " + ("would change" if keys_changed else "nothing to add"))
     else:
         save_record(r.root, rec)
+        release_prune(root)
         forget_pending_keys(r)
         shutil.rmtree(r.p(f"{APP}/.skepr-stage"), ignore_errors=True)
     whole_bad = [] if a.dry_run else install_checks(r, rec)[0]
@@ -3976,6 +4267,7 @@ def cmd_install_web(a, update=False):
     codex_ask(r, rec, home, a.yes)   # right before the record: a setting changed and not recorded is never put back
     if not a.dry_run:
         atomic_write(r.p(WEB_RECORD), (json.dumps(rec, indent=2, sort_keys=True) + "\n").encode())
+        release_prune(root)
     for x in r.notes:
         say(f"  - {x}")
     say("  done." + ("" if a.dry_run else " Next: `skepr doctor`" + ("; `skepr web status` says the web app's link." if home else f" --root {root}.")))
@@ -4021,6 +4313,7 @@ def uninstall_web(a, root, rec, w):
         marker_gone(root)
         shutil.rmtree(os.path.join(w.roots["data"], "agent-browser"), ignore_errors=True)   # Skepr's own, for the task browser
         os.remove(r.p(WEB_RECORD))
+        release_files_go(r)
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
             try:
                 os.rmdir(d)
@@ -4628,6 +4921,7 @@ def uninstall_window(a, root, rec, w):
         marker_gone(root)
         shutil.rmtree(r.p(STAGE), ignore_errors=True)
         os.remove(r.p(RECORD))
+        release_files_go(r)
         for rel in (BLOCKS_KEPT, RESTART_MARK):
             if os.path.lexists(r.p(rel)):
                 os.remove(r.p(rel))
@@ -5264,6 +5558,11 @@ def main(argv):
     ex.add_argument("action", nargs="?", choices=["list", "on", "off"], default="list")
     ex.add_argument("ids", nargs="*", metavar="id", help="on, off: which (list says what there is)")
     ex.add_argument("--json", action="store_true")
+    rl = sub.add_parser("release", help="a newer release: ask (check), take it (update), or not (later VERSION)")
+    rl.add_argument("what", choices=["check", "update", "later", "close", "run"])
+    rl.add_argument("version", nargs="?", help="later: the release not to be told of again")
+    rl.add_argument("--if-due", action="store_true", help="check: only when a day has passed and Settings has the card on")
+    rl.add_argument("--root", help="the install under this folder instead of your home")
     sub.add_parser("version")
     a = ap.parse_args(argv)
     if a.cmd == "experiments" and (a.action != "list") != bool(a.ids):
@@ -5287,6 +5586,8 @@ def main(argv):
             return cmd_doctor(a)
         if a.cmd == "channel":
             return cmd_channel(a)
+        if a.cmd == "release":
+            return cmd_release(a)
         if a.cmd == "web":
             return cmd_web(a)
         if a.cmd == "secrets":
