@@ -1,6 +1,7 @@
-// Jump (Ctrl+K), as the window's: one box over sessions, spaces, tasks and artifacts (and machines, once there are others),
-// each group with its count, eight rows and then "Show N more". Sessions first, the one visited before this one on top
-// (sessions.ts); the other groups newest first. Every word typed is in the row somewhere, in either keyboard layout.
+// Jump (Ctrl+K), as the window's: one box over sessions, tasks, spaces and artifacts (and machines, once there are others).
+// What is listed, in which groups and order, is core/search.js, the window's rule: each group with its count, eight rows
+// and then "Show N more"; done tasks only when something is typed, folded into one line "Done · N". Every word typed is
+// in the row somewhere, in either keyboard layout.
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { goPlace, openArtifact, openTask, setUI, useSnap, useUI, getState, listView, type UI } from '@client/kernel.ts'
@@ -10,17 +11,26 @@ import { Dot, ic, PageIcon, SearchIcon, ServerIcon } from '@client/ui.tsx'
 import { showInPanel } from '@plugins/artifacts/client.tsx'
 import type { Snapshot, TaskStatus } from '@shared/types.ts'
 import * as S from '@core/search.js'
+import { listOrder } from '@plugins/places/client.tsx'
 import { hereOf, recent, sessionsOf, type Visit } from './sessions.ts'
 
-const { search, haystack, orderSessions } = S as any
+const { search, haystack, arrange, listSessions } = S as any
 
 type Kind = 'session' | 'space' | 'task' | 'artifact' | 'machine'
-const KINDS: Kind[] = ['session', 'space', 'task', 'artifact', 'machine']
-const GROUP: Record<Kind, string> = { session: 'Sessions', space: 'Spaces', task: 'Tasks', artifact: 'Artifacts', machine: 'Machines' }
 const SHOWN = 8
 const STATUS: Record<TaskStatus, string> = { need: 'Needs you', work: 'Working', merging: 'Merging', ready: 'Ready', queued: 'Queued', scheduled: 'Scheduled', todo: 'To do', done: 'Done' } as Record<TaskStatus, string>
 
-type Item = { kind: Kind; key: string; label: string; sub: string; at: number; icon?: string; ref?: string; status?: TaskStatus; pct?: number; active?: boolean; go: () => void }
+type Item = { kind: Kind; key: string; label: string; sub: string; icon?: string; ref?: string; status?: TaskStatus; pct?: number; active?: boolean; go: () => void
+  /** a session in a project: label is project + sep + name, the project drawn quieter and cut first */
+  project?: string | null; sep?: string; name?: string }
+/** what core/search.js arrange() reads of a row */
+type Entry = { group: string; hay: string; row: Item; names?: string[]; archived?: number; order?: number; visited?: number; at?: number }
+type Group = { group: string; label: string; count: number; items: Entry[] }
+type Line = { head: string; label: string; count: number } | { fold: string; label: string; count: number; open: boolean } | { more: string; count: number } | Item
+
+// another machine's task id is "<machine>:<ref>": what a person types is the ref
+const refOf = (id: string) => id.slice(id.lastIndexOf(':') + 1)
+const groupOfTask = (s: TaskStatus) => (s === 'done' ? 'done' : s === 'need' || s === 'ready' ? 'need' : s === 'work' || s === 'merging' ? 'work' : 'queued')
 
 const capital = (s: string) => (/^[a-z](?![A-Z])/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
 /** "now", "5m ago", "3h ago", "2d ago", else the date */
@@ -34,76 +44,70 @@ function ago(at: number) {
   return new Date(at).toLocaleDateString()
 }
 
-function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: { here: Visit | null; recent: Visit[] }): Item[] {
-  const out: Item[] = []
+export function groupsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: { here: Visit | null; recent: Visit[] }): Group[] {
+  const out: Entry[] = []
   const find = q ? search(q) : null // the query is read once, not once a row
-  const has = (...fields: (string | null | undefined)[]) => !find || find.has(haystack(...fields))
   const machines = snap.machines ?? []
   const remote = machines.length > 1
   const machineName = (m?: string) => machines.find((x) => x.machine === m)?.name ?? m ?? 'This computer'
   const placeName = (id: string) => snap.places.find((p) => p.id === id)?.name
-  for (const s of orderSessions(sessionsOf(snap, machineName), { q, ...visited })) {
+  for (const s of listSessions(sessionsOf(snap, machineName, listOrder(snap)), { q, ...visited })) {
     const p = snap.places.find((x) => x.id === s.place)!
+    // the quiet line has what the name doesn't say
+    const sub = [s.group === 'previous' ? 'Previous' : null, s.on && !s.name.includes(s.on) ? s.on : null,
+      s.quiet, remote ? machineName(p.machine) : null].filter(Boolean).join(' · ')
     out.push({
-      kind: 'session', key: `p:${s.key}`, label: s.label, icon: p.emoji ?? '#', at: 0,
-      sub: [s.previous ? 'Previous' : null, p.name, s.project !== p.name ? s.project : null, remote ? machineName(p.machine) : null].filter(Boolean).join(' · '),
-      go: () => {
-        goPlace(s.place)
-        setUI({ term: s.term, task: null, kb: true })
-      },
+      group: s.group, hay: haystack(...s.fields), names: s.names, order: s.order, visited: s.visited,
+      row: { kind: 'session', key: `p:${s.key}`, label: s.label, project: s.project, sep: s.sep, name: s.name, icon: p.emoji ?? '#', sub,
+        go: () => {
+          goPlace(s.place)
+          setUI({ term: s.term, task: null, kb: true })
+        } },
     })
   }
   for (const p of snap.places) {
     // 3.0's Jump: "<folder>", with "<machine> · " first where there are other machines
     const where = [remote ? machineName(p.machine) : null, p.where || '~'].filter(Boolean).join(' · ')
-    if (!has(p.name, machineName(p.machine), p.where)) continue
-    out.push({ kind: 'space', key: `s:${p.id}`, label: p.name, icon: p.emoji ?? '#', sub: where, at: p.changedAt ?? 0, active: p.id === ui.place, go: () => goPlace(p.id) })
+    out.push({ group: 'space', hay: haystack(p.name, machineName(p.machine), p.where), names: [p.name], at: p.changedAt ?? 0,
+      row: { kind: 'space', key: `s:${p.id}`, label: p.name, icon: p.emoji ?? '#', sub: where, active: p.id === ui.place, go: () => goPlace(p.id) } })
   }
   for (const t of snap.tasks) {
-    if (t.archived && !q) continue
+    if (t.archived) continue
     const place = [t.listName || placeName(t.place), remote ? machineName(snap.places.find((p) => p.id === t.place)?.machine) : null].filter(Boolean).join(' · ')
     const line = t.sub ?? t.said ?? ''
-    if (!has(t.id, t.name, line, place)) continue
     out.push({
-      kind: 'task', key: `t:${t.id}`, ref: t.id, label: t.name, status: t.status, pct: t.report?.progress,
-      sub: [t.archived ? 'Archived' : STATUS[t.status], line && capital(line.split('\n')[0]), place].filter(Boolean).join(' · '),
-      at: Math.max(t.archived ?? 0, t.doneAt ?? 0, t.at ?? 0),
-      go: () => {
-        openTask(t.id)
-        const { ui, snap } = getState()
-        if (t.archived && snap) setUI({ archived: listView(ui, snap).key })
-      },
+      group: groupOfTask(t.status), hay: haystack(t.id, t.name, line, place), names: [refOf(t.id)], at: Math.max(t.doneAt ?? 0, t.at ?? 0),
+      row: { kind: 'task', key: `t:${t.id}`, ref: t.id, label: t.name, status: t.status, pct: t.report?.progress,
+        sub: [STATUS[t.status], line && capital(line.split('\n')[0]), place].filter(Boolean).join(' · '), go: () => openTask(t.id) },
     })
   }
   for (const a of snap.artifacts ?? []) {
     // the space in its folder, else its folder's name
     const place = placeName(a.place) || a.folderName
     const on = a.machine ?? snap.host
-    if (!has(a.title, a.id, a.task, place, a.folder, remote ? machineName(on) : null)) continue
     out.push({
-      kind: 'artifact', key: `a:${a.machine ?? ''}:${a.id}`, label: a.title || a.id, sub: [a.task, place, remote ? machineName(on) : null, `v${a.v}`, ago(a.at)].filter(Boolean).join(' · '), at: a.at ?? 0,
-      // over the chat the keyboard was in, as its card opens it; else in the Artifacts list beside it
-      go: () => (fromChat ? openArtifact(a.id) : showInPanel(a.id)),
+      group: 'artifact', hay: haystack(a.title, a.id, a.task, place, a.folder, remote ? machineName(on) : null), at: a.at ?? 0,
+      row: { kind: 'artifact', key: `a:${a.machine ?? ''}:${a.id}`, label: a.title || a.id, sub: [a.task, place, remote ? machineName(on) : null, `v${a.v}`, ago(a.at)].filter(Boolean).join(' · '),
+        // over the chat the keyboard was in, as its card opens it; else in the Artifacts list beside it
+        go: () => (fromChat ? openArtifact(a.id) : showInPanel(a.id)) },
     })
   }
   if (remote)
     for (const m of machines) {
       const n = snap.places.filter((p) => p.machine === m.machine).length
-      if (!has(m.name)) continue
       const first = snap.places.find((p) => p.machine === m.machine)
       out.push({
-        kind: 'machine', key: `m:${m.machine}`, label: m.name, sub: [`${n} space${n === 1 ? '' : 's'}`, m.status === 'off' ? 'Offline' : null].filter(Boolean).join(' · '), at: 0,
-        // its first space, else Settings › Machines
-        go: () => {
-          if (first) return goPlace(first.id)
-          const { ui } = getState()
-          setUI({ settings: { section: Math.max(0, sectionOf('Machines', snap.settings, { ...ui, settings: { section: 0 } } as UI)) } })
-        },
+        group: 'machine', hay: haystack(m.name),
+        row: { kind: 'machine', key: `m:${m.machine}`, label: m.name, sub: [`${n} space${n === 1 ? '' : 's'}`, m.status === 'off' ? 'Offline' : null].filter(Boolean).join(' · '),
+          // its first space, else Settings › Machines
+          go: () => {
+            if (first) return goPlace(first.id)
+            const { ui } = getState()
+            setUI({ settings: { section: Math.max(0, sectionOf('Machines', snap.settings, { ...ui, settings: { section: 0 } } as UI)) } })
+          } },
       })
     }
-  // newest first in each group (a space by when its tabs last changed); ties keep the sidebar's order (a stable sort).
-  // Sessions have no time: they keep their own order.
-  return out.sort((a, b) => b.at - a.at)
+  return arrange(out, { q, find })
 }
 
 export function Search({ onClose }: { onClose: () => void }) {
@@ -117,32 +121,40 @@ export function Search({ onClose }: { onClose: () => void }) {
     return { here: snap ? hereOf(snap, ui) : null, recent: recent() }
   })
   const [q, setQ] = useState('')
-  const [more, setMore] = useState<Set<Kind>>(new Set())
+  const [more, setMore] = useState<Set<string>>(new Set())
+  // whether "Done · N" shows its rows
+  const [opened, setOpened] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const query = q.trim()
   const rows = useMemo(() => {
     if (!snap) return []
-    const all = itemsOf(snap, query, { ...getState().ui, place }, fromChat, visited)
-    const list: ({ head: Kind; count: number } | { more: Kind; count: number } | Item)[] = []
-    for (const kind of KINDS) {
-      const mine = all.filter((x) => x.kind === kind)
-      if (!mine.length) continue
-      list.push({ head: kind, count: mine.length })
-      const shown = more.has(kind) ? mine : mine.slice(0, SHOWN)
-      list.push(...shown)
-      if (mine.length > shown.length) list.push({ more: kind, count: mine.length - shown.length })
+    const list: Line[] = []
+    for (const g of groupsOf(snap, query, { ...getState().ui, place }, fromChat, visited)) {
+      if (g.group === 'done') {
+        list.push({ fold: g.group, label: g.label, count: g.count, open: opened })
+        if (!opened) continue
+      } else if (g.label) list.push({ head: g.group, label: g.label, count: g.count })
+      const shown = more.has(g.group) ? g.items : g.items.slice(0, SHOWN)
+      list.push(...shown.map((x) => x.row))
+      if (g.count > shown.length) list.push({ more: g.group, count: g.count - shown.length })
     }
     return list
-  }, [snap, query, more, place, fromChat, visited])
+  }, [snap, query, more, opened, place, fromChat, visited])
   // task ids in a column of one width, so titles line up (the window's monospace id column)
   const idWidth = Math.max(0, ...rows.map((r) => ('ref' in r && r.ref ? r.ref.length : 0)))
-  const pickable = rows.filter((r) => !('head' in r)) as (Item | { more: Kind; count: number })[]
-  const keyOf = (r: Item | { more: Kind }) => ('more' in r ? `more:${r.more}` : r.key)
+  const pickable = rows.filter((r) => !('head' in r)) as Exclude<Line, { head: string }>[]
+  const keyOf = (r: Exclude<Line, { head: string }>) => ('more' in r ? `more:${r.more}` : 'fold' in r ? `fold:${r.fold}` : r.key)
   const at = Math.max(0, pickable.findIndex((r) => keyOf(r) === sel))
   const cur = pickable[at]
   useEffect(() => { if (cur) document.getElementById(`jump-${keyOf(cur)}`)?.scrollIntoView({ block: 'nearest' }) }, [cur && keyOf(cur)])
-  const go = (r?: Item | { more: Kind; count: number }) => {
+  const go = (r?: Exclude<Line, { head: string }>) => {
     if (!r) return
+    if ('fold' in r) {
+      setOpened(!opened)
+      // "Done" stays selected, so Enter again folds it
+      setSel(keyOf(r))
+      return
+    }
     if ('more' in r) {
       setMore(new Set([...more, r.more]))
       setSel(null)
@@ -169,7 +181,7 @@ export function Search({ onClose }: { onClose: () => void }) {
           aria-label="Search sessions, spaces, tasks, artifacts"
           placeholder="Search sessions, spaces, tasks, artifacts"
           value={q}
-          onChange={(e) => { setQ(e.target.value); setSel(null); setMore(new Set()) }}
+          onChange={(e) => { setQ(e.target.value); setSel(null); setMore(new Set()); setOpened(false) }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey)) { e.preventDefault(); move(1) }
             else if (e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey)) { e.preventDefault(); move(-1) }
@@ -188,11 +200,19 @@ export function Search({ onClose }: { onClose: () => void }) {
             if ('head' in r)
               return (
                 <h3 key={`h:${r.head}`} className="flex gap-1.5 px-2.5 pt-2.5 pb-1 text-[0.75rem] font-medium text-fg3 tabular-nums phone:text-[0.8125rem]">
-                  {GROUP[r.head]}
+                  {r.label}
                   <span>{r.count}</span>
                 </h3>
               )
             const k = keyOf(r)
+            if ('fold' in r)
+              return (
+                <button key={k} id={`jump-${k}`} type="button" role="option" aria-selected={cur && keyOf(cur) === k} aria-expanded={r.open} onClick={() => go(r)}
+                  className="flex h-9 w-full items-center gap-1.5 rounded-row px-2.5 text-[0.75rem] font-medium text-fg3 tabular-nums hover:bg-hover aria-selected:bg-hover phone:h-11 phone:text-[0.8125rem]">
+                  {r.label} · {r.count}
+                  <span aria-hidden>{r.open ? '▾' : '▸'}</span>
+                </button>
+              )
             if ('more' in r)
               return (
                 <button key={k} id={`jump-${k}`} type="button" role="option" aria-selected={cur && keyOf(cur) === k} onClick={() => go(r)}
@@ -212,7 +232,16 @@ export function Search({ onClose }: { onClose: () => void }) {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-baseline gap-2">
                     {r.ref ? <span className="shrink-0 font-mono text-[0.6875rem] text-fg3" style={{ width: `${idWidth}ch` }}>{r.ref}</span> : null}
-                    <span className={clsx('truncate text-[0.875rem] phone:text-[1rem]', r.active && 'font-semibold')}>{r.label}</span>
+                    {r.project ? (
+                      // the project quieter, and cut first; the space and role never
+                      <span className="flex min-w-0 text-[0.875rem] phone:text-[1rem]">
+                        <span className="min-w-0 truncate text-fg3">{r.project}</span>
+                        <span className="shrink-0 whitespace-pre text-fg3">{r.sep}</span>
+                        <span className="max-w-full shrink-0 truncate">{r.name}</span>
+                      </span>
+                    ) : (
+                      <span className={clsx('truncate text-[0.875rem] phone:text-[1rem]', r.active && 'font-semibold')}>{r.label}</span>
+                    )}
                   </span>
                   {r.sub ? <span className="truncate text-[0.75rem] text-fg3 phone:text-[0.8125rem]">{r.sub}</span> : null}
                 </span>

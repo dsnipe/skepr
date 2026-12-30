@@ -3,7 +3,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
-import { matches, orderSessions, remember, starts } from "../core/search.js";
+import { arrange, listSessions, matches, remember, search } from "../core/search.js";
 
 let store: Record<string, any> = {}, ran: any[] = [], on: any = null;
 const tab = (id: string, name = "") => ({ id, name });
@@ -58,13 +58,50 @@ function open(q = "") {
   t.here = here();
   visit(t.here);
   t.recent = store["jump.recent"] ?? [];
-  const rows = t.rows(q).filter((r: any) => r.kind === "session");
-  return { t, rows, names: rows.map((r: any) => r.session) };
+  const all = t.rows(q);
+  const rows = all.filter((r: any) => r.kind === "session");
+  return { t, all, rows, names: rows.map((r: any) => r.session) };
 }
 
-test("lists Assistants, leads and named roles; no plain, ended, shell, worker or reviewer sessions", () => {
-  expect(open().names.sort()).toEqual(["as", "de1", "de2", "lead", "tab:t-slot"]);
-  expect(open("de").names.sort()).toEqual(["de1", "de2"]);
+// every heading with its sessions, as drawn
+const groups = (rows: any[]) => rows.reduce((out: any[], r: any) => {
+  if (r.kind === "head") out.push([r.label]);
+  else if (r.kind === "session") (out.at(-1) ?? out[out.push([""]) - 1]).push(r.session);
+  return out;
+}, []).filter((g: any[]) => g.length > 1);
+
+test("lists leads and Assistants, then every other session open in the left panel, named or not; no ended, shell, worker or reviewer ones", () => {
+  expect(groups(open().all)).toEqual([["Leads and Assistants", "as", "tab:t-slot", "lead"], ["Open sessions", "de1", "de2", "plain"]]);
+  // the designers (a word's start) before "Claude Code" (the middle of one)
+  expect(open("de").names).toEqual(["de1", "de2", "plain"]);
+  expect(open("claude").names).toEqual(["plain"]);
+});
+
+test("in the left panel's order, as the panel says its rows", () => {
+  const at = (space: string, tab: string, address?: string) => ({ space, tab, ...(address ? { address } : {}) });
+  store["sidebar.stops"] = { all: [at("sp2", "t-lead", "lead"), at("sp2", "t-plain", "plain"), at("sp1", "t-design", "de1"), at("sp1", "t-as", "as"), at("sp2", "t-design2", "de2")] };
+  expect(groups(open().all)).toEqual([["Leads and Assistants", "lead", "tab:t-slot", "as"], ["Open sessions", "plain", "de1", "de2"]]);
+  // the Projects add-on off: what an older panel said is not used
+  store["addons.off"] = ["projects"];
+  expect(open().names.slice(0, 2)).toEqual(["as", "tab:t-slot"]);
+});
+
+test("a name says whose the session is: project, space and role; a lead by its project", () => {
+  const label = Object.fromEntries(open().rows.map((r: any) => [r.session, r.label]));
+  expect(label).toEqual({
+    as: "Docs rewrite › shop-site · Assistant", "tab:t-slot": "Docs rewrite › shop-site · Assistant", lead: "Docs rewrite · Lead",
+    de1: "Docs rewrite › shop-site · Designer", de2: "Docs rewrite › docs-site · Designer", plain: "Docs rewrite › docs-site · Claude Code",
+  });
+  const lead = open("lead").rows[0];
+  expect([lead.project, lead.name, lead.sub]).toEqual(["Docs rewrite", "Lead", "docs-site"]);
+  // the one on screen last
+  expect(open("shop assist").names).toEqual(["tab:t-slot", "as"]);
+  expect(open("assist shop").names).toEqual(["tab:t-slot", "as"]);
+});
+
+test("a whole name is on top of everything", () => {
+  const found = open("docs rewrite lead").all;
+  expect([found[0].label, found[1].session]).toEqual(["Best match", "lead"]);
 });
 
 test("is found by role, space and project, with two or three letters", () => {
@@ -77,13 +114,12 @@ test("is found by role, space and project, with two or three letters", () => {
 test("letters typed in the other keyboard layout find too", () => {
   expect(open("дуфв").names).toEqual(["lead"]);
   expect(matches("дуфв", "Lead")).toBe(true);
-  expect(starts("вуы", "Designer")).toBe(true);
+  expect(search("вуы").rank("designer")).toBe(1);
   expect(matches("lead", "Designer")).toBe(false);
 });
 
-test("two sessions of one role are told apart by space and project", () => {
-  const subs = open("designer").rows.map((r: any) => r.sub).sort();
-  expect(subs).toEqual(["docs-site · Docs rewrite", "shop-site · Docs rewrite"]);
+test("two sessions of one role are told apart by their space", () => {
+  expect(open("designer").rows.map((r: any) => r.name).sort()).toEqual(["docs-site · Designer", "shop-site · Designer"]);
 });
 
 test("with nothing typed the previous session is first: Enter goes back, and again returns", () => {
@@ -92,8 +128,9 @@ test("with nothing typed the previous session is first: Enter goes back, and aga
   on = { space: "sp1", tab: "t-as", pane: "c-as" };
   const first = open();
   expect(first.rows[0].session).toBe("de2");
-  expect(first.rows[0].sub).toStartWith("Previous · ");
-  expect(first.names.at(-1)).toBe("as");
+  expect(first.rows[0].sub).toBe("Previous");
+  expect(first.all[0].kind).toBe("session"); // on top, under no heading, and nowhere else
+  expect(first.names.filter((n: string) => n === "de2")).toHaveLength(1);
   first.t.go(first.rows[0]);
   expect(ran).toEqual([["space.select", { id: "sp2" }], ["tab.select", { id: "t-design2" }], ["pane.focus", { pane: "c-design2" }]]);
   on = { space: "sp2", tab: "t-design2", pane: "c-design2" };
@@ -106,7 +143,13 @@ test("the previous session is offered even without a role, and from a shell tab 
   on = { space: "sp1", tab: "t-shell", pane: "p-shell" };
   expect(here()).toBeNull();
   expect(open().rows[0].session).toBe("plain");
-  expect(open("claude").names).not.toContain("plain");
+  expect(open().rows[0].sub).toBe("Previous");
+});
+
+test("a task's worker is no session here, also the one the person was in", () => {
+  on = { space: "sp1", tab: "t-shell", pane: "p-shell" };
+  store["jump.recent"] = [{ key: "work", tab: "x" }, { key: "de1", tab: "t-design" }];
+  expect(open().rows[0].session).toBe("de1");
 });
 
 test("a lead read in a view in another space is the lead, and opens in its own tab", () => {
@@ -130,7 +173,8 @@ test("remember() keeps the newest first, one entry a session", () => {
   for (const key of "abcdefghij") list = remember(list, { key, tab: key });
   expect(list.map((e: any) => e.key).join("")).toBe("jihgfedc");
   expect(remember(list, { key: "c", tab: "x" }).map((e: any) => e.key).join("")).toBe("cjihgfed");
-  expect(orderSessions([], { recent: list })).toEqual([]);
+  expect(listSessions([], { recent: list })).toEqual([]);
+  expect(arrange([], { q: "a", find: search("a") })).toEqual([]);
 });
 
 test("a project with no lead still names its sessions", () => {
@@ -154,5 +198,5 @@ test("the tab bar's watcher notes where the person is, and the box opens with th
   on = { space: "sp1", tab: "t-as", pane: "c-as" };
   const box: any = new Jump();
   box.init({}, cx);
-  expect(box.rows("")[1].session).toBe("de2");
+  expect(box.rows("")[0].session).toBe("de2");
 });

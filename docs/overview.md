@@ -241,10 +241,17 @@ hp status
 
 ### Find a session
 
-The search (Jump) also finds the sessions you talk to: leads, Assistants and the roles you named, such as "Designer".
-Type two or three letters of the role, the name, the space or the project; letters typed with the other keyboard layout
-on ("дуфв" for "lead") find it too. With nothing typed, the session you were in before is first, so Enter takes you back,
-and the same again returns. A session opens in its own tab, wherever it is. Two of one role show their space and project.
+The search (Jump) finds the sessions you talk to, your tasks, spaces and artifacts. With nothing typed it shows, top to
+bottom: the session you were in before (Enter takes you back, and the same again returns), your leads and Assistants,
+the other sessions open in the left panel, the tasks that need you, the tasks at work, the queued ones, then spaces and
+artifacts. Typed, the groups keep that order, and a task's id or a session's or space's whole name goes to the very
+top. Done tasks show only when you type, folded into one line "Done · N" (the web app finds the ones done in the last
+7 days); archived ones are never listed. A task's
+workers and reviewers aren't sessions here: open its row.
+
+A session's name says whose it is: "Project A › shop-site · Assistant", "Project A · Lead", a role you named
+("Project A › shop-site · Designer"), else its tab's name. Type any part, in any order; letters typed with the other
+keyboard layout on ("дуфв" for "lead") find it too.
 
 ## Where to read more
 
