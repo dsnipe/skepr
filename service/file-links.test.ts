@@ -10,6 +10,7 @@ const spawned: Promise<unknown>[] = []
 let result = { status: 'ok', path: '/repo/report.md' }
 mock.module('herdr', () => fakeHerdr({
   appHome: () => '/app', home: () => '/sandbox', theme: () => ({}),
+  terminals: () => [], hc: async () => ({ code: 0, stdout: '{}' }),
   exec: async (cmd: string, args: string[]) => { commands.push([cmd, args]); return { code: 0, stdout: JSON.stringify(result) } },
 }))
 mock.module('gpui-kit', () => fakeGpuiKit())
@@ -97,6 +98,8 @@ test('a chat file-links row opens a dialog from clickRow, then uses the safe ope
   handler(built.find((e) => e.kind === 'TextView')!, 'on_link_click')!('report.md', cx)
   expect(commands.length).toBe(2)
   expect(dialogs.at(-1).kids[0].kids).toEqual(['This file is on vm-demo. /worktrees/shop/report.md'])
+  const sender = c.receivedLinkSource({ from: 'vm-other/t2 worker', assistant: { machine: 'vm-other' } })
+  expect(sender).toEqual({ machine: 'vm-other', folder: undefined })
 })
 
 test('web chat knows the originating machine and session folder, even for an ended task', () => {

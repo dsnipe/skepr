@@ -3933,7 +3933,7 @@ export default class Chat extends View {
         const text = s.source && (s.kind === "title" ? s.text : s.kind === "detail" ? s.lines.join("\n") : "");
         if (!text || !hasFileLinks(text)) return [s];
         return [s, { key: `${s.key}-files`, kind: "controls", align: "start", ctls: [
-          linkCtl(`${c.id}-${s.key}-files`, "File links…", () => fileLinksDialog(literal(text), s.source))] }];
+          linkCtl(`${c.id}-${s.key}-files`, "File links…", () => fileLinksDialog(text, s.source, false))] }];
       });
       ss.forEach((s, j) => out.push({ kind: "cardstrip", id: `cs:${c.id}:${s.key}`, s, blk: c.id, first: j === 0, last: j === ss.length - 1,
         sig: strips.sig(s), owner: c.owner, ask: c.ask }));
@@ -3985,7 +3985,7 @@ export default class Chat extends View {
         // A fresh start's handover says it all in its label.
         const restart = /^<restart>/.test(x.text ?? "");
         // Another agent's message (who: its sender) is drawn as a message (SHEP-12).
-        out.push({ kind: "brief", id: x.id, label: this.brief(x, i, first), text: restart ? x.text.replace(/<\/?restart>/g, "") : x.from ? unsigned(x.text) : x.text, bare: restart, ...(x.from ? { who: fromName(x, (f, t) => this.sender(f, t), this.names()), at: x.at } : {}) });
+        out.push({ kind: "brief", id: x.id, label: this.brief(x, i, first), text: restart ? x.text.replace(/<\/?restart>/g, "") : x.from ? unsigned(x.text) : x.text, bare: restart, ...(x.from ? { who: fromName(x, (f, t) => this.sender(f, t), this.names()), at: x.at, fileSource: this.receivedLinkSource(x) } : {}) });
         continue;
       }
       if (x.kind === "user") {
@@ -4082,19 +4082,24 @@ export default class Chat extends View {
   // a handler or guessing which span of wrapped Markdown someone pressed.
   withFileLinks(rows) {
     return rows.flatMap((r) => {
-      let text, source;
+      let text, source, rawHtml = true;
       if (r.kind === "agent") text = this.mentionsIn(r.text);
-      else if (r.kind === "user" || r.kind === "pending") text = typed(this.mentionsIn(r.text ?? ""));
-      else if (r.kind === "brief" && this.opened.has(r.id)) text = r.who ? r.text : literal(r.text);
+      else if (r.kind === "user" || r.kind === "pending") { text = this.mentionsIn(r.text ?? ""); rawHtml = false; }
+      else if (r.kind === "brief" && this.opened.has(r.id)) {
+        text = r.text;
+        rawHtml = Boolean(r.who);
+        source = r.fileSource;
+      }
       else if (r.kind === "ask") text = r.text;
       else if (r.kind === "tasknews" && r.ask) {
-        text = literal(r.text);
+        text = r.text;
+        rawHtml = false;
         source = { machine: this.machine, folder: r.task?.worktree ?? r.folder };
       }
       if (!hasFileLinks(text)) return [r];
       const { bar, ...row } = r;
       const blk = r.blk ?? r.id;
-      return [{ ...row, blk }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text,
+      return [{ ...row, blk }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text, rawHtml,
         source: source ?? this.linkSource(), right: r.kind === "user" || r.kind === "pending", ...(bar ? { bar } : {}) }];
     });
   }
@@ -4330,6 +4335,18 @@ export default class Chat extends View {
       return { machine, folder: t?.foreground?.cwd ?? t?.cwd };
     }
     return { machine: this.machine ?? this.taskKey?.machine, folder: this.t?.foreground?.cwd ?? this.t?.cwd ?? this.taskKey?.worktree ?? this.taskKey?.folder ?? props()?.folder };
+  }
+
+  // An incoming message can name a different machine and folder from this
+  // chat. A sender that has ended may no longer have a known working folder.
+  receivedLinkSource(x) {
+    if (x.from === "person") return this.linkSource();
+    const address = String(x.from ?? "").split(/\s+/)[0];
+    const at = x.assistant?.machine || (address.includes("/") ? address.split("/")[0] : this.machine);
+    const machine = at === coreName() ? null : at;
+    if (!/^([\w.-]+\/)?t\d[0-9a-z]*$/.test(address)) return { machine };
+    const terminal = machine ? `${machine}/${address.split("/").pop()}` : address.split("/").pop();
+    return this.linkSource(terminal);
   }
 
   rowBare(x, t, pre = "") {
@@ -4654,7 +4671,7 @@ export default class Chat extends View {
       else c?.fn?.(cx);
     }
     else if (row.kind === "brief") { if (this.opened.has(key)) this.opened.delete(key); else this.opened.add(key); }
-    else if (row.kind === "filelinks") fileLinksDialog(row.md, row.source);
+    else if (row.kind === "filelinks") fileLinksDialog(row.md, row.source, row.rawHtml);
     else if (row.kind === "openbrowser") {
       // only on the pill (the column's edge, then its width)
       const off = (this.press?.x ?? -1) - this.edges().left;

@@ -63,14 +63,14 @@ export function rowWords(id, text) {
 // Opened by a list-level click, outside lazy layout. Let the native Markdown
 // parser identify the actual destination, then use the same safe opener as
 // the other file links. A message may contain several links or reference links.
-export function fileLinksDialog(text, source) {
+export function fileLinksDialog(text, source, rawHtml = true) {
   window.open_dialog(() => {
     const t = theme();
     return v_flex().w(560).max_w_full().p(16).gap(12).rounded(10).bg(t.popover).text_color(t.foreground)
       .child(div().font_semibold().child("File links"))
       .child(div().text_size(12).text_color(t.muted).child("Choose a link to open its file."))
       .child(div().id("file-links-words").w_full().max_h(400).overflow_y_scrollbar()
-        .child(linkedMarkdown("file-links-text", text, source)))
+        .child(linkedMarkdown("file-links-text", text, source).raw_html(rawHtml)))
       .child(h_flex().justify_end().child(div().id("file-links-close").px(10).py(7).rounded(6).border_1().border_color(t.border)
         .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => window.close_dialog()).child("Close")));
   });

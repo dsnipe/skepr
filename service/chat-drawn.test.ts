@@ -118,6 +118,33 @@ describe("lazy list layout", () => {
       expect(view.kids.length).toBe(ss.length);
     }
   });
+
+  test("the timeline puts file-link actions inside their message and card blocks", () => {
+    const c = chat();
+    const cards = new AskCards({}, {});
+    const req = { tool_name: "ExitPlanMode", tool_input: { plan: link } };
+    const ask = { id: "plan", req, words: words(req) };
+    Object.assign(c, {
+      start: 1, addr: "t1", t: { cwd: "/repo" },
+      conv: { items: [{ kind: "agent", id: "m", text: link }, { kind: "user", id: "u", text: "[Site](https://example.com)" }] },
+      status: () => "idle", resolveArts: () => new Map(), newsLines: () => ({ extra: [], inline: new Map() }),
+      loadAskEnds() {}, askEnds: [], workerTasks: () => new Map(), cards,
+      timelineCards: () => [{ id: "card:plan", owner: cards, ask, strips: cards.strips(ask, { source: { folder: "/repo" } }) }],
+      pills: () => [], mentioned: () => [], brief: () => null, replied: [], pending: [],
+    });
+    const rows = c.rows();
+    const i = rows.findIndex((r: any) => r.kind === "filelinks");
+    expect(rows[i - 1].id).toBe("m");
+    expect(rows[i].bar.of).toBe("m");
+    expect(rows[i + 1].kind).toBe("band");
+    expect(rows.filter((r: any) => r.kind === "filelinks").length).toBe(1);
+    const card = rows.filter((r: any) => r.kind === "cardstrip");
+    expect(card.map((r: any) => r.s.key)).toEqual(["head", "title", "detail", "detail-files", "actions"]);
+    expect(card[0].first).toBe(true);
+    expect(card.at(-1).last).toBe(true);
+    const view = vertical("chat-rows", rows.length, 100, key, (range: any) => rows.slice(range.start, range.end).map((r: any) => c.row(r, theme, "v0-")));
+    expect(view.kids.length).toBe(rows.length);
+  });
 });
 
 describe("a figure block in the window's chat", () => {
