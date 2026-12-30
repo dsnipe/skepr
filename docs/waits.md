@@ -316,12 +316,15 @@ steps aside, and Codex's reviewer says yes or no.
 - **Still yours with *Approve for me* on**: questions, plans, folder trust, and a card for a command that
   - accepts, merges or closes a task, sets how it merges or how many review rounds it has, or merges a pull request;
   - answers or speaks for you, gives a review round, or says yes or no for the planner board;
-  - uses a secret, or presses keys in another agent's terminal;
-  - is any other `herdr-task` or `herdr-secret` command than the everyday ones (list, show, add, start, status, tell and the like).
+  - uses a secret;
+  - types or presses keys in another agent's terminal (`hc send`, `hc keys`), which can answer its question. `herdr-task tell` passes
+    a message on without a card;
+  - is any other `herdr-task`, `herdr-secret`, `herdr-artifact`, `herdr-app` or `hc` command than the everyday ones (list, show, add,
+    start, status, tell, publish, run, read and the like).
 
   That card waits until you answer it, also while you look at the agent's terminal. Sent back to the terminal it is refused, never
   left to the reviewer; to answer there, switch to *Ask for approval*. Skepr knows these commands by their words: a guard, not a
-  lock. A script can hide them, and on a machine without `jq` no card can wait.
+  lock. A script can hide them, a browser can press the same buttons, and on a machine without `jq` no card can wait.
 - A task's worker runs a short list of its own commands without asking anybody (its status, its proof, its browser, its commits, its own
   reviewer, and a secret you gave it, by name), as before.
 

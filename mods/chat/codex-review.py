@@ -12,18 +12,21 @@ AUTO = ("auto_review", "guardian_subagent")   # its name now, and in older logs
 BLOCK = 1 << 20
 # What stays the person's whatever that setting says: accepting, merging or closing a task, how it merges, answering or
 # speaking for them, giving a round, a secret, another agent's keys (they answer its dialogs), merging a pull request...
-# So of Skepr's own commands only these go to Codex's reviewer, and each other one, a new one too, gets a card. The
-# pattern: flags that make one the person's after all, as short as argparse still takes them (--set, --flags; a public issue's
+# So of Skepr's and Herdr's own commands only these go to Codex's reviewer, and each other one, a new one too, gets a card. The
+# pattern: flags that make one the person's after all, as short as argparse still takes them (--set, --flags, --argv; a public issue's
 # --file, or their no to it; --persons-words). Read loosely, with the quotes taken out: a false hit only costs a card. A script, or a name
 # in a variable, goes around it.
 SAFE = {
     "task": {**dict.fromkeys(("ready", "reviewed", "status", "ask", "alert", "show", "list", "where", "tell-assistant", "told", "help", "stats",
                               "sessions", "assistants", "undelivered", "models")),
-             **dict.fromkeys(("add", "edit", "start"), r"--(?:se|fl)"), "feedback": r"--(?:fi|n)", "tell": r"--p"},
+             **dict.fromkeys(("add", "edit", "start"), r"--(?:se|fl|ar)"), "feedback": r"--(?:fi|n)", "tell": r"--p"},
     "secret": dict.fromkeys(("ask", "list")),
+    "artifact": dict.fromkeys(("guide", "new", "check", "crop", "publish", "update", "show", "list", "where", "link", "open", "preview", "convert")),
+    "app": dict.fromkeys(("ls", "commands", "status", "shot", "check")),
+    "core": dict.fromkeys(("run", "ls", "get", "read", "wait", "put", "exec", "file", "kill", "rm", "templates", "events", "schema")),
 }
-OWN = re.compile(r"\bherdr[-_](task|secret)(?:\s+--(?:on|folder)(?:=|\s+)\S+|\s+-\S+)*\s+([^\s;|&<>()-][^\s;|&<>()]*)")
-OTHER = re.compile(r"\bhc(?:\s+-\S+(?:\s+[^-\s]\S*)??)*\s+keys\b|\bgh\s[^\n]*\bmerge\b")
+OWN = re.compile(r"\b(?:herdr[-_](task|secret|artifact|app|core)|hc)(?:\s+--(?:on|folder)(?:=|\s+)\S+|\s+-\S+)*\s+([^\s;|&<>()-][^\s;|&<>()]*)")
+MERGE = re.compile(r"\bgh\s[^\n]*merge", re.I)
 MARK = "skepr_person"   # in the request's file: Skepr itself never sends such a card back (lib/inbox.js, the chat's close)
 
 
@@ -58,17 +61,17 @@ def persons(req):
         return "merge" in tool.lower()
     if tool == "apply_patch" or not isinstance(given, dict):
         return False
-    said = [x for v in (given.get("command"), given.get("chars")) for x in (v if isinstance(v, list) else [v])]
-    return any(persons_words(x) for x in said if isinstance(x, str))
+    said = (given.get("command"), given.get("chars"))
+    return any(persons_words(" ".join(map(str, x)) if isinstance(x, list) else x) for x in said if isinstance(x, (str, list)))
 
 
 def persons_words(text):
     text = re.sub(r"['\"\\]", "", re.sub(r"\\\r?\n", " ", text))
     for m in OWN.finditer(text):
-        safe, verb = SAFE[m.group(1)], m.group(2)
+        safe, verb = SAFE[m.group(1) or "core"], m.group(2)
         if verb not in safe or safe[verb] and re.search(r"\s" + safe[verb], text[m.end():]):
             return True
-    return bool(OTHER.search(text))
+    return bool(MERGE.search(text))
 
 
 def turn_reviews(req):

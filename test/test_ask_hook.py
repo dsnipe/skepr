@@ -297,13 +297,18 @@ class AskHook(unittest.TestCase):
                   # a task that then merges by itself, and shortened flags (argparse takes them)
                   "herdr-task edit SHOP-2 --set merge='on its own'", "herdr-task add 'Fix a; then b' --set brief.merge=x", "herdr-task edit SHOP-2 --se review.rounds=9",
                   "herdr-task auto add 'Weekly' --every 'mon 9:00'", "herdr-task feedback SHOP-2 --fi", "herdr-task feedback 'x' --key k --no", "herdr-task tell deployer 'Go' --persons 'yes'",
-                  "herdr-task start SHOP-2 --flags='--x'", "herdr-task config --prefix AB", "herdr-task some-new-verb", "herdr-task acc'ep't SHOP-2",
+                  "herdr-task start SHOP-2 --argv '[\"claude\"]'", "herdr-task add 'Fix a' --flags='--x'",
+                  # words, keys and clicks can answer another agent's dialog, whichever tool brings them
+                  "hc send t7 yes --force", "hc --json send t7 1", "/x/bin/hc connect", "hc attach t7", "hc interrupt t7", "herdr-core send t7 yes", "hc exec --on vm-demo hc send t7 yes",
+                  "herdr-app do tasks:accept", "herdr-artifact note shop-1 'Fine'", ["herdr-task", "accept", "SHOP-2"],
+                  "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", "herdr-task config --prefix AB", "herdr-task some-new-verb", "herdr-task acc'ep't SHOP-2",
                   "herdr-task show SHOP-2 && herdr-task accept SHOP-2", "gh api -X PUT repos/demo/shop/pulls/12/merge", "herdr-secret rm API_KEY", "gh -R demo/shop pr merge 12", ["bash", "-lc", "herdr-task accept SHOP-2"]):
             self.assertFalse(decides(c), c)
         self.assertFalse(decides("herdr-task accept SHOP-2\n", "write_stdin", "chars"), "typed into a shell it keeps open")
         for c in ("npm install", "herdr-task show SHOP-2", "herdr-task status SHOP-2 'Waiting to merge'", "herdr-secret list", "hc read t7", "herdr-task feedback 'The list hangs' --details 'x'", "herdr-task --on vm-demo list --all",
                   "herdr-task add 'Fix the menu' --folder /tmp/shop --after 3", "herdr-task start SHOP-2 --space sp1", "/x/bin/herdr-task ready SHOP-2 --summary 'Merges cleanly'",
-                  "herdr-task tell deployer 'Done'", "sed -n 1,20p mods/tasks/bin/herdr_task/cli.py", "herdr-secret ask API_KEY --why 'deploy'",
+                  "herdr-task tell deployer 'Done'", "hc run --bg 'npm test'", "hc read t7", "hc wait t7 --timeout 60", "hc exec --on vm-demo ls",
+                  "herdr-app status", "herdr-artifact publish out --title 'Report'", "cat ~/.config/herdr-app/mods/chat/main.js", "sed -n 1,20p mods/tasks/bin/herdr_task/cli.py", "herdr-secret ask API_KEY --why 'deploy'",
                   "herdr-artifact publish /tmp/p --title 'How to accept a task'", "gh pr view 12", "git merge main"):
             self.assertTrue(decides(c), c)
         self.assertTrue(decides("+ run herdr-task accept SHOP-2", "apply_patch"), "a file that only says so")
