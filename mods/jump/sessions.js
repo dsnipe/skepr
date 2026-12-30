@@ -2,7 +2,7 @@
 // roles, the tabs open in the left panel) and their order; here they are gathered from what Herdr knows, and opened.
 import { machines, run, shared } from "herdr";
 import { panes, spaces, terminals } from "./live.js";
-import { LEADS, builtInRole, leads, ownerOf, roleOf, sessionName, whoIs } from "./core/roles.js";
+import { LEADS, builtInRole, leads, ownerOf, roleOf, sessionName, whoIs, wholeNames } from "./core/roles.js";
 import { chatPane } from "./core/spaces.js";
 import { leadBy, leadPlaces, leadViewOf } from "./lead-tab.js";
 import { isSession, visit } from "./recent.js";
@@ -80,8 +80,7 @@ export function sessions({ nameOf, machineName }) {
       ...called, space: spaceText, spaceId: space?.id ?? null, machine: m, open: Boolean(at), child: Boolean(k?.parent),
       order: orderOf({ address: k?.address, tab, spaceId: space?.id, assistant: /^Assistant\b/.test(role ?? "") }),
       fields: [role, who.on, k?.name, name, spaceText, project, remote ? machineName(m) : null],
-      // what it is called whole: the search puts such a match on top (a bare role names many, so it is not one)
-      names: [called.label, called.name !== role ? called.name : null, who.on].filter(Boolean) };
+      names: wholeNames(called, who.on, k?.program?.name) };
   });
 }
 

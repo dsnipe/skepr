@@ -21,7 +21,7 @@ function jump(n: number) {
   t.repos = new Map();
   t.more = new Set();
   t.lists = new Map([["", [{ machine: null, folder: "/h/shop-site", slug: "shop", prefix: "SHOP", name: "shop-site",
-    tasks: Array.from({ length: n }, (_, i) => ({ id: i + 1, title: `Task ${i}`, state: i % 2 ? "running" : "done", agents: [] })) }]]]);
+    tasks: Array.from({ length: n }, (_, i) => ({ id: i + 1, title: `Task ${i}`, state: i % 2 ? "running" : "done", agents: [] })).concat({ id: n + 1, title: "Later", state: "queued", agents: [] }) }]]]);
   t.arts = new Map([["", Array.from({ length: n }, (_, i) => ({ id: `a${i}`, title: `Report ${i}`, at: i, machine: null, folder: i % 2 ? "/h/shop-site" : "/h/other" }))]]);
   return t;
 }

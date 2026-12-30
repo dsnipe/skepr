@@ -275,8 +275,7 @@ export default class Jump extends View {
     return listSessions(all, { q, recent: this.recent, here: this.here }).map((r) => ({ group: r.group, order: r.order, visited: r.visited,
       hay: haystack(...r.fields), names: r.names, make: () => ({ ...r, icon: icons[r.spaceId] ?? "#",
         sub: [r.group === "previous" ? "Previous" : null, r.on && !r.name.includes(r.on) ? r.on : null,
-          // a lead is named by its project: the space it sits in, unless named the same
-          r.project && !r.name.includes(r.space ?? "") && r.space !== r.project ? r.space : null, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }) }));
+          r.quiet, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }) }));
   }
 
   // The list as drawn: each group's heading (with how many match), its rows, and "Show N more"; done tasks are one line

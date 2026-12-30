@@ -72,12 +72,21 @@ export const ownerOf = (sessions) => sessions.find(isAssistant) ?? sessions[0] ?
 // What a list of several sessions calls one (the search), so two Assistants are told apart: whose it is, from the wide to
 // the narrow, the role last. { project, sep, name, label }: project and sep are drawn quieter and are cut first; name
 // (the space and the role) never is; label is the whole of it. A lead is "Project A · Lead", wherever it sits; a session
-// without a role goes by what it is on (its tab's name). A space named as its project isn't said twice.
+// without a role goes by what it is on (its tab's name). A space named as its project isn't said twice. quiet: the space
+// of a lead, for the quiet line under it (null: already said, or not a lead).
 export function sessionName({ role = null, project = null, space = null, on = null } = {}) {
   const lead = Boolean(project) && (role === ROLE.lead || role === ROLE.assistant + BOTH + ROLE.lead);
   const same = Boolean(project && space) && project.trim().toLowerCase() === space.trim().toLowerCase();
   const name = lead ? ROLE.lead : [space, role ?? on ?? "Agent"].filter(Boolean).join(BOTH);
   const head = !project || (!lead && same) ? null : project;
   const sep = lead ? BOTH : " › ";
-  return { project: head, sep: head ? sep : "", name, label: head ? head + sep + name : name };
+  return { project: head, sep: head ? sep : "", name, label: head ? head + sep + name : name, quiet: lead && !same ? space ?? null : null };
+}
+
+// What such a session is called whole (the search puts an exact one on top): its label, its name, what it is on. A bare
+// role, or the program's name an unnamed tab shows, names many sessions, so it is not one.
+export function wholeNames({ label, name }, on = null, program = null) {
+  const bare = [ROLE.assistant, ROLE.lead, ROLE.worker, ROLE.reviewer, ROLE.assistant + BOTH + ROLE.lead, "Terminal", "Agent"];
+  const own = String(program ?? "").toLowerCase();
+  return [label, name, on].filter((n) => n && !bare.includes(n) && n.toLowerCase() !== own);
 }

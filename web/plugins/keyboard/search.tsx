@@ -28,6 +28,8 @@ type Entry = { group: string; hay: string; row: Item; names?: string[]; archived
 type Group = { group: string; label: string; count: number; items: Entry[] }
 type Line = { head: string; label: string; count: number } | { fold: string; label: string; count: number; open: boolean } | { more: string; count: number } | Item
 
+// another machine's task id is "<machine>:<ref>": what a person types is the ref
+const refOf = (id: string) => id.slice(id.lastIndexOf(':') + 1)
 const groupOfTask = (s: TaskStatus) => (s === 'done' ? 'done' : s === 'need' || s === 'ready' ? 'need' : s === 'work' || s === 'merging' ? 'work' : 'queued')
 
 const capital = (s: string) => (/^[a-z](?![A-Z])/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
@@ -51,9 +53,9 @@ export function groupsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, v
   const placeName = (id: string) => snap.places.find((p) => p.id === id)?.name
   for (const s of listSessions(sessionsOf(snap, machineName, listOrder(snap)), { q, ...visited })) {
     const p = snap.places.find((x) => x.id === s.place)!
-    // the quiet line has what the name doesn't say; a lead is named by its project: the space it sits in, unless named the same
+    // the quiet line has what the name doesn't say
     const sub = [s.group === 'previous' ? 'Previous' : null, s.on && !s.name.includes(s.on) ? s.on : null,
-      s.project && !s.name.includes(s.space) && s.space !== s.project ? s.space : null, remote ? machineName(p.machine) : null].filter(Boolean).join(' · ')
+      s.quiet, remote ? machineName(p.machine) : null].filter(Boolean).join(' · ')
     out.push({
       group: s.group, hay: haystack(...s.fields), names: s.names, order: s.order, visited: s.visited,
       row: { kind: 'session', key: `p:${s.key}`, label: s.label, project: s.project, sep: s.sep, name: s.name, icon: p.emoji ?? '#', sub,
@@ -74,7 +76,7 @@ export function groupsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, v
     const place = [t.listName || placeName(t.place), remote ? machineName(snap.places.find((p) => p.id === t.place)?.machine) : null].filter(Boolean).join(' · ')
     const line = t.sub ?? t.said ?? ''
     out.push({
-      group: groupOfTask(t.status), hay: haystack(t.id, t.name, line, place), names: [t.id], at: Math.max(t.doneAt ?? 0, t.at ?? 0),
+      group: groupOfTask(t.status), hay: haystack(t.id, t.name, line, place), names: [refOf(t.id)], at: Math.max(t.doneAt ?? 0, t.at ?? 0),
       row: { kind: 'task', key: `t:${t.id}`, ref: t.id, label: t.name, status: t.status, pct: t.report?.progress,
         sub: [STATUS[t.status], line && capital(line.split('\n')[0]), place].filter(Boolean).join(' · '), go: () => openTask(t.id) },
     })

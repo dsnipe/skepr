@@ -7,7 +7,7 @@ import * as S from '@core/search.js'
 import { projectsIn } from '@plugins/places/projects.ts'
 
 const { remember } = S as any
-const { sessionName } = R as any
+const { sessionName, wholeNames } = R as any
 
 export type Visit = { key: string; tab: string }
 /** A session: its space's Assistant (key c:<space>) or another tab's (key t:<address>, as the tab opens by) */
@@ -15,8 +15,8 @@ export type Session = {
   key: string; tab: string; place: string; term: string | null; role: string | null; on: string | null
   /** what it is called (core/roles.js sessionName): the project and its separator drawn quieter, then the space and role */
   project: string | null; sep: string; name: string; label: string
-  /** the space, for the quiet line of a lead; machine: its key, where there are others */
-  space: string; open: boolean; order: number; fields: (string | null | undefined)[]; names: string[]
+  /** a lead's space, for its quiet line */
+  quiet: string | null; open: boolean; order: number; fields: (string | null | undefined)[]; names: string[]
 }
 
 /** order: the spaces' ids as the left panel shows them, top to bottom */
@@ -28,16 +28,15 @@ export function sessionsOf(snap: Snapshot, machineName: (m?: string) => string, 
   return snap.places.flatMap((p, i) => {
     let n = 0
     // tab: the tab's own id, which a session started again in it keeps
-    const one = (key: string, tab: string | undefined, term: string | null, who: { role: string | null; on: string | null } | undefined, tabName?: string): Session => {
+    const one = (key: string, tab: string | undefined, term: string | null, who: { role: string | null; on: string | null } | undefined, tabName?: string, program?: string): Session => {
       const role = who?.role ?? null, on = who?.on ?? null
       const title = project.get(p.id) ?? null
       const called = sessionName({ role, project: title, space: p.name, on: on ?? tabName })
       return {
-        key, tab: tab ?? key, place: p.id, term, role, on, ...called, space: p.name, open: true,
+        key, tab: tab ?? key, place: p.id, term, role, on, ...called, open: true,
         order: (at.get(p.id) ?? order.length + i) + n++ / 1000,
         fields: [role, on, tabName, p.name, title, remote ? machineName(p.machine) : null],
-        // what it is called whole: the search puts such a match on top (a bare role names many, so it is not one)
-        names: [called.label, called.name !== role ? called.name : null, on].filter(Boolean),
+        names: wholeNames(called, on, program),
       }
     }
     const own = p.assistantTab
@@ -45,7 +44,7 @@ export function sessionsOf(snap: Snapshot, machineName: (m?: string) => string, 
       // only one that runs or has its tab: every space carries an entry for the Assistant it could start
       ...(own?.live || own?.id ? [one(`c:${p.id}`, own.id, null, own.who ?? { role: 'Assistant', on: null })] : []),
       // a shell's tab is no session
-      ...(p.tabs ?? []).filter((t) => t.agent || t.who?.role).map((t) => one(t.term, t.id, t.term, t.who, t.name)),
+      ...(p.tabs ?? []).filter((t) => t.agent || t.who?.role).map((t) => one(t.term, t.id, t.term, t.who, t.name, t.prog)),
     ]
   })
 }

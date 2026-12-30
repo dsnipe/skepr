@@ -74,7 +74,7 @@ export function listSessions(all, { q = "", recent = [], here = null } = {}) {
   const previous = String(q).trim() ? null : seen.find((i) => i !== current) ?? null;
   return items.filter((i) => i === previous || (i.role ? true : i.open && !i.child)).map((i) => ({
     ...i,
-    group: i === previous ? "previous" : /^(Assistant|Lead)\b/.test(i.role ?? "") ? "lead" : "open",
+    group: i === previous ? "previous" : [ROLE.assistant, ROLE.lead, `${ROLE.assistant} · ${ROLE.lead}`].includes(i.role) ? "lead" : "open",
     visited: i === current ? 1e6 : seen.includes(i) ? seen.indexOf(i) : 1e5,
   }));
 }

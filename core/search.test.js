@@ -2,7 +2,7 @@
 // (core/roles.js sessionName). Invented names throughout.
 import { expect, test } from "bun:test";
 import { arrange, haystack, listSessions, search } from "./search.js";
-import { sessionName } from "./roles.js";
+import { sessionName, wholeNames } from "./roles.js";
 
 const row = (group, key, words, more = {}) => ({ group, key, hay: haystack(words), ...more });
 const shape = (found) => found.map((g) => [g.group, g.items.map((x) => x.key)]);
@@ -79,13 +79,29 @@ test("sessions listed: leads, Assistants, roles and every open tab; never a task
 
 test("a session's name says whose it is, wide to narrow, the role last", () => {
   const n = (x) => sessionName(x);
-  expect(n({ role: "Assistant", project: "Project A", space: "shop-site" })).toEqual({ project: "Project A", sep: " › ", name: "shop-site · Assistant", label: "Project A › shop-site · Assistant" });
+  expect(n({ role: "Assistant", project: "Project A", space: "shop-site" })).toEqual({ project: "Project A", sep: " › ", name: "shop-site · Assistant", label: "Project A › shop-site · Assistant", quiet: null });
   expect(n({ role: "Assistant", space: "shop-site" }).label).toBe("shop-site · Assistant");
-  expect(n({ role: "Lead", project: "Project A", space: "shop-site" })).toEqual({ project: "Project A", sep: " · ", name: "Lead", label: "Project A · Lead" });
+  expect(n({ role: "Lead", project: "Project A", space: "shop-site" })).toEqual({ project: "Project A", sep: " · ", name: "Lead", label: "Project A · Lead", quiet: "shop-site" });
+  // a lead's space named as its project, in any case, isn't said again
+  expect(n({ role: "Lead", project: "Shop-site", space: "shop-site " }).quiet).toBeNull();
   expect(n({ role: "Assistant · Lead", project: "Project A", space: "shop-site" }).label).toBe("Project A · Lead");
   expect(n({ role: "Designer", project: "Project A", space: "shop-site", on: "new icons" }).label).toBe("Project A › shop-site · Designer");
   expect(n({ role: null, project: "Project A", space: "shop-site", on: "notes" }).label).toBe("Project A › shop-site · notes");
   // a space named as its project isn't said twice
   expect(n({ role: "Assistant", project: "Shop-site", space: "shop-site" }).label).toBe("shop-site · Assistant");
   expect(n({ role: null, on: null }).label).toBe("Agent");
+});
+
+test("a bare role or a program's name is no session's whole name", () => {
+  const of = (x, program) => wholeNames(sessionName(x), x.on, program);
+  expect(of({ role: "Assistant · Lead", project: "Project A", space: "shop-site" })).toEqual(["Project A · Lead"]);
+  expect(of({ role: "Assistant" })).toEqual([]);
+  expect(of({ role: null, on: "Codex" }, "Codex")).toEqual([]);
+  expect(of({ role: null, space: "shop-site", on: "Claude Code" }, "Claude Code")).toEqual(["shop-site · Claude Code", "shop-site · Claude Code"]);
+  expect(of({ role: null, space: "shop-site", on: "notes" }, "Codex")).toEqual(["shop-site · notes", "shop-site · notes", "notes"]);
+});
+
+test("a role that only starts like a built-in one is an open session", () => {
+  const all = ["Lead designer", "Assistant editor"].map((role, i) => ({ key: `k${i}`, role, open: true }));
+  expect(listSessions(all).map((x) => x.group)).toEqual(["open", "open"]);
 });
