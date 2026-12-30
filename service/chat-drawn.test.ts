@@ -137,6 +137,10 @@ describe("lazy list layout", () => {
     expect(rows[i - 1].id).toBe("m");
     expect(rows[i].bar.of).toBe("m");
     expect(rows[i + 1].kind).toBe("band");
+    // The words above the line still show the message's actions on hover, and aren't clipped.
+    expect(rows[i - 1].under.of).toBe("m");
+    built.length = 0;
+    expect(c.row(rows[i - 1], theme, "v0-").kids.length).toBe(2);
     expect(rows.filter((r: any) => r.kind === "filelinks").length).toBe(1);
     const card = rows.filter((r: any) => r.kind === "cardstrip");
     expect(card.map((r: any) => r.s.key)).toEqual(["head", "title", "detail", "detail-files", "actions"]);
@@ -144,6 +148,19 @@ describe("lazy list layout", () => {
     expect(card.at(-1).last).toBe(true);
     const view = vertical("chat-rows", rows.length, 100, key, (range: any) => rows.slice(range.start, range.end).map((r: any) => c.row(r, theme, "v0-")));
     expect(view.kids.length).toBe(rows.length);
+
+    // A press on the card's control, as the list gives it: the dialog opens.
+    const dialogs: unknown[] = [], old = (globalThis as any).window;
+    (globalThis as any).window = { open_dialog: (draw: () => unknown) => dialogs.push(draw()), close_dialog() {} };
+    try {
+      const files = card.find((r: any) => r.s.key === "detail-files");
+      c.cardW = new Map();
+      c.press = { x: c.edges().left + 30, y: 0, at: Date.now() };
+      c.leaveCard = () => {};
+      (cards as any).focus = { focus() {} };
+      c.clickRow(files.id, rows, cx);
+      expect(dialogs.length).toBe(1);
+    } finally { (globalThis as any).window = old; }
   });
 });
 

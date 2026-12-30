@@ -45,7 +45,8 @@ export function hasFileLinks(text) {
   for (let i = 0; i < chunks.length; i += 2) {
     const words = chunks[i].split(/(`+[^`]*`+)/);
     for (let j = 0; j < words.length; j += 2) {
-      const part = words[j];
+      // A picture isn't a link to press; a link around one still is.
+      const part = words[j].replace(/!\[[^\]\n]*\]\((?:<[^>\n]*>|[^()\n]|\([^()\n]*\))*\)/g, "");
       // Inline destinations and reference definitions, including angle-bracket
       // paths with spaces and destinations with balanced parentheses.
       const links = /(?:\]\(\s*|^\s*\[[^\]\n]+\]:\s*)(<[^>\n]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)/gm;

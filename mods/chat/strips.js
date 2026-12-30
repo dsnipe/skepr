@@ -60,6 +60,7 @@ const hasLink = (text) => /\]\(/.test(text);
 export const detailLines = (lines, linked = false) => lines.flatMap((l) => (l.length > 400 && !(linked && hasLink(l)) ? l.match(/[^]{1,120}/g) : [l]));
 
 // One strip, in the card's frame. first / last: whether it draws the card's top / bottom edge. lit: the card holds the keyboard.
+/** @param {((fn: (cx: any) => void, cx: any) => void) | null} [press] */
 export function strip(t, s, first, last, pre = "", press = null, lit = false) {
   const frame = v_flex().w_full().bg(t.surface).border_1().border_color(lit ? t.accent : t.border).px(PAD)
     .pt(first ? 10 : s.gap ?? 8).pb(last ? 10 : 0)

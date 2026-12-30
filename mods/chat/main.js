@@ -152,6 +152,8 @@ const WAVE_BAR = 3, WAVE_GAP = 2;
 // message with its band, a run of quiet lines, a card) is GAP from the next, so the row never
 // touches what follows and the room above a bubble is the room after a row.
 const ACT = 22, ACT_GAP = 2, BAND_IN = 4, ACT_ROW = BAND_IN + ACT, GAP = 16;
+// The "File links…" line's height on a message: 22 and the room above it.
+const FILES_ROW = 24;
 // Quiet lines (tools, "Message from …", artifact lines) sit tight: each is its line with QUIET_PY
 // above and below (a tools row's hover box), no more. QUIET_IN: how far their words' ink sits
 // inside the row's top and bottom edges (QUIET_PY, then the small text's own leading; the
@@ -4099,7 +4101,8 @@ export default class Chat extends View {
       if (!hasFileLinks(text)) return [r];
       const { bar, ...row } = r;
       const blk = r.blk ?? r.id;
-      return [{ ...row, blk }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text, rawHtml,
+      // The message's actions sit under the new line now; its words still show them on hover.
+      return [{ ...row, blk, ...(bar ? { under: bar } : {}) }, { kind: "filelinks", id: `files:${r.id}`, blk, md: text, rawHtml,
         source: source ?? this.linkSource(), right: r.kind === "user" || r.kind === "pending", ...(bar ? { bar } : {}) }];
     });
   }
@@ -4294,18 +4297,20 @@ export default class Chat extends View {
   // the row's own hover, so it is always the message under the pointer (the list redraws as
   // the pointer moves, so the hover follows it), and its room is always kept, so nothing moves.
   row(x, t, pre = "") {
-    const keep = this.keepIcons === x.bar?.of;
+    const keep = this.keepIcons === (x.bar ?? x.under)?.of;
     // The band row: its pills always; the rest while the pointer is on it.
-    const box = x.bar?.box ?? { top: 0, h: ACT_ROW };
+    const box = (x.bar ?? x.under)?.box ?? { top: 0, h: ACT_ROW };
     if (x.kind === "band") return div().relative().w_full().h(x.h)
       .child(this.bar(x.bar, t, x.h - box.top - box.h, false))
       .child(div().absolute().inset_0().opacity(keep ? 1 : 0).hover((s) => s.opacity(1)).child(this.bar(x.bar, t, x.h - box.top - box.h, true)));
     const el = this.rowBare(x, t, pre);
-    if (!x.bar) return el;
+    const bar = x.bar ?? x.under;
+    if (!bar) return el;
     // The message's last row: the same actions drawn just below it, in the band row's place,
     // while the pointer is on the message (its row isn't clipped: see the list).
     return div().relative().w_full().child(el)
-      .child(div().absolute().inset_0().opacity(keep ? 1 : 0).hover((s) => s.opacity(1)).child(this.bar(x.bar, t, -box.top - box.h, true)));
+      .child(div().absolute().inset_0().opacity(keep ? 1 : 0).hover((s) => s.opacity(1))
+        .child(this.bar(bar, t, -box.top - box.h - (x.under ? FILES_ROW : 0), true)));
   }
 
   // A band's parts at barLayout()'s places: the hover ones (time, icons, the smiley) or the
@@ -6110,7 +6115,7 @@ export default class Chat extends View {
           if ((this.scrollTop ?? 0) < top || (this.scrollTop ?? 0) >= top + (sizes[range.start] ?? 0)) this.scrollTop = top;
           return rows.slice(range.start, range.end).map((x, j) => {
             const flash = this.flash && (x.id === this.flash.id || String(x.id).startsWith(`${this.flash.id}:`));
-            return div().relative().w_full().h(sizes[range.start + j]).when(!x.bar || x.kind === "band", (el) => el.overflow_hidden())
+            return div().relative().w_full().h(sizes[range.start + j]).when((!x.bar && !x.under) || x.kind === "band", (el) => el.overflow_hidden())
               // Find: rows with matches tinted, the current one more.
               .when(lit.has(x.id), (el) => el.child(div().absolute().inset_0().rounded(10).bg(t.accent + (current?.id === x.id ? "38" : "14"))))
               // Ids carry the width's generation, as the measurer's do: a reply's words keep the
