@@ -20,6 +20,7 @@ NOTICE_KEEP_MS = 6 * 3600000
 UNLISTED_MS = 10 * 60000    # a merged commit's run may take this long to show in GitHub's list
 TAIL = 3000                 # the end of a failed log, in characters
 GREEN = {"success", "neutral", "skipped"}
+UP_TO_DATE = ("CLEAN", "HAS_HOOKS", "UNSTABLE")  # mergeStateStatus that says it isn't behind
 RED = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
 
 
@@ -92,13 +93,43 @@ def resting(s, t):
     return k if k and status_word(k) not in ("working", "blocked") else None
 
 
+def still_told(w, v):
+    """What its agent was told of at this head commit and still stands: (the conflict marks, the failed checks' names).
+    SF-297: a mark stays until GitHub says otherwise in words. UNKNOWN or no answer after the base moved says
+    nothing, nor does a check left out of view (merge_checks()) or running again."""
+    head = v.get("headRefOid") or ""
+    marks = w.get("conflict") or []
+    marks = [m for m in ([marks] if isinstance(marks, str) else marks) if not head or m.startswith(f"{head}:")]
+    if v.get("mergeable") == "MERGEABLE":
+        marks = [m for m in marks if not m.endswith(":conflict")]
+    if v.get("mergeStateStatus") in UP_TO_DATE:
+        marks = [m for m in marks if not m.endswith(":behind")]
+    rows = [(c.get("name") or c.get("context") or "check", (c.get("conclusion") or c.get("state") or "").lower() in GREEN)
+            for c in v.get("statusCheckRollup") or []]
+    failed = w.get("failed") or {}
+    if isinstance(failed, str):  # an earlier herdr-task's "head:name,name" (a name may hold commas)
+        at, _, names = failed.partition(":")
+        failed = {"head": at, "names": [n for n, _ in rows if f",{n}," in f",{names},"]}
+    # A name has passed only when every check of it has (two workflows' jobs may share one).
+    passed = {n for n, _ in rows} - {n for n, green in rows if not green}
+    names = set(failed.get("names") or []) - passed if not head or failed.get("head") == head else set()
+    return marks, names
+
+
 def pr_news(s, t, v, report):
     """A Ready task's pull request (v: pr_view's answer): a check that failed and new reviews and
     comments with words since it said ready (a bare approval isn't news) wait in its "news" to be
     passed on to its resting agent once (pr_deliver). Read at most every PR_NEWS_EVERY, and only
     while its agent rests: news for an agent at work would be stale by the time it looks."""
     pr = t.get("pr")
-    if t["state"] != "ready" or not pr or not v or v.get("state") != "OPEN":
+    if not pr or not v or v.get("state") != "OPEN":
+        return
+    head = v.get("headRefOid") or ""
+    if pr.get("watch"):
+        # Forgotten whenever GitHub says so, also while the task is at work or nothing is passed on.
+        marks, names = still_told(pr["watch"], v)
+        pr["watch"].update(conflict=marks, failed={"head": head, "names": sorted(names)} if names else None)
+    if t["state"] != "ready":
         return
     since = t.get("ready_at") or 0
     w = pr.get("watch") or {}
@@ -111,9 +142,10 @@ def pr_news(s, t, v, report):
     if failed and held_by_base(s, t, v):
         # SHEP-270: the same checks fail its base (or many pull requests): held until it is green again.
         failed = []
-    head = v.get("headRefOid") or ""
-    mark = f"{head}:" + ",".join(sorted(c.get("name") or c.get("context") or "check" for c in failed)) if failed else None
-    # A conflict with its base goes back to its agent too (SHEP-175), once per commit.
+    now_failing = {c.get("name") or c.get("context") or "check" for c in failed}
+    told, told_failed = still_told(w, v)
+    # A conflict with its base goes back to its agent too (SHEP-175), once per commit: the marks told at this head
+    # stay until GitHub says otherwise in words (SF-297: UNKNOWN, or no answer, after the base moved says nothing).
     conflict = (f"{head}:conflict" if v.get("mergeable") == "CONFLICTING"
                 else f"{head}:behind" if v.get("mergeStateStatus") == "BEHIND" else None)
     # #1174: the merge queue dropped it at this commit, its merge group failed: back to its agent to merge
@@ -122,17 +154,18 @@ def pr_news(s, t, v, report):
     if not conflict and out.get("head") and out["head"] == head:
         conflict = f"{head}:queue"
     # A new failure or conflict goes to its agent at once: the task stays Working, never Needs you first.
-    new = (mark and mark != w.get("failed")) or (conflict and conflict != w.get("conflict"))
+    news_conflict = conflict if conflict and conflict not in told else None
+    new = now_failing - told_failed or news_conflict
     if (now() - (w.get("checked") or 0) < PR_NEWS_EVERY and not new) or not resting(s, t):
         pr["watch"] = w
         return
     w["checked"] = now()
     s.dirty = True
-    news_conflict = conflict if conflict and conflict != w.get("conflict") else None
-    w["conflict"] = conflict
-    green = bool(checks) and not failed and all((c.get("conclusion") or c.get("state") or "").upper() in ("SUCCESS", "NEUTRAL", "SKIPPED") for c in checks)
-    news_checks = failed if mark and mark != w.get("failed") else []
-    w["failed"] = mark or (None if green else w.get("failed"))
+    if news_conflict:
+        w["conflict"] = told + [news_conflict]
+    news_checks = failed if now_failing - told_failed else []
+    if now_failing:
+        w["failed"] = {"head": head, "names": sorted(told_failed | now_failing)}
     all_c = pr_comments(pr["repo"], pr["number"])
     fresh = []
     if all_c is not None:

@@ -10023,6 +10023,158 @@ class Systemic(unittest.TestCase):
         asked, _ = self.outside({**v, "mergeable": "MERGEABLE"}, {"in": True, "auto": False, "state": "OPEN", "id": "PR_n7"})
         self.assertEqual(asked, [])
 
+    def told(self, v, **fields):
+        """One pr_news pass over the task with its pull request's answer: the news for its agent, or None."""
+        from herdr_task import ghnews
+        ghnews.pr_news(self.store, self.task, {"state": "OPEN", "headRefOid": "abc", "statusCheckRollup": [], **v, **fields}, {})
+        news = self.task["pr"].pop("news", None)
+        return news and news["text"]
+
+    def ready_to_be_told(self):
+        self.patch(self.ghnews, "resting", lambda s, t: {"address": "t1"})
+        self.patch(self.ghnews, "pr_comments", lambda repo, n: [])
+        self.task["ready_at"] = 1
+
+    def test_a_conflict_is_told_once_through_githubs_unknown(self):
+        """SF-297: GitHub says UNKNOWN for a while after the base moves: not "no conflict". One notice per head commit;
+        a clean answer clears it, so a conflict that comes back is news again."""
+        self.ready_to_be_told()
+        for field, bad, good in (("mergeable", "CONFLICTING", "MERGEABLE"), ("mergeStateStatus", "BEHIND", "CLEAN")):
+            self.task["pr"].pop("watch", None)
+            self.assertTrue(self.told({field: bad}))
+            for unknown in ({field: "UNKNOWN"}, {}, {field: ""}):
+                self.assertIsNone(self.told(unknown))
+                self.clock[0] += 3 * 60000
+                self.assertIsNone(self.told({field: bad}), unknown)
+            self.assertTrue(self.told({field: bad}, headRefOid="def"))  # a new commit: news
+            self.assertIsNone(self.told({field: good}, headRefOid="def"))
+            self.assertTrue(self.told({field: bad}, headRefOid="def"), "it went away and came back")
+
+    def test_a_conflict_cleared_while_its_agent_is_at_work_is_news_again(self):
+        """SF-297: the clean answer counts even when nothing is passed on in that pass."""
+        self.ready_to_be_told()
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+        self.patch(self.ghnews, "resting", lambda s, t: None)
+        self.assertIsNone(self.told({"mergeable": "MERGEABLE"}))
+        self.patch(self.ghnews, "resting", lambda s, t: {"address": "t1"})
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+
+    def test_the_merge_queues_mark_is_told_once_beside_a_conflict(self):
+        """SF-297: a queue drop and a conflict at one commit: each told once, whatever GitHub answers between."""
+        self.ready_to_be_told()
+        self.task["queue_out"] = {"head": "abc", "why": "failed checks"}
+        self.assertIn("merge queue dropped it", self.told({"mergeable": "MERGEABLE"}))
+        self.assertIsNone(self.told({"mergeable": "UNKNOWN"}))
+        self.assertIn("conflicts with", self.told({"mergeable": "CONFLICTING"}))
+        self.assertIsNone(self.told({"mergeable": "UNKNOWN"}))
+        self.assertIsNone(self.told({"mergeable": "MERGEABLE"}))
+
+    def test_a_failed_optional_check_is_told_once(self):
+        """SF-297: a task merging by itself sees only the required checks; all of those passed doesn't clear the mark of
+        an optional one already told (told when GitHub couldn't say which are required)."""
+        self.ready_to_be_told()
+        self.patch(self.ghnews, "log_tail", lambda repo, rid: None)
+        required = {"name": "test", "conclusion": "SUCCESS"}
+        every = {"statusCheckRollup": [required, {"name": "extra", "conclusion": "FAILURE", "detailsUrl": "x"}]}
+        self.assertTrue(self.told(every))
+        self.clock[0] += 3 * 60000
+        self.assertIsNone(self.told({"statusCheckRollup": [required], "optional_checks": ["extra"]}))
+        self.clock[0] += 3 * 60000
+        self.assertIsNone(self.told(every))
+
+    def test_a_failed_check_is_told_once_whatever_else_is_left_out(self):
+        """SF-297: the checks told at a head are remembered by name: fewer or more of them in view (GitHub didn't say
+        which are required) is no news; one that passed and fails again is."""
+        self.ready_to_be_told()
+        self.patch(self.ghnews, "log_tail", lambda repo, rid: None)
+        red = lambda name: {"name": name, "conclusion": "FAILURE", "detailsUrl": "x"}
+        green = {"name": "test (a, b)", "conclusion": "SUCCESS"}
+        only = {"statusCheckRollup": [red("test (a, b)")], "optional_checks": ["extra"]}
+        every = {"statusCheckRollup": [red("test (a, b)"), red("extra")]}
+        self.assertTrue(self.told(only))
+        self.assertTrue(self.told(every))  # "extra" is new
+        for answer in (only, every, only):
+            self.clock[0] += 3 * 60000
+            self.assertIsNone(self.told(answer), answer)
+        self.assertIsNone(self.told({"statusCheckRollup": [green], "optional_checks": ["extra"]}))
+        self.assertTrue(self.told(only), "passed, then failed again")
+
+    def test_two_checks_of_one_name_keep_the_red_one_told(self):
+        """SF-297: two workflows' checks of one name, one red: a name has passed only when every check of it has."""
+        self.ready_to_be_told()
+        self.patch(self.ghnews, "log_tail", lambda repo, rid: None)
+        green = {"name": "test", "workflowName": "Nightly", "conclusion": "SUCCESS"}
+        red = {"name": "test", "workflowName": "CI", "conclusion": "FAILURE", "detailsUrl": "x"}
+        self.assertTrue(self.told({"statusCheckRollup": [red, green]}))
+        running = {"name": "test", "workflowName": "CI", "status": "IN_PROGRESS"}
+        for rows in ([red, green], [running, green], [red, green]):
+            self.clock[0] += 3 * 60000
+            self.assertIsNone(self.told({"statusCheckRollup": rows}), rows)
+
+    def test_an_earlier_mark_of_a_name_with_a_comma_stays_told(self):
+        """SF-297: a task's mark kept by the herdr-task before this one, "head:name,name"."""
+        self.ready_to_be_told()
+        self.task["pr"]["watch"] = {"since": 1, "seen": [], "checked": 0, "failed": "abc:lint,test (a, b)"}
+        rows = [{"name": n, "conclusion": "FAILURE", "detailsUrl": "x"} for n in ("test (a, b)", "lint")]
+        self.assertIsNone(self.told({"statusCheckRollup": rows}))
+
+    def test_behind_stays_until_github_says_up_to_date(self):
+        """SF-297: BLOCKED or DRAFT don't say the branch is up to date."""
+        self.ready_to_be_told()
+        self.assertTrue(self.told({"mergeStateStatus": "BEHIND"}))
+        for other in ("BLOCKED", "DRAFT"):
+            self.assertIsNone(self.told({"mergeStateStatus": other}))
+            self.assertIsNone(self.told({"mergeStateStatus": "BEHIND"}), other)
+        self.assertIsNone(self.told({"mergeStateStatus": "UNSTABLE"}))
+        self.assertTrue(self.told({"mergeStateStatus": "BEHIND"}))
+
+    def test_a_conflict_gone_while_its_task_was_working_is_news_again(self):
+        self.ready_to_be_told()
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+        self.task["state"] = "running"
+        self.assertIsNone(self.told({"mergeable": "MERGEABLE"}))
+        self.task["state"] = "ready"
+        self.assertTrue(self.told({"mergeable": "CONFLICTING"}))
+
+    def seen(self, **v):
+        """One tick over the task (its real pr_news): (its Needs you words, what it waits on, the report)."""
+        self.patch(self.tick, "pr_view", lambda t: {"state": "OPEN", "headRefOid": "abc", "statusCheckRollup": [], **v})
+        self.patch(self.tick, "refuse_queue", lambda *a: True)
+        self.task["pr"]["checked"] = 0
+        report = {"attention": [], "done": []}
+        self.tick.facts(self.store, self.task, report)
+        return self.task.get("attention"), self.task["pr"].get("wait"), report
+
+    def test_needs_you_stays_through_githubs_unknown(self):
+        """SF-297: the problem's words and time stay while GitHub doesn't say, and the task doesn't read Ready."""
+        for field, bad, good in (("mergeable", "CONFLICTING", "MERGEABLE"), ("mergeStateStatus", "BEHIND", "CLEAN")):
+            self.task.update(state="ready", ready_at=1)
+            self.task["pr"] = {"number": 7, "repo": "o/r", "url": "u", "mergeable_head": "abc"}
+            fine = {"mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"}
+            words, wait, _ = self.seen(**{**fine, field: bad})
+            self.assertTrue(words)
+            since = self.task["attention_at"]
+            self.clock[0] += 3 * 60000
+            again, waits, report = self.seen(**{**fine, field: "UNKNOWN"})
+            self.assertEqual((again, waits, self.task["attention_at"], report["attention"]), (words, wait, since, []))
+            self.clock[0] += 3 * 60000
+            self.assertEqual(self.seen(**{**fine, field: good})[0], None)
+            self.assertEqual(self.seen(**{**fine, field: "UNKNOWN"})[0], None)  # cleared: nothing kept
+
+    def test_needs_you_stays_while_a_behind_branch_reads_blocked(self):
+        self.task.update(state="ready", ready_at=1)
+        words = self.seen(mergeable="MERGEABLE", mergeStateStatus="BEHIND")[0]
+        self.assertTrue(words)
+        for other in ("BLOCKED", "DRAFT"):
+            self.assertEqual(self.seen(mergeable="MERGEABLE", mergeStateStatus=other)[0], words, other)
+        self.assertIsNone(self.seen(mergeable="MERGEABLE", mergeStateStatus="CLEAN")[0])
+
+    def test_a_conflict_is_forgotten_on_a_new_commit(self):
+        """SF-297: the kept answer is one commit's only."""
+        self.task.update(state="ready", ready_at=1)
+        self.assertTrue(self.seen(mergeable="CONFLICTING")[0])
+        self.assertIsNone(self.seen(mergeable="UNKNOWN", headRefOid="def")[0])
+
     def test_a_hold_ending_never_queues_a_conflicting_pull_request(self):
         """#1174: main green again, but the held pull request now conflicts with it: not queued again; Needs you."""
         self.base.update(red="m1", checks=["unit"])
