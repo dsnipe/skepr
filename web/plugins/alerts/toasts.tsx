@@ -143,7 +143,8 @@ export function Toasts() {
       onPointerLeave={() => setHovered(false)}
       className={clsx(
         'absolute z-25 flex flex-col overflow-hidden rounded-box bg-bg shadow-toast',
-        phone ? 'inset-x-3 top-[max(env(safe-area-inset-top),--spacing(3))] [[data-topbar]~*_&]:top-3' : 'right-4 bottom-4',
+        // a phone's card stays until it is answered, so it sits under the header and leaves its buttons free
+        phone ? 'inset-x-3 top-[calc(env(safe-area-inset-top)+--spacing(16))]' : 'right-4 bottom-4',
       )}
       style={phone ? undefined : { width: T.WIDTH }}
     >
