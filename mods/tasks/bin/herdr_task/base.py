@@ -123,7 +123,7 @@ def sync_held():
 # Window is in Everywhere's "off" (the settings file, or HERDR_TASK_SETTINGS), and its
 # background work here stops (browsers, the sync to other machines). An experiment ("experiment" there) is off until
 # it is turned on (addons.py cmd_experiments): Everywhere's "experiments" has the ones that are on.
-EXPERIMENTS = ("autopilot", "insights")
+EXPERIMENTS = ("autopilot", "calls", "insights")
 
 
 def off_in(everywhere, name):

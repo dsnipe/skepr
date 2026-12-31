@@ -702,7 +702,7 @@ def main():
     c.add_argument("--json", action="store_true")
     for word in ("on", "off"):
         c = exs.add_parser(word)
-        c.add_argument("ids", nargs="+", help="autopilot, insights (list says what each is)")
+        c.add_argument("ids", nargs="+", help="autopilot, calls, insights (list says what each is)")
         c.add_argument("--json", action="store_true")
     c = sub.add_parser("assistants", help="every live Assistant on every machine reachable from here: its address (machine/terminal), space and folder")
     c.add_argument("--refresh", action="store_true", help="look again now")

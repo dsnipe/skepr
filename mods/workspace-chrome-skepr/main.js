@@ -59,7 +59,7 @@ export default class WorkspaceChrome extends View {
   render() {
     const t = theme();
     const collapsed = narrow();
-    const call = !collapsed && addonOn("voice") ? liveCall() : null;
+    const call = !collapsed && addonOn("calls") ? liveCall() : null;
     // SF-29: with props.row (Skepr's layout, a 36 px block) the
     // footer is one row: Settings with its update dot on the left, Add machine as an icon with a tooltip on the
     // right; on the rail only the gear fits. Settings opens Skepr's (mods/skepr-settings), where "Herdr settings" is a
@@ -104,7 +104,7 @@ export default class WorkspaceChrome extends View {
     // in px with the gap before each; the name is 38 in the window's font.
     const left = lights ? 76 : 14;
     const room = sidebarWidth() - left - 10;
-    const has = { mark: 20, name: 46, voice: call ? 62 : addonOn("voice") ? 30 : 0, search: 30, fold: 30 };
+    const has = { mark: 20, name: 46, voice: call ? 62 : addonOn("calls") ? 30 : 0, search: 30, fold: 30 };
     for (const part of call ? ["name", "search", "mark", "fold"] : ["name", "voice", "search"])
       if (Object.values(has).reduce((a, b) => a + b, 0) > room) has[part] = 0;
     return h_flex().size_full().bg(t.chrome).pl(left).pr(10).gap(4).items_center().text_size(13.5)

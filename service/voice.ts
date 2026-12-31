@@ -74,6 +74,10 @@ export const HOLD_MS = 60_000;
 const calls = new Map<string, { who: string; call: ReturnType<typeof voiceCall> }>();
 /** how many calls are on now (an update waits for none before the service starts again: SHEP-173) */
 export const callsOn = () => calls.size;
+/** Voice calls switched off: the calls on end as on End, each page told so. */
+export function endCalls() {
+  for (const c of [...calls.values()]) c.call.over();
+}
 /** a call a page comes back to, if it is still holding, for that person */
 export function callToResume(id: string, who: string) {
   const c = calls.get(id);
@@ -345,6 +349,8 @@ export function voiceCall(hub: Hub, deps: CallDeps, first: Page) {
       ws.send(JSON.stringify({ user_audio_chunk: pcm.toString("base64") }));
     },
     end: () => end(),
+    /** ends it and tells the page, so it doesn't come back for it */
+    over() { tell({ type: "ended" }); end(); },
   };
   calls.get(id)!.call = call;
   return call;

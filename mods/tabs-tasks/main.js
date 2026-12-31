@@ -28,7 +28,7 @@ import { dirsReady } from "./dirs.js";
 import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 import { LeftPanel } from "./left-panel.js";
-import { InsightsPanel } from "./insights-panel.js";
+import { ExperimentBlocks } from "./experiment-blocks.js";
 import { watchVoice } from "./voice-start.js";
 import { tasksCommand, barCommand } from "./palette.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
@@ -84,8 +84,8 @@ export default class Tabs extends View {
     every(cx, 700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
     // The left panel with projects or without, by the Projects add-on's switch (left-panel.js).
     this.leftPanel = new LeftPanel();
-    this.insightsPanel = new InsightsPanel();
-    every(cx, 400, () => { this.leftPanel.follow(); this.insightsPanel.follow(); });
+    this.blocks = new ExperimentBlocks();
+    every(cx, 400, () => { this.leftPanel.follow(); this.blocks.follow(); });
     // The voice buttons' call (voice-start.js).
     watchVoice(cx);
     // Skepr's service, which does the background work while it runs (lib/service.js).
@@ -107,7 +107,7 @@ export default class Tabs extends View {
         const want = Array.isArray(kept?.[field]) ? kept[field] : [];
         if (JSON.stringify(want) !== JSON.stringify(shared(`addons.${field}`) ?? [])) setShared(`addons.${field}`, want);
       }
-    }).catch(() => {}).then(() => { this.leftPanel.ready = this.insightsPanel.ready = true; });
+    }).catch(() => {}).then(() => { this.leftPanel.ready = this.blocks.ready = true; });
     // Ctrl+Shift+W comes here so a coordinator with live workers asks first, like its x.
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.
@@ -333,7 +333,7 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Tasks and Artifacts are offered (Artifacts unless its add-on is off), beside whichever of
-    // Files and Changes are on; Insights once that experiment is on and its block is in the layout (insights-panel.js).
+    // Files and Changes are on; Insights once that experiment is on and its block is in the layout (experiment-blocks.js).
     const insights = addonOn("insights") && Boolean(find(body, "skepr-insights"));
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", ...(insights ? ["skepr-insights"] : []), ...(addonOn("artifacts") ? ["artifacts"] : [])];
     this.syncPanel(space, panel, body, enabled);

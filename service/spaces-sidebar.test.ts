@@ -1,5 +1,5 @@
 // The window's Spaces sidebar (mods/spaces-chat) draws with no voice row (GitHub #869, SHEP-158): voiceRow() is null on
-// a wide sidebar and with the voice add-on off, and herdr-app's child() throws on null, which blanked the whole sidebar.
+// a wide sidebar and with Voice calls off, and herdr-app's child() throws on null, which blanked the whole sidebar.
 // No window runs here, so gpui and herdr are stand-ins: an element's child()/children() refuse what herdr-app refuses.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
@@ -73,14 +73,16 @@ const cx: any = new Proxy({ timer: { every: () => {}, after: () => {} } }, { get
 const sidebar = () => { const s: any = new Spaces(); s.init({}, cx); return s.render(cx); };
 
 describe("Spaces sidebar without a voice row (GitHub #869)", () => {
-  beforeEach(() => { shared.clear(); sidebarPx = 260; liveSpaces = [space("s1", true), space("s2")]; });
+  beforeEach(() => { shared.clear(); shared.set("addons.experiments", ["calls"]); sidebarPx = 260; liveSpaces = [space("s1", true), space("s2")]; });
 
   test("wide sidebar, voice on: no voice row, still draws", () => {
     expect(sidebar()[EL]).toBe(true);
   });
 
-  test("voice add-on off: no voice row, wide or narrow", () => {
-    shared.set("addons.off", ["voice"]);
+  test("Voice calls off (as shipped): no voice row or button, wide or narrow, not even for a call left over", () => {
+    shared.delete("addons.experiments");
+    shared.set("chat.calls", { p1: { beat: Date.now() } });
+    expect(new (Spaces as any)().voiceRow(theme, true)).toBeNull();
     expect(sidebar()[EL]).toBe(true);
     sidebarPx = 100;
     expect(sidebar()[EL]).toBe(true);

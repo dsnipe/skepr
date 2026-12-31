@@ -2,7 +2,7 @@
 // things; the open goes to the page that started the call (a phone, a laptop's browser tab), never another, and the
 // agent hears it's on screen only once that page said so.
 import { afterAll, expect, test } from "bun:test";
-import { callToResume, handOff, pageWhere, voiceCall } from "./voice.ts";
+import { callsOn, callToResume, endCalls, handOff, pageWhere, voiceCall } from "./voice.ts";
 import type { VoiceIO, Where } from "./voice-tools.ts";
 import type { HearIO } from "./voice-hear.ts";
 import { patience, testLimit } from "../test/limit";
@@ -378,4 +378,14 @@ test("SHEP-251: the phone locks: its page hands the call to Skepr Wake, which co
   c.detach(wake.p);
   expect(back.p.closed).toBe(false);
   c.end();
+});
+
+test("Voice calls switched off during a call: it ends as on End, and the page is told so it doesn't come back", async () => {
+  const p = page(null);
+  const c = p.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
+  await until(() => callsOn() > 0);
+  endCalls();
+  expect(p.got.at(-1)).toEqual({ type: "ended" });
+  expect(callsOn()).toBe(0);
+  expect(callToResume(c.id, "")).toBeNull();
 });

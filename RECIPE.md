@@ -23,7 +23,7 @@ Each task is run by its own agent in its own git worktree, and one list shows wh
 Left to right, on the theme's `canvas` background, no title bar, thin lines between the parts and no frames:
 
 - **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
-  a voice call, Search and the sidebar's fold button.
+  Search and the sidebar's fold button.
   Under it two tabs: Spaces, with + for a new space, and Agents (every agent, by project or by state). Spaces (once
   another machine is linked, under a header per machine, "This computer" first) has Pinned and
   sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
@@ -49,8 +49,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   opens no dialog, it opens in the panel, under a 127px head). A ready task's Review, on its row, opens the Accept card. Artifacts lists agents' reports and draft
   screens; one opens in place under a 42px head.
 - No bottom row: the machine is in the sidebar, the branch in a pane's header.
-- Floating: a call's error note at the top center, toasts at the bottom right. On a call, the brand row's voice button
-  turns into Mute and End.
+- Floating: toasts at the bottom right.
 
 ## How it behaves
 
@@ -61,11 +60,10 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   adds); you answer with a click, also from the Assistant's chat. Secrets are typed into a masked card and never
   shown.
 - Cmd+K (Ctrl+Shift+K on Linux) opens Jump (sessions, spaces, tasks, artifacts), Cmd+Y (Ctrl+Shift+Y) the next thing that waits on
-  you, Cmd+Enter (Ctrl+Enter) presses a card's main button. Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
-  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down the next lead or Assistant,
+  you, Cmd+Enter (Ctrl+Enter) presses a card's main button. Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down the next lead or Assistant,
   Alt+Shift+Up/Down the next session, Alt+Enter splits.
 - Settings (the sidebar foot): General, Agents, Tasks, Machines, Phone & web and Secrets, for every space or, picked over the
-  pages, one space's own (Agents, Tasks, Notifications and Secrets). Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
+  pages, one space's own (Agents, Tasks, Notifications and Secrets). Most add-ons are switched on General (Projects, Artifacts, Dictation, Task browser, the usage log); Other
   machines is on Machines, Reactions on Agents and the web app on Phone & web, with its link and Served from, the machine that
   serves it. Herdr's own settings are the link under the pages.
 - The web app (`https://<this machine>/skepr/` on your tailnet, or through Cloudflare Access): the same spaces, Assistants, tasks, cards,
@@ -78,7 +76,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
   block, task-pr, task-browser, task-artifacts, chat `{panel, brief}`) and `artifacts` stack (list; head, body); `status` workspace-status-chat, hidden; margin `work-bottom`).
-  Floating `chat-call` (top, center) and `toasts` (bottom, end).
+  Floating `toasts` (bottom, end); `chat-call` (top, center) is put there only while Voice calls are on.
 - 33 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
   `workspace-chrome`. Shared modules have one source in `lib/` and are copied into each mod (`bin/sync-shared`).
 - Programs: `herdr-task` (mods/tasks/bin, Python: the tasks and their scheduler), `herdr-artifact`
@@ -90,7 +88,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   mods. `./install.sh --web` installs it alone.
 - The mods run programs (`exec`: herdr-task, git, gh, hc, agent-browser, bun), read files outside their
   folders (`~/.local/share/skepr`, `~/.config/skepr`, the agents' logs, `~/.config/herdr-core/templates`) and reach the network through those
-  programs (GitHub, ElevenLabs for voice and dictation).
+  programs (GitHub, ElevenLabs for dictation).
 
 ## Watch out
 
@@ -101,8 +99,8 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - Mod names are fixed (`chat`, `tasks`, …): their state in `data/<mod>` and pane names follow them. The installer
   refuses a folder by the same name that isn't Skepr's.
 - Needs python3 3.8+ and git; bun and Tailscale for the web app; gh for pull requests, node for the task browser
-  (Skepr installs agent-browser 0.41.x and Chrome itself), bun and pw-record/pw-play (Linux) or Apple's command line tools (macOS) for voice and dictation,
-  an ElevenLabs key for calls and dictation. Claude Code or Codex as the agents.
+  (Skepr installs agent-browser 0.41.x and Chrome itself), bun and pw-record/pw-play (Linux) or Apple's command line tools (macOS) for dictation,
+  an ElevenLabs key for dictation. Claude Code or Codex as the agents.
 - Three blocks are rewritten while you use it (`tasks-thread-term` points at the shown task's terminal,
   `tasks-thread-browser` gets the task browser's view, `artifacts-view-body` the opened artifact): ship them blank.
 

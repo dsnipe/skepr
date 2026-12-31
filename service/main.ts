@@ -47,7 +47,7 @@ import { worktree } from "./worktree.ts";
 import * as W from "../core/worktree.js";
 import * as SPm from "../core/spaces.js";
 import { browserRelay } from "./browser.ts";
-import { voiceCall, callToResume, callsOn, handOff, pageWhere, type ChatView } from "./voice.ts";
+import { voiceCall, callToResume, callsOn, endCalls, handOff, pageWhere, type ChatView } from "./voice.ts";
 import { hearing, type HearIO, type Hearing } from "./voice-hear.ts";
 import { voiceTool, type VoiceIO, type Where } from "./voice-tools.ts";
 import { Artifacts } from "./artifacts.ts";
@@ -218,9 +218,9 @@ machines.onChange = () => model.rebuild();
 compat.machineStats = (m) => machines.of(m);
 machines.windowStats = () => model.value("machines.stats");
 // SHEP-128: the ElevenLabs plan under this machine's Plan usage, with the voice key (kept in memory only); none while the
-// Voice add-on is off or there is no key
+// Dictation and Voice calls are both off or there is no key
 machines.voiceUsage = async () => {
-  if (offList().includes("voice")) return null;
+  if (offList().includes("voice") && offList().includes("calls")) return null;
   const r: any = await readUsage(() => cachedKey(hub).get());
   if (r?.state === "unknown") refused(r.why);
   return r;
@@ -603,6 +603,8 @@ function follow(addr: string) {
   return { ready, stop: () => live.chats?.unwatch(addr, page) };
 }
 
+const CALLS_OFF = "voice calls are off";
+
 /** What a voice call hears (voice-hear.ts): any chat by its key, kept read while it follows it. */
 const hearIO: HearIO = {
   snap: () => compat.last,
@@ -921,9 +923,9 @@ const server = Bun.serve<{ who: string }>({
       return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, term } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/voice") {
-      // a voice call with Skepr (the Voice add-on, SHEP-105): from anywhere; chat, the chat whose call button
+      // a voice call with Skepr (Voice calls, SHEP-105): from anywhere; chat, the chat whose call button
       // started it (its "here" while the screen shows no chat), if it is running
-      if (offList().includes("voice")) return new Response("no calls here", { status: 404 });
+      if (offList().includes("calls")) return new Response("no calls here", { status: 404 });
       const asked = (url.searchParams.get("chat") ?? "").slice(0, 300), addr = asked ? compat.addrOf(asked) : null;
       const key = addr && !addr.startsWith("log:") ? asked : null;
       // SHEP-102: a page whose socket dropped (a locked phone) comes back to its call with the call's id
@@ -998,10 +1000,12 @@ const server = Bun.serve<{ who: string }>({
       return json({ path: join(dir, name), name: f.name });
     }
     if (path === "/api/dictate" && req.method === "POST") {
+      if (offList().includes("voice")) return json({ error: "Dictation is off" }, 409);
       try { return json({ text: await dictate(hub, await req.blob()) }); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     // live dictation: a single-use token as the page starts recording (the words are written while it records)
     if (path === "/api/dictate/live" && req.method === "POST") {
+      if (offList().includes("voice")) return json({ error: "Dictation is off" }, 409);
       try { return json({ token: await liveToken(hub) }); } catch (err) { return json({ error: (err as Error).message }, 400); }
     }
     if (path === "/api/commands") {
@@ -1133,7 +1137,7 @@ const server = Bun.serve<{ who: string }>({
     if (path === "/api/voice/wake" && req.method === "POST") {
       // a wake word heard on a phone (Skepr Wake, SHEP-240): its Skepr page already open starts a call, as
       // ?voice=1 would, without the phone opening a second page. shown: false, it waits 15 s for that page to show up.
-      if (offList().includes("voice")) return json({ error: "voice is off" }, 409);
+      if (offList().includes("calls")) return json({ error: CALLS_OFF }, 409);
       const from = await deviceFrom(req, pass.via);
       if (!from) return json({ error: "only from a device on the tailnet" }, 400);
       return json({ ok: true, shown: live.voiceWake(from) });
@@ -1141,7 +1145,7 @@ const server = Bun.serve<{ who: string }>({
     if (path === "/api/voice/handoff" && req.method === "POST") {
       // SHEP-251: the phone locks during a call on its page (Skepr Wake): the page lets go, the call holds, and
       // Wake comes back to it by its id (/api/voice?resume=<id>), as a page after a dropped socket does
-      if (offList().includes("voice")) return json({ error: "voice is off" }, 409);
+      if (offList().includes("calls")) return json({ error: CALLS_OFF }, 409);
       const from = await deviceFrom(req, pass.via);
       if (!from) return json({ error: "only from a device on the tailnet" }, 400);
       const id = handOff(from, String(pass.who ?? ""));
@@ -1150,6 +1154,7 @@ const server = Bun.serve<{ who: string }>({
     if (path === "/api/voice/tool" && req.method === "POST") {
       // the window's voice call (mods/chat/voice.ts) asks its tools here, from this machine only
       if (pass.via !== "local") return json({ error: "not here" }, 403);
+      if (offList().includes("calls")) return json({ error: CALLS_OFF }, 409);
       const b = await req.json().catch(() => null);
       const key = typeof b?.addr === "string" ? chatOfAddress(b.addr) : null;
       if (typeof b?.tool !== "string") return json({ error: "no such call" }, 400);
@@ -1163,6 +1168,7 @@ const server = Bun.serve<{ who: string }>({
     if (path === "/api/voice/hear" && req.method === "POST") {
       // the window's voice call asks what it should be told, about once a second: the updates it hears (voice-hear.ts)
       if (pass.via !== "local") return json({ error: "not here" }, 403);
+      if (offList().includes("calls")) return json({ error: CALLS_OFF }, 409);
       const b = await req.json().catch(() => null);
       const hear = windowCall(b?.call);
       if (!hear) return json({ error: "no such call" }, 400);
@@ -1174,6 +1180,7 @@ const server = Bun.serve<{ who: string }>({
     }
     if (path === "/api/voice/hear" && req.method === "DELETE") {
       if (pass.via !== "local") return json({ error: "not here" }, 403);
+      if (offList().includes("calls")) return json({ error: CALLS_OFF }, 409);
       const id = url.searchParams.get("call") ?? "";
       windowCalls.get(id)?.hear.stop();
       windowCalls.delete(id);
@@ -1225,6 +1232,10 @@ writeFileSync(SERVICE_FILE, JSON.stringify({ port: server.port, id: SERVICE_ID, 
 // systemd's Restart=always bring it back).
 const RESTART_WHEN_FREE = join(DATA, "restart-when-free");
 try { rmSync(RESTART_WHEN_FREE); } catch {}
+setInterval(() => {
+  // Voice calls switched off during a call (skepr experiments off calls): it ends
+  if (callsOn() && offList().includes("calls")) endCalls();
+}, 1000);
 setInterval(() => {
   if (callsOn() || !existsSync(RESTART_WHEN_FREE)) return;
   console.log("Starting again on the update that waited for a call to end.");

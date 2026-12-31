@@ -136,7 +136,7 @@ with no project, the list is grouped by machine as before. The grouping rule is 
 - The task browser: Kitty in the window, a live view of the same browser on the web. Neither has a tab for it: it opens
   from **Open browser** under an agent's question (a sign-in, a captcha) or on its waiting card, and from the task's
   menu (**Watch its browser**, while it runs), with **‹ Chat** back.
-- Voice calls and dictation: the machine's microphone in the window, the phone's on the web, through the service
+- Voice calls ([an experiment](experiments.md#voice-calls), off by default) and dictation: the machine's microphone in the window, the phone's on the web, through the service
   (the same ElevenLabs voice agent, `core/voice.js`; ElevenLabs speech to text, Scribe, for dictation, with the
   same key). You can talk over the agent to interrupt it: the browser cancels its echo on the web, and on a Mac
   the window's call runs the mic and speaker in one helper with Apple's echo cancellation (`herdr-audio call`,
@@ -167,7 +167,7 @@ with no project, the list is grouped by machine as before. The grouping rule is 
 - ElevenLabs usage: the serving machine's Plan usage (Settings › Machines) shows the plan's credits left
   beside Claude Code's and Codex's, read by its service with the voice key (`GET /v1/user/subscription`, core/voice.js
   `readUsage`) every 10 minutes (Refresh at most once a minute), as `limits.elevenlabs`, so a
-  call's `look` sees it too. Hidden with no key or the Voice add-on off. A key without "User → Read" shows a hint to
+  call's `look` sees it too. Hidden with no key, or with Dictation and Voice calls both off. A key without "User → Read" shows a hint to
   give it that. The API gives no voice-agent minutes: credits only.
   The page reads its own DOM (`web/plugins/voice/screen.ts`: roles, names, states; only the top modal dialog while one
   is open; refs stay with their element for the whole call); the window reads its frame (`mods/chat/call-screen.js`:
@@ -177,7 +177,7 @@ with no project, the list is grouped by machine as before. The grouping rule is 
   act first. `open` also shows the shown space's Artifacts, Files and Changes panels and its Assistant's terminal (a
   space named: that space first, then its panel), Tasks filtered by a state and words, and a Settings page by its
   spoken name.
-  A call is with Skepr itself, not one chat. It starts from the voice button beside Search in the
+  With Voice calls on, a call is with Skepr itself, not one chat. It starts from the voice button beside Search in the
   sidebar's brand row (on a call it turns into Mute and End in one outlined capsule, no card under it), or a
   phone's voice button at the end of the bottom bar (on a call Full screen, Mute and End in the same capsule). A chat's box has no call button: its round button is always Send, grey until there is something to send; where neither brand row nor bar shows, the strip sits at the top.
   A web call opens full screen (always dark: Skepr, its clock, an orb that breathes while it listens,

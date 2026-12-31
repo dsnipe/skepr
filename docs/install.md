@@ -15,8 +15,8 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
 - On Linux, systemd for your user starts the service. Without it (a container, say), see
   [Linux without systemd](#linux-without-systemd).
 - Optional, per add-on: `gh` (pull requests), node (the task browser in the window),
-  `pw-record` and `pw-play` for dictation and voice calls in the window on Linux (on macOS, Apple's command line
-  tools: `xcode-select --install`), an ElevenLabs key for voice calls and dictation. A restricted key needs
+  `pw-record` and `pw-play` for dictation in the window on Linux (on macOS, Apple's command line
+  tools: `xcode-select --install`), an ElevenLabs key for dictation (and [voice calls](experiments.md#voice-calls), an experiment). A restricted key needs
   "User → Read" (elevenlabs.io › Developers › API Keys) for its credits to show under Plan usage in Settings › Machines.
 
 ## Install
@@ -249,7 +249,7 @@ Skepr only talks to what you set up yourself. In the background it contacts:
 - **GitHub**, through `gh` and git, for your tasks' own repos: their branches, pull requests, checks and merges. For Skepr's own
   releases, a git fetch in the clone you installed from: when you run `./install.sh`, `skepr update`, `skepr doctor` or `skepr channel`, and
   on channel `releases` once a day, to [tell you of a new one](upgrading.md#when-a-release-is-out) (Settings › General turns that off).
-- **ElevenLabs**, with your key only (Voice add-on): dictation and calls when you use them, its credits now and then.
+- **ElevenLabs**, with your key only (Dictation; Voice calls while you have that [experiment](experiments.md) on): when you use them, its credits now and then.
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.
 

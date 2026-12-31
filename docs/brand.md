@@ -81,6 +81,8 @@ Alt text, for either version:
 
 ## Voice call
 
+Voice calls are [an experiment](experiments.md#voice-calls), off by default.
+
 The mark stands in the middle of the call screen; the word under it says the phase, so the drawing never has to.
 
 | Phase | What moves | With less motion |

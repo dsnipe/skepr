@@ -28,6 +28,6 @@ export function watchVoice(cx) {
     const req = shared("voice.startreq");
     if (!req || req.at === seen) return;
     seen = req.at;
-    if (Date.now() - req.at < 5000 && addonOn("voice") && !onCall()) startCall();
+    if (Date.now() - req.at < 5000 && addonOn("calls") && !onCall()) startCall();
   });
 }

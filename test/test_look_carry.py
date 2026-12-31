@@ -516,6 +516,7 @@ class Installed(unittest.TestCase):
         del plainly["options"]
         drop(plainly, "skepr-insights")   # an experiment, off
         n = by_id(plainly)   # nor do SF-232's left panel and footer wait for the look
+        n["work-body"]["floating"] = [c for c in n["work-body"]["floating"] if c["id"] != "chat-call"]   # an experiment, off
         n["spaces"]["content"] = sh.PANELS[True]
         n["sidebar-footer"]["content"]["props"]["row"], n["sidebar-footer"]["size"] = True, {"px": 36}
         if not any(c["id"] == "tasks-thread-brief" for c in n["tasks-thread-body"]["children"]):   # nor does SF-292's block

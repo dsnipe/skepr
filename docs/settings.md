@@ -301,7 +301,7 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Tasks | Steps around a task › When a task is accepted (a shell command Herdr runs in the repo once a task is done) | Every space, space | What a repo's tasks leave behind (test databases, containers) is the repo's |
 | General (a space's: Notifications) | Messages from Assistants: All, Needs me, Off | Every space, space | A busy space can be quiet |
 | Secrets | A secret | Every space, machine, space | A key for one repo, or one machine's own |
-| Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Served from unless picked |
+| Secrets | Kept on | All machines | One vault every machine's agents and dictation use; follows Served from unless picked |
 | Machines | Hold new tasks when a machine is busy | All machines | One switch over every limit below: off, none of them holds a task |
 | Machines | What counts as busy (memory, disk, the queue for the processor over 1 and over 5 minutes), low priority, memory for one worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
@@ -378,13 +378,13 @@ task values a machine set before (the old machine scope) still apply there until
   herdr-core document `shepherdr.secrets` = `{ id, at, by }` on every machine, handed on by each service as
   `shepherdr.host` is (`core/secrets.js`). `herdr-secret` on any other machine passes `set`, `rm` and `names` there
   over herdr-core (the value on stdin, scopes renamed into that machine's words); that machine's service answers every
-  agent's request even with no window open, and voice calls read the ElevenLabs key from there into memory only.
+  agent's request even with no window open, and dictation and voice calls read the ElevenLabs key from there into memory only.
   `skepr secrets move-to <machine>` moves the vault (a backup on both sides; `move-to here --restore` on the old
   one rolls back when the other is gone). By default the secrets follow Served from (Kept on says so under it): with no machine picked, each service names where the secrets are now (the machine whose vault has
-  some, else the one serving the web app: `autoKeeper`, a record with `auto: true`) and hands it on, so voice calls
+  some, else the one serving the web app: `autoKeeper`, a record with `auto: true`) and hands it on, so dictation
   and agents work with no setup; then the machine serving the web app moves them to itself with `move-to` (backup,
   verified copy, rollback), and does so again when Served from moves. Picking another machine in Kept on stops the
-  following; picking the Served from machine starts it again. Voice calls with no record yet ask each linked machine
+  following; picking the Served from machine starts it again. Dictation and voice calls with no record yet ask each linked machine
   for the key. No record and nothing to decide yet: the machine without `~/.local/share/skepr/secrets/remote` keeps them.
 - What notifies you is in the shared document (`notify`), kept in step the same way.
 - herdr-task reads the effective value: `settings_for()` for agents and tasks (the Settings block every brief ends

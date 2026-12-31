@@ -223,18 +223,20 @@ PANELS = {True: {"mod": "projects-sidebar", "props": {"view": "lists"}}, False: 
 # The blocks of experiments (docs/experiments.md), by the add-on's id: Skepr's layout has one only while it is turned on, since a
 # block in a layout runs even while another tab shows. Off, it is taken out, wherever the person has it; on again, it is back
 # where it was (BLOCKS_KEPT), and one the person took out while it was on stays out. The installer does it, and
-# mods/tabs-tasks/insights-panel.js (the same steps and the same place) while the window is open. A layout is compared with and
+# mods/tabs-tasks/experiment-blocks.js (the same steps and the same places) while the window is open. A layout is compared with and
 # without them as the same one (layout_bytes).
-TRIED = {"insights": {"node": {"id": "skepr-insights", "type": "block", "content": {"mod": "skepr-insights"}}, "in": "panel-body", "after": "tasks"}}
+TRIED = {"insights": {"node": {"id": "skepr-insights", "type": "block", "content": {"mod": "skepr-insights"}}, "in": "panel-body", "after": "tasks"},
+         "calls": {"node": {"id": "chat-call", "content": {"mod": "chat-call"}, "edge": "top", "align": "center"}, "in": "work-body",
+                   "before": "toasts", "list": "floating"}}
 RESTART_MARK = f"{APP}/data/skepr/restart.json"   # {"at": ms}: mods changed under an open window (lib/restart-advice.js)
 BLOCKS_KEPT = f"{APP}/data/skepr/blocks.json"   # {block id: {"state": "in" | "out", "place": where it was}}
 # Every experiment, as lib/addons.json marks them (test_repo.py checks they agree).
-EXPERIMENTS = ("autopilot", "insights")
+EXPERIMENTS = ("autopilot", "calls", "insights")
 # Blocks an older Skepr layout filled with another mod: (layout, node id, old mod, new mod, why). A layout the person
 # (or Herdr, saving their sizes) changed is kept on update, so only this block's mod changes in it, in place.
 LAYOUT_MOVES = [
-    # The sidebar's top row: Herdr's own top bar has no voice call button; Skepr's has it beside Search (#1032).
-    ("skepr", "brand", "workspace-chrome", "workspace-chrome-skepr", "the voice call button beside Search"),
+    # The sidebar's top row: Skepr's has Search and, while Voice calls are on, the call button (#1032).
+    ("skepr", "brand", "workspace-chrome", "workspace-chrome-skepr", "the sidebar's top row is Skepr's own"),
 ]
 # Settings an older Skepr layout's block lacked or had at an older shipped value: (layout, node id, its mod, path, value, why
 # [, old [, when]]). path is the keys from the block's node down to the setting ("content", "props", ...). Set in a kept
@@ -366,31 +368,42 @@ def panel_text(b, on):
 
 
 def holder(d, block):
-    """The node of a layout whose child a block is, or None."""
-    kids = d.get("children") if isinstance(d, dict) else None
-    if not isinstance(kids, list):
+    """The node of a layout whose child (or floating block) a block is, or None."""
+    if not isinstance(d, dict):
         return None
-    return d if any(dig(k, ("id",)) == block for k in kids) else next((x for x in (holder(k, block) for k in kids) if x), None)
+    lists = [d[k] for k in ("children", "floating") if isinstance(d.get(k), list)]
+    if any(dig(k, ("id",)) == block for kids in lists for k in kids):
+        return d
+    return next((x for x in (holder(k, block) for kids in lists for k in kids) if x), None)
 
 
-def node_of(d, i):
-    """The node of a layout with an id, when it has children, or None."""
+def node_of(d, i, part="children"):
+    """The node of a layout with an id, when it can take a block in its part ("children" it must have; "floating" it may), or None."""
     kids = d.get("children") if isinstance(d, dict) else None
-    if not isinstance(kids, list):
+    if not isinstance(d, dict):
         return None
-    return d if i and d.get("id") == i else next((x for x in (node_of(k, i) for k in kids) if x), None)
+    if i and d.get("id") == i and (part == "floating" or isinstance(kids, list)):
+        return d
+    return next((x for x in (node_of(k, i, part) for k in (kids if isinstance(kids, list) else [])) if x), None)
 
 
 def block_out(d, block):
     """Takes a block out of a layout. -> where it was; None: it isn't there, or is all its parent holds (that would be left empty)."""
     p = holder(d, block)
-    if not p or len(p["children"]) < 2:
+    if not p:
         return None
-    kids = p["children"]
+    part = "floating" if any(dig(k, ("id",)) == block for k in p.get("floating") or []) else "children"
+    kids = p[part]
+    if part == "children" and len(kids) < 2:
+        return None
     at = next(i for i, k in enumerate(kids) if dig(k, ("id",)) == block)
     place = {"node": kids[at], "in": p.get("id"), "after": dig(kids[at - 1], ("id",)) if at else None,
              "before": dig(kids[at + 1], ("id",)) if at + 1 < len(kids) else None, "at": at}
+    if part == "floating":
+        place["list"] = part
     del kids[at]
+    if part == "floating" and not kids:
+        del p[part]
     if p.get("active") == block:
         place["active"] = True
         p["active"] = "tasks" if any(dig(k, ("id",)) == "tasks" for k in kids) else dig(kids[0], ("id",))
@@ -399,12 +412,13 @@ def block_out(d, block):
 
 def block_in(d, place, first):
     """Puts a block back where it was; first: its place in Skepr's layout, for when its own parent is gone. -> done"""
-    p = node_of(d, place.get("in"))
+    part = first.get("list", "children")
+    p = node_of(d, place.get("in"), part)
     if not p:
-        place, p = first, node_of(d, first["in"])
+        place, p = first, node_of(d, first["in"], part) or (d if part == "floating" else None)
     if not p:
         return False
-    kids = p["children"]
+    kids = p.setdefault(part, [])
     spot = {dig(k, ("id",)): i for i, k in enumerate(kids) if dig(k, ("id",))}
     at = spot[place["after"]] + 1 if place.get("after") in spot else spot.get(place.get("before"), min(place.get("at", len(kids)), len(kids)))
     kids.insert(at, json.loads(json.dumps(place["node"])))
@@ -3029,10 +3043,11 @@ def blocks_follow(r, on):
         atomic_write(r.p(BLOCKS_KEPT), layout_dump(now))
 
 
-def went_off(root, had_tab):
+def went_off(root, had_tab, had_call=False):
     """What a person used that an update to this version turns off, as words, and the ids that bring it back. Autopilot: on in a
     space, its add-on not off. Insights: its tab was in the layout, and is gone from it now; nothing
-    kept tells whether anyone opened it."""
+    kept tells whether anyone opened it. Voice calls: their bar was in the layout (a web-only server has none: it had calls),
+    and the Voice add-on, which held them with dictation, not off."""
     w = where_for(root)
     off = dig(json_file(w.path("settings")), ("everywhere", "off"))
     off, on, said = off if isinstance(off, list) else [], experiments_on(root), []
@@ -3042,6 +3057,8 @@ def went_off(root, had_tab):
         said.append(("autopilot", f"Autopilot (on in {n} space{'s' if n > 1 else ''})"))
     if had_tab and "insights" not in on:
         said.append(("insights", "Insights (the tab beside Tasks)"))
+    if had_call and "voice" not in off and "calls" not in on:
+        said.append(("calls", "Voice calls (the button beside Search and Ctrl+Shift+Space; dictation stays)"))
     return said
 
 
@@ -3078,17 +3095,16 @@ def usage_log_note(r, rec):
         rec["usage_log"] = True
 
 
-def went_off_note(r, rec, was, had_tab=False):
-    """Said once, by the first install with experiments over one from before them."""
-    if rec.get("experiments"):
-        return
-    said = went_off(r.root, had_tab) if was else []
+def went_off_note(r, rec, was, had_tab=False, had_call=False):
+    """Said once for each, by the first install over one from before it was an experiment."""
+    told = [i for flag, ids in (("experiments", ("autopilot", "insights")), ("calls_told", ("calls",))) if rec.get(flag) for i in ids]
+    said = [x for x in (went_off(r.root, had_tab, had_call) if was else []) if x[0] not in told]
     if said:
         one = len(said) == 1
         r.notes.append(f"off now, as {'an experiment' if one else 'experiments'}: {', '.join(words for _, words in said)}. Nothing {'it' if one else 'they'} kept is deleted; "
                        f"`skepr experiments on {' '.join(x for x, _ in said)}` brings {'it' if one else 'them'} back")
     if not r.dry:
-        rec["experiments"] = True
+        rec["experiments"] = rec["calls_told"] = True
 
 
 def one_layout_check(r, rec):
@@ -3973,12 +3989,12 @@ def check_tools(root_is_home):
                      "`./install.sh` again in Skepr's folder, which adds the hooks for its question cards")
     # agent-browser isn't here: Skepr installs its own (ensure_agent_browser), doctor says how it stands
     optional = {"gh": "pull requests (tasks)", "node": "the task browser in the window",
-                "bun": "voice calls and dictation"}
+                "bun": "dictation"}
     # the window's mic and speaker: PipeWire on Linux; on a Mac its own audio, through a helper built with swiftc
     if sys.platform == "darwin":
         optional["swiftc"] = "the mic and speaker in the window: xcode-select --install"
     else:
-        optional.update({"pw-record": "dictation and voice calls in the window", "pw-play": "voice calls in the window"})
+        optional.update({"pw-record": "the mic in the window, for dictation", "pw-play": "sound in the window"})
     for name, what in optional.items():
         if not (bun_path() if name == "bun" else shutil.which(name)):   # the window's mods look in ~/.bun/bin too
             notes.append(f"optional: {name} isn't on the PATH ({what})")
@@ -4005,7 +4021,8 @@ def cmd_install(a, update=False):
     manifest, mods, items = source_items(src, root)
     taking = bool(rec) and (bool(rec.get("renaming")) or not os.path.isfile(os.path.join(root, RECORD)))   # from before the rename
     projects, tried = not projects_off(root), experiments_on(root)
-    was, had_tab = bool(rec), bool(holder(json_or_none(layout_text(r.p(lay(ONE))) or layout_text(r.p(lay(WAS))) or b""), "skepr-insights"))
+    was, before = bool(rec), json_or_none(layout_text(r.p(lay(ONE))) or layout_text(r.p(lay(WAS))) or b"")
+    had_tab, had_call = bool(holder(before, "skepr-insights")), bool(holder(before, "chat-call"))
     actions, clashes = plan_files(r, rec, items, a.adopt, projects, tried)
     if clashes:
         shown = "\n  ".join(clashes[:40]) + (f"\n  ... and {len(clashes) - 40} more" if len(clashes) > 40 else "")
@@ -4139,7 +4156,7 @@ def cmd_install(a, update=False):
     if joining:
         one_layout_end(r, rec, projects)
     move_data(r, a, home, again=taking)   # before the service starts again: it then finds the data where it now is
-    went_off_note(r, rec, was, had_tab)
+    went_off_note(r, rec, was, had_tab, had_call)
     usage_log_note(r, rec)
     set_port(a, rec)
     set_https_port(a, root)
@@ -4288,7 +4305,7 @@ def cmd_install_web(a, update=False):
     if r.backed:
         rec["backups"] = [*rec.get("backups", []), r.backup_dir]
     move_data(r, a, home, again=taking)
-    went_off_note(r, rec, was)
+    went_off_note(r, rec, was, had_call=was)
     usage_log_note(r, rec)
     set_port(a, rec)
     set_https_port(a, root)

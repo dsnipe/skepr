@@ -44,16 +44,17 @@ def find(node, i):
 class Lists(unittest.TestCase):
     def test_every_list_of_them_is_the_manifests(self):
         marked = [a["id"] for a in json.loads(words("lib", "addons.json"))["addons"] if a.get("experiment")]
-        self.assertEqual(marked, ["autopilot", "insights"])
+        self.assertEqual(marked, ["autopilot", "calls", "insights"])
         self.assertEqual((list(base.EXPERIMENTS), list(sh.EXPERIMENTS)), (marked, marked))
         for path in (("lib", "addons.js"), ("service", "window.ts")):
             got = re.search(r"EXPERIMENTS = (\[.*?\])", words(*path)).group(1)
             self.assertEqual(json.loads(got), marked, path)
 
     def test_the_blocks_place_is_the_same_in_the_window_and_the_installer(self):
-        js = re.search(r"PLACE = (\{.*\});", words("mods", "tabs-tasks", "insights-panel.js")).group(1).replace("BLOCK", f'"{BLOCK}"')
-        self.assertEqual(json.loads(re.sub(r"([{,] *)(\w+):", r'\1"\2":', js)), sh.TRIED["insights"])
-        self.assertIn(f'"{sh.BLOCKS_KEPT[len(APP) + 1:]}"', words("mods", "tabs-tasks", "insights-panel.js"))
+        js = words("mods", "tabs-tasks", "experiment-blocks.js")
+        places = re.search(r"PLACES = (\{.*?\}\});", js, re.S).group(1)
+        self.assertEqual(json.loads(places), sh.TRIED)
+        self.assertIn(f'"{sh.BLOCKS_KEPT[len(APP) + 1:]}"', js)
 
     def test_one_that_needs_another_addon_never_needs_an_experiment_unmarked(self):
         addons = json.loads(words("lib", "addons.json"))["addons"]
@@ -82,7 +83,7 @@ class Command(unittest.TestCase):
     def test_on_and_off_through_skepr(self):
         r = self.ran("experiments", entry=SKEPR)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual([x.split()[:2] for x in r.stdout.splitlines()], [["autopilot", "off"], ["insights", "off"]])
+        self.assertEqual([x.split()[:2] for x in r.stdout.splitlines()], [["autopilot", "off"], ["calls", "off"], ["insights", "off"]])
         with open(self.settings, "w") as f:
             json.dump({"everywhere": {"off": ["voice"], "theme": "x"}}, f)
         r = self.ran("experiments", "on", "insights", "autopilot", entry=SKEPR)
@@ -95,7 +96,7 @@ class Command(unittest.TestCase):
         self.assertEqual(self.kept(), {"off": ["voice"], "theme": "x"})
         r = self.ran("experiments", "on", "nope", entry=SKEPR)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("autopilot, insights.", r.stderr)
+        self.assertIn("autopilot, calls, insights.", r.stderr)
         self.assertEqual(self.ran("experiments", "on", entry=SKEPR).returncode, 2)
 
     def test_a_copy_of_another_machines_settings_isnt_switched_here(self):
@@ -321,6 +322,9 @@ class Installed(unittest.TestCase):
         self.assertIsNone(NAMES.search(re.sub(re.escape(ROOT) + r"|experiments-hide\S*", "", out)), out)
         self.assertIsNone(NAMES.search(re.sub(re.escape(ROOT), "", self.skepr("doctor"))))
         self.assertIsNone(NAMES.search(words("keys.json")))
+        self.assertIsNone(self.bar())
+        self.assertNotIn("chat.call", words("keys.json"))
+        self.assertNotRegex(out, "(?i)voice call")
         for mod in os.listdir(os.path.join(ROOT, "mods")):
             p = os.path.join(ROOT, "mods", mod, "mod.json")
             if os.path.isfile(p):
@@ -391,6 +395,81 @@ class Installed(unittest.TestCase):
                 if "voice" in was.get("off", []):
                     self.assertEqual(self.usage(was, "update", "--yes", "--dry-run")[1:], (was, on))   # a dry run writes nothing
                 self.assertEqual(self.usage(was, "update", "--yes"), (says, after, on))
+
+    CALLS = "off now, as an experiment: Voice calls (the button beside Search and Ctrl+Shift+Space; dictation stays). Nothing it kept is deleted; `skepr experiments on calls` brings it back"
+
+    def bar(self):
+        return next((x for x in find(self.layout(), "work-body").get("floating", []) if x["id"] == "chat-call"), None)
+
+    def from_010(self, change=None):
+        """An install by 0.1.0: the call's bar in its layout, its ctrl-shift-space in keys.json, experiments already told."""
+        self.skepr("install", "--yes")
+        d = self.layout()
+        find(d, "work-body").setdefault("floating", []).insert(0, json.loads(json.dumps(sh.TRIED["calls"]["node"])))
+        rec = self.get(f"{APP}/data/skepr/installed.json")
+        rec["files"][f"{APP}/layouts/skepr.json"] = sh.sha_bytes(sh.layout_bytes(json.dumps(d).encode(), tried=False))
+        rec.pop("calls_told")
+        rec["keys"]["mod:chat ctrl-shift-space"] = {"value": "chat.call", "was": None, "added": True}
+        self.put(f"{APP}/data/skepr/installed.json", rec)
+        keys = self.get(f"{APP}/keys.json")
+        keys["mod:chat"]["ctrl-shift-space"] = "chat.call"
+        self.put(f"{APP}/keys.json", keys)
+        if change:
+            change(d)
+        self.put(f"{APP}/layouts/skepr.json", json.dumps(d, indent=2) + "\n")
+        return d
+
+    def test_an_update_from_0_1_0_hides_the_call_keeps_dictation_and_says_so_once(self):
+        def mine(d):
+            find(d, "sidebar")["size"] = {"px": 311}
+            find(d, "panel-body")["children"].append({"id": "mine", "type": "block", "content": {"mod": "notes"}})
+        for change in (None, mine):
+            with self.subTest(change=bool(change)):
+                self.setUp()
+                before = self.from_010(change)
+                out = self.skepr("update", "--yes")
+                [line] = [x for x in out.splitlines() if "skepr experiments on" in x]
+                self.assertIn(self.CALLS, line)
+                self.assertIsNone(self.bar())
+                self.assertNotIn(".new", out)
+                keys = self.get(f"{APP}/keys.json")["mod:chat"]
+                self.assertNotIn("ctrl-shift-space", keys)
+                self.assertEqual(keys["ctrl-shift-d"], "chat.dictate")
+                if change:
+                    self.assertEqual(find(self.layout(), "sidebar")["size"], {"px": 311})
+                    self.assertIn("mine", self.tabs())
+                self.assertNotIn("skepr experiments on", self.skepr("update", "--yes"))
+                self.turn("calls")
+                self.skepr("update", "--yes")
+                self.assertEqual(sh.layout_bytes(json.dumps(self.layout()).encode(), tried=False), sh.layout_bytes(json.dumps(before).encode(), tried=False))
+                self.turn()
+                self.skepr("update", "--yes")
+                self.assertIsNone(self.bar())
+
+    def test_a_key_you_bound_to_the_call_yourself_stays(self):
+        self.from_010()
+        keys = self.get(f"{APP}/keys.json")
+        keys["mod:chat"]["ctrl-shift-space"] = "chat.find"
+        self.put(f"{APP}/keys.json", keys)
+        self.skepr("update", "--yes")
+        self.assertEqual(self.get(f"{APP}/keys.json")["mod:chat"]["ctrl-shift-space"], "chat.find")
+
+    def test_voice_off_before_says_nothing_of_the_call_and_both_stay_off(self):
+        self.from_010()
+        self.put(".config/skepr/settings.json", {"version": 1, "everywhere": {"off": ["voice"]}})
+        out = self.skepr("update", "--yes")
+        self.assertNotIn("skepr experiments on", out)
+        self.assertIsNone(self.bar())
+        self.assertEqual(self.get(".config/skepr/settings.json")["everywhere"], {"off": ["voice"]})
+        with mock.patch.dict(os.environ, {"HERDR_TASK_SETTINGS": self.p(".config/skepr/settings.json")}):
+            self.assertEqual([base.addon_off("voice"), base.addon_off("calls")], [True, True])
+
+    def test_the_call_on_already_stays_on_through_an_update(self):
+        self.from_010()
+        self.turn("calls")
+        out = self.skepr("update", "--yes")
+        self.assertNotIn("skepr experiments on", out)
+        self.assertIsNotNone(self.bar())
 
     def test_the_layout_is_the_same_before_and_after(self):
         """Skepr's own and one the person changed: off by the update, on again, off, on: every size, block and order is as it was."""

@@ -2628,6 +2628,8 @@ let dictation: Dictation | null = null
 export function toggleDictation(chatKey: string) {
   const ui = getState().ui
   if (ui.dict === chatKey) return finishDictation()
+  // Dictation switched off (Skepr settings › General): no key starts it either
+  if (getState().snap?.off?.includes('dictation')) return
   // a call has the microphone and the box: talk to type waits until it ends
   if (ui.call) return
   if (ui.dict) cancelDictation()
@@ -2697,7 +2699,9 @@ export function cancelDictation() {
 
 function Mic({ chatKey }: { chatKey: string }) {
   const on = useUI((u) => u.dict === chatKey)
-  if (!canDictate()) return null
+  // the snapshot's "off" holds web plugin names (lib/addons.json's "web"): 'voice' there is the call's
+  const off = useSnap()?.off?.includes('dictation')
+  if (!canDictate() || off) return null
   return (
     <IconButton label="Talk to type" className={roundBtn} pressed={on} onClick={() => toggleDictation(chatKey)}>
       <MicIcon className={ic} />
