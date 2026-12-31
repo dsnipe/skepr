@@ -1077,11 +1077,11 @@ class LayoutBrandRow(unittest.TestCase):
         d = json.load(open(mine))
         self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-skepr")
         self.assertEqual(d["children"][0]["size"], {"px": 312}, "the person's sidebar width stays")
-        self.assertIn("Skepr's own top row beside Search", up)
+        self.assertIn("the sidebar's top row is Skepr's own", up)
         self.assertFalse(os.path.exists(mine + ".new"), "nothing left to merge")
         # Again: nothing more to move.
         again = run("update", "--root", self.root, "--source", ROOT).stdout
-        self.assertNotIn("Skepr's own top row beside Search", again)
+        self.assertNotIn("the sidebar's top row is Skepr's own", again)
 
 
 class CloseAndNewSpaceKeysGlobal(unittest.TestCase):

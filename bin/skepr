@@ -235,8 +235,8 @@ EXPERIMENTS = ("autopilot", "calls", "insights")
 # Blocks an older Skepr layout filled with another mod: (layout, node id, old mod, new mod, why). A layout the person
 # (or Herdr, saving their sizes) changed is kept on update, so only this block's mod changes in it, in place.
 LAYOUT_MOVES = [
-    # The sidebar's top row: Herdr's own top bar has no voice call button; Skepr's has it beside Search (#1032).
-    ("skepr", "brand", "workspace-chrome", "workspace-chrome-skepr", "Skepr's own top row beside Search"),
+    # The sidebar's top row: Skepr's has Search and, while Voice calls are on, the call button (#1032).
+    ("skepr", "brand", "workspace-chrome", "workspace-chrome-skepr", "the sidebar's top row is Skepr's own"),
 ]
 # Settings an older Skepr layout's block lacked or had at an older shipped value: (layout, node id, its mod, path, value, why
 # [, old [, when]]). path is the keys from the block's node down to the setting ("content", "props", ...). Set in a kept
