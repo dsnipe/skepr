@@ -138,11 +138,12 @@ jobs:
         with:
           name: release
           path: release
+      # a pre-release: Skepr's own versions are tags with no release page, so GitHub would show this one as "Latest"
       - name: a release of its own, never marked as Skepr's latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(python3 asr/manifest.py --tag)
-          gh release create "$tag" release/* --latest=false --target "$GITHUB_SHA" \
+          gh release create "$tag" release/* --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Dictation helper ${tag#asr-}" \
             --notes "skepr-asr, the helper of dictation on your own machine (docs/dictation.md). Not a Skepr release. Licences: skepr-asr-LICENSES.txt."

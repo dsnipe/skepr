@@ -33,6 +33,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - Before-checks against `main`: `git archive main | tar -x -C <scratch>`, copy the branch's new tests in and run them
   there (a git worktree of `main` fails while `main` is checked out elsewhere). Patch new names with
   `mock.patch.object(..., create=True)` so the same test runs on both.
+- Dictation's helper, built here: `python3 asr/check.py --helper asr/target/release/skepr-asr` after `sh asr/build.sh`
+  runs it on the pinned models with synthetic clips ([Dictation on this machine](dictation.md), Building it).
+- Tests that run `skepr dictation` must pass `--root`: `bin/skepr` finds the real home even when `HOME` is changed.
 - `test/test_time_limits.py` needs `ps`, which an agent's sandbox may block: run it outside.
 - Tests never assert wall-clock milliseconds: count work or use processor time ([Develop](develop.md), Tests on a loaded
   machine).
