@@ -281,7 +281,7 @@ keyboard layout on ("дуфв" for "lead") find it too.
 
 ## How the pictures are made
 
-**Screenshots** (`overview/main.png`, its dark twin `main-dark.png` for the README, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
+**Screenshots** (`overview/main.png`, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
 with made-up data, never yours:
 
 ```bash
@@ -290,7 +290,7 @@ bun docs/overview/make-pictures/stub.ts
 ```
 
 Open `http://127.0.0.1:47613/` in a task's browser and save these raw screenshots in one folder. At 1280×800: the `web`
-space (`main.png`, and `main-dark.png` with `herdr-browser set media dark`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
+space (`main.png`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
 with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat (`phone-chat.png`) and the Tasks tab (`phone-tasks.png`). Then cut them:
 
 ```bash
@@ -309,7 +309,8 @@ python3 docs/overview/make-pictures/window.py
 ```
 
 It clicks at fixed places of that window size, so look at the picture before you commit it; `--keep` leaves the
-container to look around in. Renew it whenever `main.png` is renewed for a change the window shows too.
+container to look around in. The README shows the same window in both themes: `preview.png` is the dark one, and
+`window.py --light` draws `overview/window-light.png`. Renew the two together. Renew it whenever `main.png` is renewed for a change the window shows too.
 
 **The window's Tasks** (`overview/tasks-panel.png`) is the mod's own code drawn with the bun tests' gpui stand-ins
 into HTML pages, with made-up data (no window runs it). Write the pages, screenshot each at 380×640 in a task's browser into

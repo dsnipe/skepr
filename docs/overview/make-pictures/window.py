@@ -5,7 +5,10 @@ It draws in a throwaway Linux container (Docker, Xvfb, software rendering) with 
 data and a stand-in agent. Nothing of this computer is mounted and nothing logs in. The container and its image
 are removed at the end (--keep leaves them for a look). It pictures the last commit, not the working tree.
 
-    python3 docs/overview/make-pictures/window.py [--keep]
+    python3 docs/overview/make-pictures/window.py [--light] [--keep]
+
+--light draws the same window in Herdr's light theme, into docs/overview/window-light.png (the README's light twin of
+preview.png, which is dark).
 """
 import json
 import os
@@ -92,7 +95,7 @@ def install():
            "git commit -qm start" % (name, name, name))
 
 
-def window():
+def window(theme_x):
     sh("Xvfb :9 -screen 0 1600x1000x24 >/tmp/xvfb.log 2>&1", detach=True)
     time.sleep(2)
     sh("dbus-launch --exit-with-session herdr-app >/tmp/app.log 2>&1", detach=True)
@@ -104,7 +107,7 @@ def window():
     time.sleep(3)
     sh('w=$(xdotool search --onlyvisible --name . | tail -1); xdotool windowmove "$w" 0 0 windowsize "$w" 1600 1000')
     time.sleep(5)
-    click(737, 634)  # the welcome dialog: the dark theme
+    click(theme_x, 634)  # the welcome dialog's Appearance: Light or Dark
     click(1104, 227)  # and close it
 
 
@@ -186,18 +189,20 @@ def story():
 
 
 def main():
-    if set(sys.argv[1:]) - {"--keep"}:
+    if set(sys.argv[1:]) - {"--keep", "--light"}:
         sys.exit(__doc__)
+    light = "--light" in sys.argv[1:]
+    picture = os.path.join("docs", "overview", "window-light.png") if light else "preview.png"
     if ok("container", "inspect", NAME):
         sys.exit("window.py: a container named %s is there already; remove it first" % NAME)
     try:
         install()
-        window()
+        window(685 if light else 737)
         spaces()
         story()
         sh("herdr-app shot /tmp/shot.png && convert /tmp/shot.png -strip -define png:compression-level=9 /tmp/preview.png")
-        docker("cp", NAME + ":/tmp/preview.png", os.path.join(ROOT, "preview.png"))
-        print("wrote preview.png")
+        docker("cp", NAME + ":/tmp/preview.png", os.path.join(ROOT, picture))
+        print("wrote " + picture)
     finally:
         if "--keep" not in sys.argv[1:]:
             ok("rm", "-f", NAME)
