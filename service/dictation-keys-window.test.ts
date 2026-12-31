@@ -159,6 +159,36 @@ describe("Enter while recording", () => {
     expect(old.saves).toBe(1);
   });
 
+  test.each([["Enter", true], ["Ctrl+Shift+D", false]])("the chat closes while %s's words are written: into its draft, unsent", async (_n, send) => {
+    const c = chat("typed");
+    const talk: any = { key: "k", now: { text: "typed", files: [], quote: null }, copies: new Set(), put(d: any) { this.now = d; }, saves: 0, async save() { this.saves++; } };
+    Object.assign(c, { talk, ownDrafts: { all: new Map() }, peers: () => [], leaveTalk: async () => {}, findBox: { release() {} }, scroll: { release() {} }, detaches: false });
+    c.box.release = () => {};
+    if (send) c.enter(cx, false); else c.toggleDictation(cx);
+    c.addr = null;
+    await c.close(cx);
+    expect(c.dict.cancelled).toBe(0);
+    await finish();
+    expect(sent).toEqual([]);
+    expect([talk.now.text, talk.saves]).toEqual(["typed and merge it.", 1]);
+  });
+
+  test("the chat closes while recording: dropped, as before", async () => {
+    const c = chat();
+    Object.assign(c, { addr: null, peers: () => [], leaveTalk: async () => {}, findBox: { release() {} }, scroll: { release() {} } });
+    c.box.release = () => {};
+    await c.close(cx);
+    expect(c.dict.cancelled).toBe(1);
+  });
+
+  test("a new line the textarea added around Ctrl+Enter is no change", async () => {
+    const c = chat("typed");
+    c.enter(cx, true);
+    c.box.set_value("typed\n");
+    await finish();
+    expect(texts()).toEqual(["typed and merge it."]);
+  });
+
   test("an open / or mention list keeps Enter for itself", () => {
     const c = chat("/co");
     c.suggestions = () => [{ name: "compact" }];
@@ -187,13 +217,12 @@ describe("Ctrl+Shift+D and Enter while writing", () => {
     expect(texts()).toEqual(["typed and merge it."]);
   });
 
-  test("Enter during Try again's writing does nothing: its words only go into the box", () => {
+  test("Enter during Try again's writing sends what is typed, as ever: its words only go into the box", () => {
     const c = chat("typed");
     c.dict.state = "writing";
     c.dict.retrying = true;
     c.enter(cx, false);
-    expect(sent).toEqual([]);
-    expect(c.box.value()).toBe("typed");
+    expect(texts()).toEqual(["typed"]);
     expect(c.dictSend).toBeNull();
   });
 

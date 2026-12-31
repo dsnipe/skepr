@@ -50,7 +50,8 @@ With either engine, while a recording runs in the chat that has the keyboard (th
 
 - What is sent goes as anything Enter sends: with attachments and a quoted message, to an agent that works or asks.
 - While it says *Writing…*, Enter sends it once written, also after Ctrl+Shift+D. **Try again**'s words only go into
-  the box.
+  the box; Enter sends what is typed meanwhile, as ever.
+- A chat closed while it writes (another task picked in its dialog) gets the words in its box when you open it again.
 - Nothing is sent when nothing was recognised, something failed or you cancelled, and what you typed stays. Nor when you
   went to another chat or changed the box meanwhile: the words then go into that box for you to send.
 - Shift+Enter, an open `/` or `@` list and an input method that is composing keep their keys.

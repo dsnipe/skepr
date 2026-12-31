@@ -118,7 +118,7 @@ const MAIN = "main";
 // The call's key is the chat's own (mods/chat binds it while Voice calls are on), so it is listed with the panels'.
 const CALL = "ctrl-shift-space";
 const DICTATE = "ctrl-shift-d";
-// Dictation's three keys while a recording runs (docs/dictation.md), in the window and in the web app.
+// Dictation's three keys while a recording runs (docs/dictation.md): in the window's list and the web app's.
 export const DICTATING = "While dictating";
 const PANEL_KEYS = [
   { group: "In the Tasks list", rows: [["Search", "F"], ["Plan", "P"], ["New task", "N"], ["Open the row that waits for you", "Enter"]] },

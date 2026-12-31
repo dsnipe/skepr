@@ -419,6 +419,8 @@ export default class Chat extends View {
           { keystroke: "escape", action: "chat_find_close", context: `chat_find > ${ctx}` },
           // While a recording runs in this chat (chat_rec): Enter sends it, Esc drops it.
           { keystroke: "enter", action: "chat_rec_send", context: `chat_rec > ${ctx}` },
+          { keystroke: "ctrl-enter", action: "chat_rec_hold", context: `chat_rec > ${ctx}` },
+          { keystroke: "cmd-enter", action: "chat_rec_hold", context: `chat_rec > ${ctx}` },
           { keystroke: "escape", action: "chat_rec_cancel", context: `chat_rec > ${ctx}` },
           { keystroke: "enter", action: "chat_find_next", context: `chat_find > ${ctx}` },
           { keystroke: "shift-enter", action: "chat_find_prev", context: `chat_find > ${ctx}` },
@@ -718,7 +720,8 @@ export default class Chat extends View {
 
   // Closing (back to the terminal, or the pane goes): its flag goes, and a Codex agent's waiting
   // asks are released (Codex waits on the hook), so it asks in its terminal instead (not one only the person decides: codex-review.py). Claude's stay
-  // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it.
+  // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it; words already
+  // being written down go into this chat's draft (keepDictated()).
   // A task's chat in its dialog is made again for every look at it (another tab, the dialog closed): that only detaches
   // it, as closing one more tab of a chat (copy) does. A Codex agent's ask stays waiting (Waits on you, or another copy,
   // answers it). Held messages (Ctrl+Enter) go out from any other copy; with none left they wait, and it says so.
@@ -729,6 +732,7 @@ export default class Chat extends View {
     this.watching?.next.cancel?.();
     this.watching = null;
     const last = !this.peers().length;
+    const keeping = this.keepDictated();
     await this.leaveTalk().catch(() => {});
     if ((this.detaches || this.extra) && this.addr && last) {
       const n = this.queue.length, again = this.extra ? "this chat" : "this task's chat";
@@ -740,7 +744,7 @@ export default class Chat extends View {
     this.box.release();
     this.findBox.release();
     this.scroll.release();
-    this.dict.cancel();
+    if (!keeping) this.dict.cancel();
     if (this.call) await this.hangup();
     if (!this.addr || this.machine) return;
     // Another chat here still shows this agent: its flag stays. Its questions go back to the terminal only when the
@@ -2090,7 +2094,8 @@ export default class Chat extends View {
       if (this.box.value().trim() !== `/${c.name}`) { this.pick(c, cx); cx.timer.after(30, () => this.box.set_value(`/${c.name} `)); return; }
     }
     // While a recording runs, or is written down, Enter means: finish it and send it.
-    if (this.dict.state !== "idle") return this.finishDictation(cx, { hold });
+    // (Try again's writing is no recording: Enter sends what is typed, as ever)
+    if (this.dict.state !== "idle" && !this.dict.retrying) return this.finishDictation(cx, { hold });
     const g = hold ? this.ghost() : null;
     if (g) {
       this.suggestSpent = g.id;
@@ -3196,9 +3201,12 @@ export default class Chat extends View {
     const moved = this.watchBox();  // at Done: writing it down takes a while
     // a slow writing says so
     cx.spawn(async (cx) => { await cx.sleep(DICT_SLOW); if (this.dict.state === "writing" && this.dict.n === writing) cx.notify(); });
+    // (kept: a chat that closes meanwhile still gets the words, keepDictated())
+    const written = (this.written = this.dict.stop());
     cx.spawn(async (cx) => {
       cx.notify();
-      const text = await this.dict.stop();
+      const text = await written;
+      if (this.closed) return;
       const want = this.dictSend?.n === writing ? this.dictSend : null;
       if (want) this.dictSend = null;
       if (text.trim()) {
@@ -3206,6 +3214,9 @@ export default class Chat extends View {
         if (talk && this.talk !== talk) await this.draftDictated(talk, text);
         else {
           const send = want && this.untouched(want);
+          // the words go after what was typed, not under a new line Ctrl+Enter left there
+          const v = this.box.value();
+          if (want && /\n$/.test(v)) this.box.set_value(v.replace(/\n+$/, ""));
           this.insertDictated(text, cx);
           if (send) this.send(cx, want.hold);
         }
@@ -3215,24 +3226,35 @@ export default class Chat extends View {
     });
   }
 
+  // The chat closes while its recording is written down (another task picked, the task's dialog closed): the words go
+  // into its draft, unsent. Not on the box's cx, which goes with it. False: nothing to wait for.
+  keepDictated() {
+    const talk = this.talk;
+    if (this.dict.state !== "writing" || this.dict.retrying || !talk) return false;
+    this.written.then(async (text) => { if (text.trim()) await this.draftDictated(talk, text); }).catch(() => {});
+    return true;
+  }
+
   // Enter's wish, with what the box held then: sent only while all of it is still so (untouched()).
   sendWhenWritten({ hold }) {
-    this.dictSend ??= { n: this.dict.n, hold, text: this.box.value(), files: this.files.map((f) => f.path).join("\n"),
+    this.dictSend ??= { n: this.dict.n, hold, text: this.box.value().replace(/\n+$/, ""), files: this.files.map((f) => f.path).join("\n"),
       quote: this.quote?.text ?? null, talk: this.talk, moved: watch() };
   }
 
   // The person neither went elsewhere (another pane or field) nor changed what goes with it, and the box is still a
   // box to send from.
   untouched(want) {
-    return !want.moved() && this.talk === want.talk && this.box.value() === want.text
+    return !want.moved() && this.talk === want.talk && this.box.value().replace(/\n+$/, "") === want.text
       && this.files.map((f) => f.path).join("\n") === want.files && (this.quote?.text ?? null) === want.quote
       && !this.call && !(this.ended && (this.thread || this.extra));
   }
 
+  // At the end of that conversation's draft, as the copies that show it now have it.
   async draftDictated(talk, text) {
-    const d = talk.now;
-    talk.put({ ...d, text: d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text }, null);
-    await talk.save();
+    const now = this.drafts.all.get(talk.key) ?? talk, d = now.now;
+    now.put({ ...d, text: d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text }, null);
+    await now.save();
+    for (const c of now.copies ?? []) if (!c.closed && !c.asleep) c.onTold?.();
   }
 
   // Into the box where the cursor is (the box is the text's place either way), a space after the words before it when
@@ -5632,6 +5654,7 @@ export default class Chat extends View {
         st === "working" && rec === "idle" && !list.length && !this.box.value().trim() && !this.quote ? "chat_stop" : null].filter(Boolean).join(" "))
       .on_action("chat_stop", take((cx) => this.stop(cx)))
       .on_action("chat_rec_send", take((cx) => this.enter(cx, false)))
+      .on_action("chat_rec_hold", take((cx) => this.enter(cx, true)))
       .on_action("chat_rec_cancel", take((cx) => this.cancelDictation(cx)))
       .on_action("chat_slash_up", take(() => { this.slashSel = (sel + list.length - 1) % list.length; }))
       .on_action("chat_slash_down", take(() => { this.slashSel = (sel + 1) % list.length; }))
@@ -5650,7 +5673,7 @@ export default class Chat extends View {
           if (k === "escape") { this.slashOff = this.box.value().replace(/\n+$/, ""); cx.stop_propagation(); cx.notify(); return; }
         }
         // While a recording runs or is written down: Esc drops it, Enter sends it (before a question card's keys).
-        if (this.dict.state !== "idle" && (k === "escape" || (k === "enter" && !m.shift))) {
+        if (this.dict.state !== "idle" && (k === "escape" || (k === "enter" && !m.shift && !this.dict.retrying))) {
           cx.stop_propagation();
           if (k === "escape") this.cancelDictation(cx); else this.enter(cx, Boolean(m.control || m.platform));
           cx.notify();

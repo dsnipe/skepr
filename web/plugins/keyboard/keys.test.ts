@@ -25,5 +25,7 @@ const names = (off: string[], calls: boolean) => webKeys(off, calls).flatMap((g)
 test("calls off (the plugin 'voice' left out) keeps the dictation key; Dictation off takes it", () => {
   expect([names(['voice'], false).includes('Dictate'), names(['voice'], false).includes('Start a call')]).toEqual([true, false])
   expect(names(['dictation', 'voice'], false)).not.toContain('Dictate')
+  expect(names(['voice'], false)).toContain('Finish and send')
+  expect(names(['dictation', 'voice'], false)).not.toContain('Finish and send')
   expect(names([], true)).toContain('Start a call')
 })
