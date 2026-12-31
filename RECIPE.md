@@ -76,7 +76,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
   block, task-pr, task-browser, task-artifacts, chat `{panel, brief}`) and `artifacts` stack (list; head, body); `status` workspace-status-chat, hidden; margin `work-bottom`).
-  Floating `chat-call` (top, center) and `toasts` (bottom, end).
+  Floating `toasts` (bottom, end); `chat-call` (top, center) is put there only while Voice calls are on.
 - 33 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
   `workspace-chrome`. Shared modules have one source in `lib/` and are copied into each mod (`bin/sync-shared`).
 - Programs: `herdr-task` (mods/tasks/bin, Python: the tasks and their scheduler), `herdr-artifact`
