@@ -50,7 +50,15 @@ mark in each file taken from it. The upstream NOTICE, as far as it concerns that
   Version 2.0.
 
 
-4. Other material (full licence texts: THIRD-PARTY-NOTICES)
+4. Dictation on this machine (full licence texts: licenses/dictation.txt)
+
+  asr/ builds its helper from TinyASR (https://github.com/dkaraush/tinyasr), Apache License 2.0, changed by
+  asr/tinyasr.patch; the models it downloads are TinyASR's (Apache License 2.0), trained primarily on YODAS v3 (ESPnet,
+  CC BY 3.0), with Silero VAD (MIT) and a language detector built on Whisper's encoder (MIT). The Rust standard library
+  (MIT or Apache 2.0) and, on Linux, musl (MIT) are compiled into the helper.
+
+
+5. Other material (full licence texts: THIRD-PARTY-NOTICES)
 
   Lucide icons (https://lucide.dev), ISC, in mods/ and in web/ (drawn in web/src/ui.tsx); some of them derived from Feather, MIT
   LobeHub agent icons, MIT (web/public/agents). The Claude and Codex marks belong to their owners.

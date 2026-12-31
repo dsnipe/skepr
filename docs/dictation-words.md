@@ -1,9 +1,9 @@
 # The dictation word list
 
 [`lib/dictation-words.txt`](../lib/dictation-words.txt) holds English developer words people say inside another
-language: git, review, CI, web, server and agent talk. Nothing in Skepr reads it yet. It is kept for dictation on the
-person's own machine, which is being tried with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (commit
-`c2e03f26`) and is not decided.
+language: git, review, CI, web, server and agent talk. [Dictation on this machine](dictation.md) reads it,
+with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (commit `c2e03f26`); nothing in the window or the web
+app uses that yet.
 
 One word a line, the written form first; after `=`, how it is spoken in Russian:
 

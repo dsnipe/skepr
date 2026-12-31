@@ -11,6 +11,42 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+class DictationWorkflow(unittest.TestCase):
+    """.github/workflows/asr.yml: only a person's run on main with "publish" can write, and never a v* tag."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "asr.yml")) as f:
+            self.text = f.read()
+
+    def test_pinned_read_only_and_publishing_by_hand(self):
+        uses = re.findall(r"uses:\s*(\S+)", self.text)
+        self.assertTrue(uses)
+        for u in uses:
+            self.assertRegex(u, r"@[0-9a-f]{40}$")
+        self.assertEqual(self.text.count("contents: write"), 1)
+        publish = self.text[self.text.index("\n  publish:"):]
+        self.assertIn("contents: write", publish)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'", publish)
+        self.assertIn("--latest=false", publish)
+        self.assertNotIn("secrets.", self.text)
+        self.assertNotIn("pull_request_target", self.text)
+
+    def test_its_tag_is_not_a_skepr_release(self):
+        tag = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "asr", "manifest.py"), "--tag"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        self.assertRegex(tag, r"^asr-\d+\.\d+\.\d+$")
+
+    def test_the_manifest_entries_replace_only_the_helper(self):
+        sys.path.insert(0, os.path.join(ROOT, "asr"))
+        sys.dont_write_bytecode = True
+        import manifest
+        with open(manifest.MANIFEST, encoding="utf-8") as f:
+            text = f.read()
+        entry = {"version": "9.9.9", "files": {}}
+        put = manifest.put(text, entry)
+        self.assertEqual(json.loads(put), {**json.loads(text), "helper": entry})
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         with open(os.path.join(ROOT, ".github", "workflows", "check.yml")) as f:

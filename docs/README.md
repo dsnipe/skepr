@@ -30,6 +30,7 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 
 - [Develop](develop.md): layout, building and tests.
 - [Testing](testing.md): trying a change, test tips and traps.
+- [Dictation on this machine](dictation.md): the helper, how its files reach a machine, and how to publish it.
 - [Prototypes](prototypes/README.md): the accepted drawings changes are built from.
 - [UI building blocks](../lib/UI.md): what the mods draw with.
 - [Artifacts](../mods/artifacts/ARTIFACTS.md): the pages agents show a person.

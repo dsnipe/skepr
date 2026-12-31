@@ -1,0 +1,148 @@
+# skepr-asr, the helper of dictation on this machine (asr/, docs/dictation.md): built from TinyASR's pinned source for
+# macOS arm64 and x86-64 and Linux x86-64 (static), and run on synthetic clips with the pinned models. Only when a file of
+# its own changed, so the ordinary Check stays as it is.
+# Publishing is a person's step: Run workflow on main with "publish" ticked puts the three binaries on a GitHub release of
+# their own, asr-<version> (never a v* tag: those are Skepr's versions). Nothing else here can write.
+name: Dictation helper
+
+on:
+  pull_request:
+    branches: [main, 'release/**']
+    paths:
+      - 'asr/**'
+      - 'bin/skepr_dictation.py'
+      - 'lib/dictation-files.json'
+      - 'lib/dictation-words.txt'
+      - 'licenses/dictation.txt'
+      - '.github/workflows/asr.yml'
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'asr/**'
+      - 'bin/skepr_dictation.py'
+      - 'lib/dictation-files.json'
+      - 'lib/dictation-words.txt'
+      - 'licenses/dictation.txt'
+      - '.github/workflows/asr.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the built helper as the release asr-<version> (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST: 1.99.1
+
+jobs:
+  build:
+    name: build and run (${{ matrix.system }})
+    needs: clips
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: darwin-arm64, runner: macos-15, target: aarch64-apple-darwin }
+          - { system: darwin-x86_64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { system: linux-x86_64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: clips
+          path: clips
+      - name: Rust, a pinned release
+        run: rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }}
+      - name: build and unit tests
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+        run: RUSTUP_TOOLCHAIN="$RUST" sh asr/build.sh test
+      - name: run it on the pinned models and the synthetic clips
+        run: python3 asr/check.py --helper asr/target/${{ matrix.target }}/release/skepr-asr --clips clips
+      - name: name it for the release
+        run: |
+          version=$(python3 asr/manifest.py --tag)
+          mkdir out
+          cp asr/target/${{ matrix.target }}/release/skepr-asr "out/skepr-asr-${version#asr-}-${{ matrix.system }}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: skepr-asr-${{ matrix.system }}
+          path: out/
+          if-no-files-found: error
+
+  # say's voices make the clips once, on a Mac; every build runs the same ones
+  clips:
+    name: synthetic clips
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 asr/check.py --say --clips clips
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: clips
+          path: clips/
+          if-no-files-found: error
+
+  package:
+    name: release files and manifest entries
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: skepr-asr-*
+          path: release
+          merge-multiple: true
+      - name: the manifest entries for lib/dictation-files.json
+        run: |
+          cp licenses/dictation.txt release/skepr-asr-LICENSES.txt
+          { echo '```json'; python3 asr/manifest.py release; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l release
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: publish the helper's release
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: release
+      - name: a release of its own, never marked as Skepr's latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python3 asr/manifest.py --tag)
+          gh release create "$tag" release/* --latest=false --target "$GITHUB_SHA" \
+            --title "Dictation helper ${tag#asr-}" \
+            --notes "skepr-asr, the helper of dictation on your own machine (docs/dictation.md). Not a Skepr release. Licences: skepr-asr-LICENSES.txt."

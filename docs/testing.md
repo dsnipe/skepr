@@ -114,6 +114,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
   `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
+- Herdr refuses `cx.bind_keys` inside `draw()`, and `writeTextFile` without the expected old text only creates a new
+  file. A bun stand-in should be as strict, or the test passes for a mod that fails in the window.
 - When a view is drawn again: Herdr after 0.1.21 redraws a mod for its own `cx.notify()` and for a shared key that very
   view read, never for another mod's change. So an answer that comes after the draw which asked for it needs a
   `cx.notify()`, or a timer that looks for it. `service/fake-redraws.ts` draws by that rule, on top of `fake-herdr.ts`;
@@ -234,7 +236,8 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
   microphone, autoplay) run Chrome directly with `--headless=new`, and screenshot a second page over CDP
   (`Page.captureScreenshot`). Extra headers don't reach WebSockets.
 - Dictation: the fake-mic flags don't apply; override `navigator.mediaDevices.getUserMedia` with an oscillator
-  `MediaStreamDestination`. Clipboard: `clipboard read` is blocked, so focus a textarea and press Control+v. Long-press on
+  `MediaStreamDestination`. A task's browser has no audio device at all, so a page that records gets empty audio:
+  replace `MediaRecorder` in the page with one that returns a WAV. Clipboard: `clipboard read` is blocked, so focus a textarea and press Control+v. Long-press on
   a phone: CDP `Emulation.setTouchEmulationEnabled` and `Input.dispatchTouchEvent`.
 - Cropping screenshots needs Pillow (`docs/overview/make-pictures/crop.py`).
 - The local service on 127.0.0.1 refuses browser pages: to try a branch's web app, use `vite preview` of its build.
