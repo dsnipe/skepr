@@ -24,6 +24,8 @@ skepr-asr --version";
 
 /// What Silero takes at a time.
 const VAD_CHUNK: usize = 512;
+/// The silence put around a recording for the second try: 0.3 s.
+const PAD: usize = 16_000 * 3 / 10;
 /// The most audio taken: ten minutes of 16-bit samples.
 const MOST: usize = 16_000 * 2 * 600;
 
@@ -123,22 +125,39 @@ fn recognise(a: &Args, pcm: &[f32]) -> Result<Out, String> {
     models.set_threads(a.threads);
     let mut t = Transcription::new(&models, &code, DEFAULT_BEAM)?;
     let hot: Vec<&str> = phrases.iter().map(String::as_str).collect();
-    t.set_context_phrases(&hot, 0.0);
-    t.push(pcm);
-    t.finish();
-    let mut said = String::new();
-    for word in t.flatten() {
-        if !said.is_empty() && !word.join {
-            said.push(' ');
+    let said = |pcm: &[f32]| -> Result<String, String> {
+        let mut t = Transcription::new(&models, &code, DEFAULT_BEAM)?;
+        t.set_context_phrases(&hot, 0.0);
+        t.push(pcm);
+        t.finish();
+        let mut said = String::new();
+        for word in t.flatten() {
+            if !said.is_empty() && !word.join {
+                said.push(' ');
+            }
+            said.push_str(word.text.trim());
         }
-        said.push_str(word.text.trim());
-    }
+        Ok(said)
+    };
     // never an empty text, nor one of punctuation alone
-    if !said.chars().any(char::is_alphanumeric) {
+    let wrote = |s: &str| s.chars().any(char::is_alphanumeric);
+    let mut text = said(pcm)?;
+    if !wrote(&text) {
+        // a short recording that starts right on its first word often comes out empty; with a little silence around it
+        // the same words are recognised. Only as a second try: always adding it changes good results too.
+        text = said(&padded(pcm))?;
+    }
+    if !wrote(&text) {
         let heard = has_speech(&Vad::from_onnx(&vad)?, pcm);
         return Ok(Out::Nothing(if heard { "no-words" } else { "silence" }, Some(code)));
     }
-    Ok(Out::Text(words::finish(&said, &table, &phrases), code))
+    Ok(Out::Text(words::finish(&text, &table, &phrases), code))
+}
+
+/// The recording with 0.3 s of silence before and after it.
+fn padded(pcm: &[f32]) -> Vec<f32> {
+    let quiet = [0.0; PAD];
+    [&quiet[..], pcm, &quiet[..]].concat()
 }
 
 fn quoted(s: &str) -> String {
@@ -226,6 +245,12 @@ mod tests {
         assert_eq!(out, r#"{"text":"say \"hi\"\n","lang":"en","ms":5}"#);
         let out = line(&Out::Nothing("silence", None), 1);
         assert_eq!(out, r#"{"nothing":true,"why":"silence","lang":null,"ms":1}"#);
+    }
+
+    #[test]
+    fn silence_around() {
+        let out = padded(&[0.5]);
+        assert_eq!((out.len(), out[PAD], out[0], out[out.len() - 1]), (2 * PAD + 1, 0.5, 0.0, 0.0));
     }
 
     #[test]
