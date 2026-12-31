@@ -1,0 +1,295 @@
+# English developer words people say inside another language, for dictation.
+#
+# One a line: the written form, then, optionally, "=" and the ways it is spoken in Russian, separated by commas.
+#   merge = мёрдж, мерж, мердж
+# A "#" starts a comment. Add a word where it fits; test/test_dictation_words.py checks the file.
+#
+# The written forms are what a recogniser is told to expect. The spoken forms are for a table applied to its text
+# afterwards, so only borrowings belong there: never an everyday Russian word ("ветка" stays Russian).
+# Matching ignores case and treats "ё" as "е".
+#
+# How this list was made (2026-12): written by hand from the words used to direct coding agents, in Skepr's own
+# documentation and in everyday git, review, CI, web and server talk. No recording, chat or private text was read.
+
+# Git and review
+PR = пиар, пи ар
+pull request = пулреквест, пул реквест, пуллреквест, пулл реквест
+review = ревью
+review request = ревью реквест
+code review = код ревью, кодревью
+reviewer = ревьюер, ревьювер
+approve = аппрув, апрув
+comment
+suggestion
+merge = мёрдж, мерж, мердж
+merge conflict = мёрдж конфликт, мерж конфликт
+conflict
+rebase = ребейз, ребейс
+commit = коммит, комит
+amend = аменд
+squash = сквош
+cherry-pick = черри пик, черрипик
+push = пуш
+force push = форс пуш
+pull = пулл
+fetch = фетч
+clone
+fork = форк
+checkout = чекаут
+branch = бранч
+main = мейн
+master
+worktree = ворктри, воркдри
+stash = стэш, стеш
+diff = дифф
+patch = патч
+blame
+revert = ревёрт
+reset
+origin
+upstream = апстрим
+repository
+repo = репо
+monorepo = монорепо
+submodule
+gitignore
+draft = драфт
+changelog = ченджлог, чейнджлог
+release = релиз
+release notes
+version
+tag
+semver
+hotfix = хотфикс
+rollback = роллбэк, роллбек
+
+# Work and planning
+bug = баг
+bugfix = багфикс
+fix = фикс
+feature = фича
+task = таск, таска
+issue = ишью
+ticket = тикет
+backlog = бэклог, беклог
+sprint
+milestone = майлстоун
+roadmap = роадмап
+deadline = дедлайн
+scope = скоуп
+spec = спека
+brief = бриф
+proof
+done
+blocker = блокер
+follow-up = фоллоу ап
+refactoring = рефакторинг
+refactor = рефактор
+cleanup = клинап
+tech debt = техдолг
+workaround = воркэраунд
+legacy = легаси
+
+# Checks and builds
+CI = си ай
+CD
+pipeline = пайплайн
+workflow = воркфлоу
+job = джоб, джоба
+check
+build = билд
+rebuild
+compile
+bundle = бандл
+deploy = деплой
+deployment = деплоймент
+staging = стейджинг
+production = продакшн, продакшен
+prod = прод
+dev = дев
+lint = линт
+linter = линтер
+typecheck = тайпчек
+type error
+test
+unit test = юнит тест
+integration test = интеграционный тест
+end-to-end = энд ту энд
+e2e
+mock
+stub = стаб
+fixture = фикстура
+snapshot = снапшот
+coverage = кавередж
+flaky = флаки
+benchmark = бенчмарк
+assert = ассерт
+debug = дебаг
+debugger = дебаггер
+breakpoint = брейкпоинт
+stack trace = стектрейс, стек трейс
+crash = краш
+log = лог
+logging = логирование
+error
+warning = ворнинг
+
+# Code
+code
+function
+method
+class
+interface
+type
+variable
+constant
+argument
+parameter
+module
+package
+library
+dependency
+import
+export
+callback = коллбэк, колбэк
+promise = промис
+async
+await
+hook = хук
+component
+state = стейт
+props = пропсы
+render = рендер
+boolean
+string
+array
+object
+null
+undefined
+enum
+struct
+regex = регэксп
+JSON = джейсон
+YAML = ямл
+TOML
+Markdown = маркдаун
+TypeScript = тайпскрипт
+JavaScript = джаваскрипт
+Python
+Rust = раст
+bash = баш
+shell = шелл
+script
+CLI = си эл ай
+SDK
+framework = фреймворк
+
+# Web and services
+API = апи, эй пи ай
+endpoint = эндпоинт
+request = реквест
+response = респонс
+backend = бэкенд, бекенд
+frontend = фронтенд
+full stack = фулстек
+webhook = вебхук
+websocket = вебсокет
+HTTP
+URL = урл
+header = хедер
+cookie = куки
+auth
+login
+logout
+token
+secret
+API key = апи ключ
+env = энв
+config = конфиг
+settings
+flag = флаг
+feature flag = фича флаг
+timeout
+retry = ретрай
+rate limit = рейт лимит
+cache = кэш, кеш
+queue
+worker = воркер
+cron = крон
+daemon
+service
+server
+client
+proxy
+port
+host = хост
+localhost = локалхост
+domain
+DNS
+SSH
+VPN
+firewall
+container = контейнер
+image
+volume
+Docker = докер
+Kubernetes = кубернетес
+cluster
+instance = инстанс
+VM
+database = датабейз
+migration
+query = квери
+schema
+index
+table
+backup = бэкап, бекап
+Postgres = постгрес
+SQLite
+Redis = редис
+nginx = энжинкс
+
+# Interface
+UI = ю ай
+UX
+layout = лейаут
+modal
+popup = попап
+tooltip = тултип
+dropdown = дропдаун
+sidebar = сайдбар
+panel
+tab
+button
+toast = тост
+screenshot = скриншот
+dark mode
+responsive
+
+# Agents, Skepr and their tools
+prompt = промпт, промт
+agent
+subagent = сабагент
+assistant
+lead = лид
+session
+context
+model
+skill = скилл
+plugin = плагин
+MCP = эм си пи
+LLM
+README = ридми
+docs = доки
+Claude = клод, клауд
+Codex
+Sonnet
+Opus
+Skepr = скепр
+Herdr = хердер
+GitHub = гитхаб
+GitLab = гитлаб
+Linux = линукс
+macOS = макос
+iOS
+Android = андроид
