@@ -118,7 +118,7 @@ describe("the switches", () => {
 
   test("a fresh install: off, no row in Settings, and Settings says nothing of experiments", () => {
     expect(W.offList()).toEqual(["autopilot", "calls", "insights"]);
-    expect(W.offPlugins()).toEqual(["voice", "autopilot"]);
+    expect(W.offPlugins()).toEqual(["autopilot", "voice"]);
     // the usage log's line and its Delete are an ordinary add-on's (SF-261)
     expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage"))).not.toMatch(/autopilot|insight|experiment|voice call|addon\.calls/i);
   });
