@@ -211,6 +211,17 @@ class Files(Stand):
             with self.assertRaisesRegex(D.Problem, "another download"):
                 self.get()
 
+    def test_a_wrong_helper_path_is_said_before_anything_is_fetched(self):
+        with self.assertRaisesRegex(D.Problem, "no such file"):
+            self.get(helper=os.path.join(self.tmp, "nope"))
+        self.assertEqual(self.server.asked, [])
+
+    def test_a_folder_that_cant_be_written_is_said(self):
+        with open(self.store.folder, "w"):
+            pass
+        with self.assertRaisesRegex(D.Problem, "can't write"):
+            self.get()
+
     def test_no_published_helper_takes_a_built_one(self):
         self.man["helper"]["files"].clear()
         self.assertEqual(self.states()["skepr-asr"], "unpublished")
@@ -296,6 +307,18 @@ class OwnWords(unittest.TestCase):
             got = D.own_words(os.path.join(tmp, "tasks"), os.path.join(tmp, "projects.json"))
         self.assertEqual(got, ["shop-site", "shop site", "SHOP", "project-a", "project a", "vm-demo", "vm demo"])
         self.assertEqual(D.own_words("/nowhere", "/nowhere"), [])
+        self.assertEqual(D.own_words("/nowhere", "/nowhere", ["Shop Site", None]), ["Shop Site"])
+
+    def test_the_spaces_of_the_window(self):
+        def answer(out):
+            return mock.patch.object(D.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out))
+
+        with answer(b'{"spaces": [{"id": "sp1", "name": "Shop Site"}, {"id": "sp2", "name": "vm-demo"}]}'):
+            self.assertEqual(D.space_names(), ["Shop Site", "vm-demo"])
+        with answer(b"no window"):
+            self.assertEqual(D.space_names(), [])
+        with mock.patch.object(D.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(D.space_names(), [])
 
 
 class TheShippedManifest(unittest.TestCase):
@@ -322,7 +345,7 @@ class TheCommand(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
 
     def skepr(self, *args, **kw):
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SKEPR_", "SHEPHERDR_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SKEPR_", "SHEP"))}
         return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "skepr"), "dictation", *args, "--root", self.tmp],
                               capture_output=True, env=env, timeout=120, **kw)
 

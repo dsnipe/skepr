@@ -106,7 +106,8 @@ fn picked_code<'a>(picked: &[&'a str], found: &str) -> Option<&'a str> {
 fn recognise(a: &Args, pcm: &[f32]) -> Result<Out, String> {
     let vad = read(&a.vad)?;
     let phrases = words::phrases(&text(a.phrases.as_ref())?);
-    let table = words::table(&text(a.table.as_ref())?);
+    let list = text(a.table.as_ref())?;
+    let (table, listed) = (words::table(&list), words::written(&list));
     let code = if a.langs.len() == 1 {
         a.langs[0].0.clone()
     } else {
@@ -123,7 +124,6 @@ fn recognise(a: &Args, pcm: &[f32]) -> Result<Out, String> {
     let (_, model) = a.langs.iter().find(|(c, _)| *c == code).ok_or_else(|| format!("no model for {code}"))?;
     let mut models = Models::load_file(model, &a.vad).map_err(|e| format!("{model}: {e}"))?;
     models.set_threads(a.threads);
-    let mut t = Transcription::new(&models, &code, DEFAULT_BEAM)?;
     let hot: Vec<&str> = phrases.iter().map(String::as_str).collect();
     let said = |pcm: &[f32]| -> Result<String, String> {
         let mut t = Transcription::new(&models, &code, DEFAULT_BEAM)?;
@@ -151,7 +151,7 @@ fn recognise(a: &Args, pcm: &[f32]) -> Result<Out, String> {
         let heard = has_speech(&Vad::from_onnx(&vad)?, pcm);
         return Ok(Out::Nothing(if heard { "no-words" } else { "silence" }, Some(code)));
     }
-    Ok(Out::Text(words::finish(&text, &table, &phrases), code))
+    Ok(Out::Text(words::finish(&text, &table, &listed, &phrases), code))
 }
 
 /// The recording with 0.3 s of silence before and after it.

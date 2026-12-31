@@ -155,7 +155,11 @@ class Store:
         """Fetches what is missing, outdated or damaged for these languages; helper: a locally built helper to put in
         instead of a published one. -> the names put in. Raises Problem, leaving what was there as it was.
         How far it is stays in progress.json for whoever draws it."""
-        with self.locked():
+        try:
+            lock = self.locked()
+        except OSError as e:
+            raise Problem(f"can't write the files: {e.strerror}")
+        with lock:
             last = [0.0]
 
             def progress(state, done=0, total=0, why=""):
@@ -179,6 +183,8 @@ class Store:
             return got
 
     def _download(self, man, langs, report, helper, key):
+        if helper and not os.path.isfile(helper):
+            raise Problem(f"no such file: {helper}")
         try:
             stage = self.path(STAGE)
             os.makedirs(stage, exist_ok=True)
@@ -225,8 +231,6 @@ class Store:
             _write(self.path(RECORD), record)
 
     def _local(self, helper, stage):
-        if not os.path.isfile(helper):
-            raise Problem(f"no such file: {helper}")
         path = os.path.join(stage, HELPER)
         shutil.copyfile(helper, path)
         os.chmod(path, 0o755)
@@ -261,7 +265,11 @@ class Store:
         return out
 
     def remove(self):
-        with self.locked():
+        try:
+            lock = self.locked()
+        except OSError as e:
+            raise Problem(f"can't remove the files: {e.strerror}")
+        with lock:
             shutil.rmtree(self.folder, ignore_errors=True)
 
     def size(self):
@@ -307,9 +315,20 @@ def _json(path):
     return data if isinstance(data, dict) else {}
 
 
-def own_words(tasks_dir, projects_json):
-    """Space and project names and task id prefixes, from the files Skepr keeps on this machine. Read only."""
-    found = []
+def space_names():
+    """The names of the spaces in this computer's window; [] with no window that can say."""
+    try:
+        r = subprocess.run(["herdr-app", "ls"], stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
+        spaces = json.loads(r.stdout.decode("utf-8")).get("spaces")
+        return [x.get("name") for x in spaces or [] if isinstance(x, dict)]
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return []
+
+
+def own_words(tasks_dir, projects_json, spaces=()):
+    """Space and project names and task id prefixes, from what this machine has: the window's spaces (space_names())
+    and the files Skepr keeps. Read only."""
+    found = list(spaces)
     for path in sorted(glob.glob(os.path.join(glob.escape(tasks_dir), "*.json"))):
         data = _json(path)
         found += [data.get("name"), data.get("prefix")]

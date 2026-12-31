@@ -45,6 +45,14 @@ pub fn table(text: &str) -> HashMap<String, String> {
     out
 }
 
+/// The written form of every line of the list, with or without spoken forms.
+pub fn written(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| spaced(l.split('#').next().unwrap_or("").split('=').next().unwrap_or("")))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '-'
 }
@@ -133,11 +141,13 @@ fn recase(text: &str, written: &[&String]) -> String {
     })
 }
 
-/// What is done to the text of a recognition that had the list: spoken forms, then the casing of the phrases given
-/// (the person's own names first) and of the table's written forms.
-pub fn finish(text: &str, table: &HashMap<String, String>, phrases: &[String]) -> String {
-    let written: Vec<&String> = phrases.iter().chain(table.values()).collect();
-    recase(&rewrite(text, table), &written)
+/// What is done to the text of a recognition that had the list: spoken forms, then the casing of the list's words
+/// (`listed`) and of the phrases of several words (the person's own names). A single word of the person's own (a task
+/// prefix "NOTE", a folder "tests") only biases the recogniser: its casing would take over the ordinary word.
+pub fn finish(text: &str, table: &HashMap<String, String>, listed: &[String], phrases: &[String]) -> String {
+    let several = phrases.iter().filter(|p| p.contains([' ', '-']));
+    let forms: Vec<&String> = several.chain(listed).collect();
+    recase(&rewrite(text, table), &forms)
 }
 
 #[cfg(test)]
@@ -158,11 +168,20 @@ mod tests {
 
     #[test]
     fn the_lists_casing_but_a_sentence_start_stays() {
-        let written = phrases("pull request\nREADME\nShop Site\n");
+        let listed = written("pull request = пулл реквест\nREADME  # a file\n");
+        assert_eq!(listed, ["pull request", "README"]);
+        let phrases = phrases("Shop Site\npull request\nREADME\n");
         assert_eq!(
-            finish("Pull Request is here. Open the Pull Request and readme in shop site.", &HashMap::new(), &written),
+            finish("Pull Request is here. Open the Pull Request and readme in shop site.", &HashMap::new(), &listed, &phrases),
             "Pull request is here. Open the pull request and README in Shop Site."
         );
+    }
+
+    #[test]
+    fn a_single_word_of_the_persons_never_takes_over_an_ordinary_one() {
+        let own = phrases("NOTE\nTEST\nME\nCode\n");
+        let said = "Add a note, then tell me about the test code.";
+        assert_eq!(finish(said, &HashMap::new(), &[], &own), said);
     }
 
     #[test]

@@ -51,7 +51,9 @@ in together once all are right. A wrong hash deletes the file and says so. A new
 `skepr-asr` starts for one recording and exits: no daemon. It takes the picked languages with the pack of each
 (`--lang en=…/en-ru-uk.tzf`), and detects only among them, only when there are two or more. The phrases (the person's
 space and project names and task id prefixes, then the word list, at most 600) bias the recogniser; the spoken forms of
-the list are then rewritten. `bin/skepr_dictation.py` gathers the names from this machine's files and nowhere else.
+the list are then rewritten. `bin/skepr_dictation.py` gathers the names on this machine only: the window's spaces
+(`herdr-app ls`), the task lists and projects.json. The list's words and names of several words get their own casing
+back; a single word of yours only biases, or a task prefix such as NOTE would take over the word "note".
 
 A short recording that starts right on its first word often came out empty. When speech was heard and nothing written,
 the helper tries once more with 0.3 s of silence around it. Silence is not added the first time, because it changes some

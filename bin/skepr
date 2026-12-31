@@ -4739,7 +4739,9 @@ def cmd_dictation(a):
             return 0
         # recognise: PCM on stdin, one line of JSON out
         w = where_for(root)
-        own = D.own_words(w.path("tasks"), os.path.join(root, ".config", "herdr-projects", "projects.json"))
+        # the window is asked only for your own home: a scratch --root is never shown your spaces
+        spaces = D.space_names() if root == os.path.realpath(real_home()) else []
+        own = D.own_words(w.path("tasks"), os.path.join(root, ".config", "herdr-projects", "projects.json"), spaces)
         audio = sys.stdin.buffer.read(D.MOST_AUDIO + 1)
         answer = D.recognise(store, man, langs, audio, own, dictation_lib("dictation-words.txt"))
         out(answer)
