@@ -5,8 +5,9 @@
 # A "#" starts a comment. Add a word where it fits; test/test_dictation_words.py checks the file.
 #
 # The written forms are what a recogniser is told to expect. The spoken forms are for a table applied to its text
-# afterwards, so only borrowings belong there: never an everyday Russian word ("ветка" stays Russian).
-# Matching ignores case and treats "ё" as "е".
+# afterwards, so only developer borrowings belong there, never a word of ordinary Russian ("ветка", "контейнер",
+# "тост" stay Russian; "пиар" and "ревью" are kept although they have an everyday sense too). A form matches that
+# exact word only, not its other cases or plural. Matching ignores case and treats "ё" as "е".
 #
 # How this list was made (2026-12): written by hand from the words used to direct coding agents, in Skepr's own
 # documentation and in everyday git, review, CI, web and server talk. No recording, chat or private text was read.
@@ -27,7 +28,7 @@ conflict
 rebase = ребейз, ребейс
 commit = коммит, комит
 amend = аменд
-squash = сквош
+squash
 cherry-pick = черри пик, черрипик
 push = пуш
 force push = форс пуш
@@ -55,7 +56,7 @@ submodule
 gitignore
 draft = драфт
 changelog = ченджлог, чейнджлог
-release = релиз
+release
 release notes
 version
 tag
@@ -86,7 +87,7 @@ follow-up = фоллоу ап
 refactoring = рефакторинг
 refactor = рефактор
 cleanup = клинап
-tech debt = техдолг
+tech debt
 workaround = воркэраунд
 legacy = легаси
 
@@ -113,7 +114,7 @@ typecheck = тайпчек
 type error
 test
 unit test = юнит тест
-integration test = интеграционный тест
+integration test
 end-to-end = энд ту энд
 e2e
 mock
@@ -128,9 +129,9 @@ debug = дебаг
 debugger = дебаггер
 breakpoint = брейкпоинт
 stack trace = стектрейс, стек трейс
-crash = краш
+crash
 log = лог
-logging = логирование
+logging
 error
 warning = ворнинг
 
@@ -207,7 +208,7 @@ API key = апи ключ
 env = энв
 config = конфиг
 settings
-flag = флаг
+flag
 feature flag = фича флаг
 timeout
 retry = ретрай
@@ -215,7 +216,7 @@ rate limit = рейт лимит
 cache = кэш, кеш
 queue
 worker = воркер
-cron = крон
+cron
 daemon
 service
 server
@@ -229,7 +230,7 @@ DNS
 SSH
 VPN
 firewall
-container = контейнер
+container
 image
 volume
 Docker = докер
@@ -261,7 +262,7 @@ sidebar = сайдбар
 panel
 tab
 button
-toast = тост
+toast
 screenshot = скриншот
 dark mode
 responsive
@@ -281,7 +282,7 @@ MCP = эм си пи
 LLM
 README = ридми
 docs = доки
-Claude = клод, клауд
+Claude = клод
 Codex
 Sonnet
 Opus
@@ -292,4 +293,4 @@ GitLab = гитлаб
 Linux = линукс
 macOS = макос
 iOS
-Android = андроид
+Android

@@ -43,7 +43,11 @@ class DictationWords(unittest.TestCase):
 
     def test_no_everyday_russian_word_is_replaced(self):
         # the spoken forms are swapped for English in the finished text, so these would rewrite ordinary speech
-        everyday = {"агент", "ветка", "дан", "клиент", "мастер", "модель", "порт", "сервер", "сервис", "тест", "чек"}
+        everyday = {
+            "агент", "андроид", "ветка", "дан", "интеграционный тест", "клиент", "клауд", "контейнер", "краш", "крон",
+            "логирование", "мастер", "модель", "порт", "релиз", "сервер", "сервис", "сквош", "тест", "техдолг", "тост",
+            "флаг", "чек",
+        }
         for number, _, spoken in entries():
             self.assertFalse(everyday & {fold(f) for f in spoken}, "line %d" % number)
 
