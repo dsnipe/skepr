@@ -26,6 +26,9 @@
                                         name): moves them there, with a backup on both; --restore: the old one takes its
                                         backup back when the other is gone for good
   skepr secrets where               which machine keeps them
+  skepr dictation status|download|remove|recognise [--langs en,ru]
+                                        dictation on this machine: its files, downloaded only when asked, and one
+                                        recording (16 kHz PCM on stdin) as one line of JSON (docs/dictation.md)
   skepr uninstall  [--root DIR] [--dry-run]
   skepr doctor     [--root DIR]: checks the install; once it's whole, lets the sync to other machines go
   skepr version
@@ -1463,6 +1466,9 @@ def service_items(src):
     items = [("service", f"{SHARE}/package.json", os.path.join(src, "package.json")),
              # which add-ons the web app leaves out while off (Settings › General)
              ("service", f"{SHARE}/lib/addons.json", os.path.join(src, "lib", "addons.json"))]
+    # dictation on this machine: what to download and the word list (bin/skepr_dictation.py)
+    items += [("service", f"{SHARE}/lib/{f}", os.path.join(src, "lib", f)) for f in ("dictation-files.json", "dictation-words.txt")]
+    items.append(("service", f"{SHARE}/licenses/dictation.txt", os.path.join(src, "licenses", "dictation.txt")))
     # what the licences ask a copy to carry
     items += [("service", f"{SHARE}/{f}", os.path.join(src, f)) for f in NOTICE_FILES if os.path.isfile(os.path.join(src, f))]
     # the New task form's rules, which the service's task-add uses (and the panel summary they group folders by)
@@ -4363,6 +4369,7 @@ def uninstall_web(a, root, rec, w):
         shutil.rmtree(r.p(STAGE), ignore_errors=True)
         marker_gone(root)
         shutil.rmtree(os.path.join(w.roots["data"], "agent-browser"), ignore_errors=True)   # Skepr's own, for the task browser
+        dictation_files_go(w)
         os.remove(r.p(WEB_RECORD))
         release_files_go(r)
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
@@ -4657,6 +4664,113 @@ def install_checks(r, rec):
     return bad, warn
 
 
+# ---- dictation on this machine -------------------------------------------------------------------
+
+def dictation_mod():
+    """skepr_dictation.py beside this script."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    sys.dont_write_bytecode = True
+    import skepr_dictation
+    return skepr_dictation
+
+
+def dictation_folder(root):
+    return os.path.join(where_for(root).roots["data"], "dictation")
+
+
+def dictation_files_go(w):
+    """Uninstall: the downloaded files go (they are not the person's data)."""
+    shutil.rmtree(os.path.join(w.roots["data"], "dictation"), ignore_errors=True)
+
+
+def dictation_lib(name):
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib", name)
+
+
+def cmd_dictation(a):
+    """skepr dictation: the files of dictation on this machine, and one recording through them (docs/dictation.md)."""
+    D = dictation_mod()
+    root = os.path.realpath(a.root or real_home())
+    store = D.Store(dictation_folder(root))
+    langs = [x for x in (a.langs or "").split(",") if x]
+
+    def out(data):
+        print(json.dumps(data, ensure_ascii=False), flush=True)
+
+    try:
+        man = D.manifest(a.manifest or dictation_lib("dictation-files.json"))
+        if a.what == "remove":
+            store.remove()
+            say("Dictation's files are removed.")
+            return 0
+        if a.what == "status":
+            state = store.status(man, langs, a.verify) if langs else {"files": store.installed(man, a.verify)}
+            if a.json:
+                out({**state, "folder": store.folder})
+                return 0
+            for f in state["files"]:
+                say(f"  {f['name']}: {f['state']}, {f['bytes'] / 1e6:.1f} MB")
+            if not state["files"]:
+                say("  nothing of dictation is downloaded")
+            if state.get("download"):
+                say(f"  to download: {state['download'] / 1e6:.1f} MB")
+            return 0
+        if not langs:
+            raise D.Problem("which languages? --langs en,ru")
+        if a.what == "download":
+            shown = [-1]
+
+            def report(done, total, name):
+                pc = 100 * done // max(total, 1)
+                if pc != shown[0]:
+                    shown[0] = pc
+                    if a.json:
+                        out({"done": done, "total": total, "file": name})
+                    elif pc % 10 == 0:
+                        say(f"  {pc}% ({name})")
+
+            got = store.download(man, langs, report, helper=a.helper)
+            if a.json:
+                out({"ready": store.status(man, langs)["ready"], "put": got})
+            else:
+                say(f"Dictation is ready ({', '.join(got) if got else 'nothing was missing'}).")
+            return 0
+        # recognise: PCM on stdin, one line of JSON out
+        w = where_for(root)
+        # the window is asked only for your own home: a scratch --root is never shown your spaces
+        spaces = D.space_names() if root == os.path.realpath(real_home()) else []
+        own = D.own_words(w.path("tasks"), os.path.join(root, ".config", "herdr-projects", "projects.json"), spaces)
+        audio = sys.stdin.buffer.read(D.MOST_AUDIO + 1)
+        answer = D.recognise(store, man, langs, audio, own, dictation_lib("dictation-words.txt"))
+        out(answer)
+        return 1 if "error" in answer else 0
+    except D.Problem as e:
+        if a.json or a.what == "recognise":
+            out({"error": str(e)})
+            return 1
+        raise Stop(str(e))
+
+
+def dictation_notes(root):
+    """doctor's lines about dictation's files: none when nothing was downloaded. Never "not whole": nothing else needs
+    them."""
+    folder = dictation_folder(root)
+    if not os.path.isdir(folder):
+        return []
+    D = dictation_mod()
+    try:
+        files = D.Store(folder).installed(D.manifest(dictation_lib("dictation-files.json")), verify=True)
+    except (OSError, ValueError) as e:
+        return [f"dictation: can't check its files ({e})"]
+    if not files:
+        return []
+    odd = [f"{f['name']} {f['state']}" for f in files if f["state"] != "ok"]
+    line = f"dictation: {len(files)} files, {sum(f['bytes'] for f in files) / 1e6:.0f} MB in {short(folder)}"
+    return [line + (f" ({', '.join(odd)}: `skepr dictation download --langs …` fetches them again)" if odd else "")]
+
+
 def cmd_doctor(a):
     root = os.path.realpath(a.root or real_home())
     home = root == os.path.realpath(real_home())
@@ -4684,7 +4798,7 @@ def cmd_doctor(a):
             say(f"  ✗ {x}")
         ab = agent_browser_state(root)
         cs = codex_sandbox_state(home)
-        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + channel_lines(rec, root):
+        for x in s_notes + dictation_notes(root) + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + channel_lines(rec, root):
             say(f"  - {x}")
         if not bad + s_bad:
             say("  ✓ whole")
@@ -4726,7 +4840,7 @@ def cmd_doctor(a):
     ab = agent_browser_state(root)
     cs = codex_sandbox_state(home)
     pn = projects_note(root, rec)
-    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + ([pn] if pn else []) + channel_lines(rec, root):
+    for x in warn + t_notes + dictation_notes(root) + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + ([pn] if pn else []) + channel_lines(rec, root):
         say(f"  - {x}")
     holds = [p for p in hold_paths(root) if os.path.exists(p)]
     if bad:
@@ -4978,6 +5092,7 @@ def uninstall_window(a, root, rec, w):
                 os.remove(r.p(rel))
         # the agent-browser Skepr installed for the task browser (not data: nothing of the person's is in it)
         shutil.rmtree(os.path.join(w.roots["data"], "agent-browser"), ignore_errors=True)
+        dictation_files_go(w)
         # Folders that only held ours.
         for rel in (f"{APP}/data/skepr", f"{APP}/bin", f"{APP}/lib", f"{APP}/core", SHARE):
             for d, _, _ in sorted(os.walk(r.p(rel)), reverse=True):
@@ -5609,6 +5724,14 @@ def main(argv):
     ex.add_argument("action", nargs="?", choices=["list", "on", "off"], default="list")
     ex.add_argument("ids", nargs="*", metavar="id", help="on, off: which (list says what there is)")
     ex.add_argument("--json", action="store_true")
+    dc = sub.add_parser("dictation", help="dictation on this machine: its files, and one recording (docs/dictation.md)")
+    dc.add_argument("what", choices=["status", "download", "remove", "recognise"])
+    dc.add_argument("--langs", help="the languages spoken, comma separated: en,ru")
+    dc.add_argument("--helper", help="download: put this locally built skepr-asr in (sh asr/build.sh)")
+    dc.add_argument("--verify", action="store_true", help="status: read every file whole")
+    dc.add_argument("--json", action="store_true")
+    dc.add_argument("--manifest", help=argparse.SUPPRESS)
+    dc.add_argument("--root", help="the install under this folder instead of your home")
     rl = sub.add_parser("release", help="a newer release: ask (check), take it (update), or not (later VERSION)")
     rl.add_argument("what", choices=["check", "update", "later", "close", "run"])
     rl.add_argument("version", nargs="?", help="later: the release not to be told of again")
@@ -5639,6 +5762,8 @@ def main(argv):
             return cmd_channel(a)
         if a.cmd == "release":
             return cmd_release(a)
+        if a.cmd == "dictation":
+            return cmd_dictation(a)
         if a.cmd == "web":
             return cmd_web(a)
         if a.cmd == "secrets":

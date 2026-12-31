@@ -1,0 +1,32 @@
+Skepr's two changes to TinyASR (Apache License 2.0) at commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84; asr/build.sh
+applies them with "patch -p1". 1: more than 64 phrases may be given (the word list and the person's names).
+2: a C function that passes phrases (the helper uses the Rust method; this keeps the C API able to).
+
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -53,7 +53,7 @@
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+         let bpe = BpeEncoder::new(pieces, allowed_ids);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases.iter().take(4096) {
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -619,3 +619,14 @@
+         );
+     }
+ }
++
++/// Bias toward explicit phrases, one per line.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_phrases(f: *mut CFile, phrases: *const c_char, score: f32) {
++    let Some(f) = (unsafe { f.as_mut() }) else {
++        return;
++    };
++    let all = unsafe { text(phrases) };
++    let list: alloc::vec::Vec<&str> = all.lines().filter(|l| !l.trim().is_empty()).collect();
++    f.f.set_context_phrases(&list, score);
++}

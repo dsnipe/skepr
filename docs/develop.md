@@ -13,6 +13,7 @@ service/                 the always-on service (Bun): the web app's API, backgro
 web/                     the web app (React, Vite, Tailwind): src/, plugins/, shared/
 web/diagram/             the program that draws the window chat's mermaid blocks (one file, web/dist/mermaid-svg.js, put into mods/chat)
 bin/skepr                the installer (install, update, uninstall, doctor); ./install.sh runs it
+asr/                     the helper of dictation on this machine, built from TinyASR (docs/dictation.md)
 bin/                     herdr-secret, herdr-browser, herdr-browser-view, sync-shared (installed to the app's bin/)
 mods/tasks/bin/          herdr-task (entry) and its herdr_task package
 mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one interface, the itsaplan adapter, the pass
@@ -37,6 +38,8 @@ RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 The [user guide](https://dsnipe.github.io/skepr/)'s site is the branch `gh-pages`: built files only, its root is the site.
 A push to it publishes at once.
 So it needs the maintainer's yes and a [leak check](#the-leak-check) first.
+
+[Dictation on this machine](dictation.md): the helper, its files and how it is published.
 
 ## Rules
 
