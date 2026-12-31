@@ -18,7 +18,7 @@ const apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
 /** the Keybinds list, as the window's dialog groups and names it: [{ group, rows: [{ name, keys }] }] */
 export function webKeys(off: string[] = [], calls = has('voice')): { group: string; rows: { name: string; keys: string[] }[] }[] {
   // the call's key only while Voice calls are on (its plugin is 'voice'), dictation's while Dictation is
-  const list = flatKeys(WEB_KEYS).filter((k: { action: string }) => (k.action !== 'chat.call' || calls) && (k.action !== 'chat.dictate' || !off.includes('voice')))
+  const list = flatKeys(WEB_KEYS).filter((k: { action: string }) => (k.action !== 'chat.call' || calls) && (k.action !== 'chat.dictate' || !off.includes('dictation')))
   return grouped(list, { layout: 'skepr', mac: apple })
 }
 

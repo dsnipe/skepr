@@ -113,6 +113,14 @@ describe("the block in the layout", () => {
   });
 });
 
+test("the web app is told Dictation is off under its own name: 'voice' there is the call's plugin", () => {
+  keep({});   // as shipped: calls off, Dictation on
+  expect(W.offPlugins()).toEqual(["autopilot", "voice"]);
+  keep({ off: ["voice"] });
+  expect(W.offPlugins()).toEqual(expect.arrayContaining(["dictation", "voice"]));
+  keep({});
+});
+
 describe("the switches", () => {
   const rows = () => W.switchRows(() => undefined).rows as any[];
   const keys = () => rows().map((r) => r.key);

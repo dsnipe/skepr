@@ -78,5 +78,5 @@ test("a second pinned model is saved over the file that is there", async () => {
   m.pin({ agent: "claude", id: "sonnet" }, run);
   await Promise.all(jobs);
   expect(picks).not.toBe(first);
-  expect(picks).toContain("sonnet");
+  expect(String(picks)).toContain("sonnet");
 });
