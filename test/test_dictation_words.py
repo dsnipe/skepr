@@ -1,4 +1,5 @@
 """lib/dictation-words.txt: the developer words a recogniser is told to expect (docs/dictation-words.md)."""
+import home_guard  # noqa: F401  (first: a throwaway HOME, never the person's)
 import os
 import re
 import unittest

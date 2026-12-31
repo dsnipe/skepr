@@ -6,7 +6,8 @@
 #
 # The written forms are what a recogniser is told to expect. The spoken forms are for a table applied to its text
 # afterwards, so only developer borrowings belong there, never a word of ordinary Russian ("ветка", "контейнер",
-# "тост" stay Russian; "пиар" and "ревью" are kept although they have an everyday sense too). A form matches that
+# "тост" stay Russian; "пиар", "ревью", "бранч", "баш", "кэш", "докер" and "доки" are kept on purpose although they
+# have an everyday sense too: to a developer the other sense is the rare one). A form matches that
 # exact word only, not its other cases or plural. Matching ignores case and treats "ё" as "е".
 #
 # How this list was made (2026-12): written by hand from the words used to direct coding agents, in Skepr's own
