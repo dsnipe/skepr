@@ -3203,6 +3203,7 @@ export default class Chat extends View {
     cx.spawn(async (cx) => { await cx.sleep(DICT_SLOW); if (this.dict.state === "writing" && this.dict.n === writing) cx.notify(); });
     // (kept: a chat that closes meanwhile still gets the words, keepDictated())
     const written = (this.written = this.dict.stop());
+    this.writingFor = talk;
     cx.spawn(async (cx) => {
       cx.notify();
       const text = await written;
@@ -3229,9 +3230,10 @@ export default class Chat extends View {
   // The chat closes while its recording is written down (another task picked, the task's dialog closed): the words go
   // into its draft, unsent. Not on the box's cx, which goes with it. False: nothing to wait for.
   keepDictated() {
-    const talk = this.talk;
+    const talk = this.writingFor;
     if (this.dict.state !== "writing" || this.dict.retrying || !talk) return false;
-    this.written.then(async (text) => { if (text.trim()) await this.draftDictated(talk, text); }).catch(() => {});
+    // (one this computer couldn't write down is dropped, as closing drops a recording: no card is left to try it from)
+    this.written.then(async (text) => { this.dict.discard(); if (text.trim()) await this.draftDictated(talk, text); }).catch(() => {});
     return true;
   }
 

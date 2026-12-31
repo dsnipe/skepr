@@ -137,6 +137,32 @@ test('an open menu, an input method composing and another chat keep their keys; 
   expect([sent, getDraft('c1')]).toEqual([[], 'Check the tests and merge it.'])
 })
 
+// whichever box the mic was in: a space's other tab, a subagent's sheet, the Assistant beside an open task
+test.each([['a tab chat', 't:t9', {}], ["a subagent's sheet", 'sub:1', { subs: ['sub:1'] }], ['the chat beside a task', 'c1', { task: 'WEB-1' }]])('%s has the keys it records with', async (_n, key, screen) => {
+  setUI(screen as any)
+  const off = chat.dictSender(key, (words) => { sent.push([words, false]); setDraft(key, '') })
+  setDraft(key, '')
+  chat.toggleDictation(key)
+  await settle()
+  expect(press('Enter')).toBe(true)
+  await settle()
+  off()
+  expect(sent).toEqual([['and merge it.', false]])
+  setUI({ subs: [], task: null })
+})
+
+test.each([
+  ['clicked into another chat', { focus: 'c2' }],
+  ["opened a subagent's sheet", { subs: ['sub:1'] }],
+])('the person %s while it writes: not sent', async (_n, moved) => {
+  await record()
+  press('Enter')
+  setUI(moved as any)
+  await settle()
+  expect(sent).toEqual([])
+  setUI({ focus: null, subs: [] })
+})
+
 test("a phone's Enter puts it in the box, as before", async () => {
   await record()
   setUI({ device: 'phone' })

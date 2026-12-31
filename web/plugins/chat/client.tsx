@@ -7,7 +7,7 @@ import * as TW from '@core/chat-twin.js'
 const { typing: slashTyping, match: slashMatch } = SL as any
 import { openAccept } from '@client/screens/Accept.tsx'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentType, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openBrowser, openItem, openNeeds, openTask, keysChat, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
+import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openBrowser, openItem, openNeeds, openTask, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
 import { anchorOf, keyOf, partsOf, placesOf, priorOf, reasonOf, SEND_TIMEOUT, type Outgoing } from '@client/outbox.ts'
 import { dropFiles, keepFile, keptFile, postFile, retrying, sweepFiles } from '@client/uploads.ts'
 import { AlertIcon, BackIcon, CameraIcon, CheckIcon, CopyIcon, Count, DeleteIcon, dimmed, Dot, DownIcon, DownloadIcon, Empty, field, FileIcon, ic, IconButton, KeyIcon, LinkButton, LiveWave, MachineIcon, Menu, MenuItem, MenuSeparator, MenuSetting, MicIcon, ModeIcon, MoreIcon, NextIcon, PageIcon, PlanIcon, PlusIcon, Primary, QuestionIcon, ReplyIcon, RestartIcon, roundBtn, SearchIcon, SecretField, Sent, SmileIcon, Tab, Tabs, TextBox, UpIcon, useElapsed, XIcon } from '@client/ui.tsx'
@@ -2630,15 +2630,22 @@ let dictation: Dictation | null = null
 const senders = new Map<string, (words: string, hold: boolean) => void>()
 /** Enter's wish while recording or writing: what went with the box and where the person was, then */
 let dictSend: { hold: boolean; text: string; files: unknown; reply: unknown; at: string } | null = null
+const screenOf = () => {
+  const u = getState().ui
+  return JSON.stringify([u.place, u.term, u.task, u.plan, u.split, u.subs, u.peek])
+}
+/** the screen as the recording began: its chat has the keyboard until the person goes elsewhere on it */
+let dictFrom = ''
+export const dictHasKeys = (chatKey: string) => screenOf() === dictFrom && (getState().ui.focus ?? chatKey) === chatKey
 const dictAt = (chatKey: string) => {
   const u = getState().ui
-  return { text: getDraft(chatKey) ?? '', files: u.files[chatKey], reply: u.reply[chatKey], at: JSON.stringify([u.place, u.term, u.task, u.plan, u.split]) }
+  return { text: getDraft(chatKey) ?? '', files: u.files[chatKey], reply: u.reply[chatKey], at: screenOf() }
 }
 
 /** Enter on a keyboard: finish, and send what was typed and said as one message (Ctrl+Enter: held, as when typed) */
 export function sendDictation(hold: boolean) {
   const chatKey = getState().ui.dict
-  if (!dictation || !chatKey) return
+  if (!dictation || !chatKey || !dictHasKeys(chatKey)) return
   dictSend ??= { hold, ...dictAt(chatKey) }
   finishDictation()
 }
@@ -2667,6 +2674,7 @@ export function toggleDictation(chatKey: string) {
   ;(document.activeElement as HTMLElement | null)?.blur?.()
   setUI({ dict: chatKey, dictStarted: Date.now(), dictDone: false, dictDoneAt: 0, dictError: null, focus: null, plus: null })
   dictSend = null
+  dictFrom = screenOf()
   dictation = dictate((said) => {
     dictation = null
     const want = dictSend
@@ -2675,6 +2683,7 @@ export function toggleDictation(chatKey: string) {
     // sent only if the person neither went elsewhere nor changed what goes with it meanwhile
     const here = dictAt(chatKey)
     const untouched = !!want && want.text === here.text && want.files === here.files && want.reply === here.reply && want.at === here.at
+      && (getState().ui.focus ?? chatKey) === chatKey
     let filled: string | null = null
     const now = getDraft(chatKey) ?? ''
     const [from, to] = at && at[1] <= now.length ? at : [now.length, now.length]
@@ -3217,10 +3226,10 @@ export default definePlugin({
     // under no open menu or sheet. A phone's stay: Enter puts it in the box
     reg.keys.push({
       order: 5,
-      handle: ({ e, ui, snap }) => {
+      handle: ({ e, ui }) => {
         if (!ui.dict || (e.key !== 'Enter' && e.key !== 'Escape') || e.isComposing || e.keyCode === 229 || (e.target as HTMLElement)?.closest?.('input, textarea, button')) return false
         const phone = ui.device === 'phone'
-        if (!phone && (ui.dict !== keysChat(ui, snap) || ui.adding || ui.drawer || ui.settings || ui.plus || ui.menu || ui.photo || ui.viewer || ui.pick || ui.plan || ui.search)) return false
+        if (!phone && (!dictHasKeys(ui.dict) || ui.adding || ui.drawer || ui.settings || ui.plus || ui.menu || ui.photo || ui.viewer || ui.pick || ui.plan || ui.search)) return false
         e.preventDefault()
         if (e.key === 'Escape') cancelDictation()
         else if (!phone && !e.shiftKey && canSendDictation(ui.dict)) sendDictation(e.ctrlKey || e.metaKey)

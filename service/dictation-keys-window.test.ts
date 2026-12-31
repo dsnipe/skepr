@@ -173,6 +173,22 @@ describe("Enter while recording", () => {
     expect([talk.now.text, talk.saves]).toEqual(["typed and merge it.", 1]);
   });
 
+  test("closed after the chat followed a new lead, nothing heard: the old lead's draft, and no recording left", async () => {
+    const c = chat("typed");
+    const talk: any = { key: "old", now: { text: "typed", files: [], quote: null }, copies: new Set(), put(d: any) { this.now = d; }, async save() {} };
+    let dropped = 0;
+    c.dict.discard = () => { dropped++; };
+    Object.assign(c, { talk, ownDrafts: { all: new Map() }, peers: () => [], leaveTalk: async () => {}, findBox: { release() {} }, scroll: { release() {} } });
+    c.box.release = () => {};
+    c.enter(cx, false);
+    c.talk = { key: "new" };
+    c.addr = null;
+    await c.close(cx);
+    await finish();
+    expect(talk.now.text).toBe("typed and merge it.");
+    expect(dropped).toBe(1);
+  });
+
   test("the chat closes while recording: dropped, as before", async () => {
     const c = chat();
     Object.assign(c, { addr: null, peers: () => [], leaveTalk: async () => {}, findBox: { release() {} }, scroll: { release() {} } });
