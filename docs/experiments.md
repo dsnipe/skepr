@@ -22,6 +22,7 @@ it stays (heartbeats, schedules, logs, the tab's place) and is there when it is 
 | Id | Name | What it is |
 |---|---|---|
 | `autopilot` | Autopilot | An Assistant works on its own between your messages |
+| `calls` | Voice calls | Call Skepr and talk instead of typing |
 | `insights` | Insights | A tab beside Tasks: how the work goes |
 
 [Usage log](insights.md), the log of how you use Skepr, is not one: it is an ordinary add-on, on by default, and
@@ -53,6 +54,23 @@ and the heartbeat file `~/.config/herdr-core/autopilot/everywhere.md` are what E
 flipped from another machine is handed to herdr-task on the space's own machine, which keeps it and wakes it. The service asks
 herdr-task for it only once what that answers from changed, and every 5 minutes. The Assistant's settings block has a line for it,
 which points at `herdr-task help autopilot` for how to act on a wake.
+
+## Voice calls
+
+Call Skepr (ElevenLabs, with your own key) and talk: it sends to any space's Assistant or task's agent, says their replies and
+what needs you, and opens things on your screen. [How a call works](web.md#native-on-both-sides). While it is on:
+
+- the voice button beside Search in the sidebar, and on a phone at the end of the bottom bar (a phone's wake word starts a
+  call too);
+- **Ctrl+Shift+Space** in a chat. The chat binds it itself, only while Voice calls are on, so it is in no `keys.json`: off, the
+  key is Herdr's or another mod's again. A key you bound to `chat.call` yourself stays yours and does nothing while off.
+
+It needs Chat only: it works with Dictation switched off. Turned off during a call, the call ends; after an update that
+turns it off, the call in the window ends and the service starts again on the new code once no web call is on.
+
+**Dictation is not part of it**: the mic in the chat box stays, under its own switch (Settings › General). The ElevenLabs
+credits under Plan usage show while either is on. A linked machine with an older Skepr, where Voice still holds the call,
+keeps it until it is updated.
 
 ## Insights
 
@@ -91,10 +109,10 @@ is read must take it for off, never for on. `test/test_experiments.py` checks th
   state `addons.experiments`. Ask as for any add-on: `on("insights")` in the window, `addon_off("insights")` in herdr-task,
   `offList()` in the service. A list that can't be read means off.
 - **Hide it whole.** Each button, page, search line, menu line, key, web plugin (its `web` list), help topic, doctor line and voice
-  tool asks. Don't put its key into `keys.json` or an entry into a `mod.json`: those can't ask.
+  tool asks. Don't put its key into `keys.json` or an entry into a `mod.json`: those can't ask (a mod binds its own key while it is on, as the chat does the call's).
 - **What an Assistant knows.** Nothing in `templates/`. While it is on, the settings block (`herdr_task/assistant_settings.py`) has one line
   that says when to run `herdr-task help <topic>`, and the topic has the rest. When it goes off, a running Assistant is told once.
-- **A block in the layout** isn't in `layouts/skepr.json`: a block runs even while another tab shows. The installer (`TRIED` in
+- **A block in the layout**, floating or not, isn't in `layouts/skepr.json`: a block runs even while another tab shows. The installer (`TRIED` in
   `bin/skepr`) and the open window (`mods/tabs-tasks/experiment-blocks.js`) put it in when the experiment is on and take it out when it
   is off, wherever the person has it, and change nothing else in the file. Its place is kept in `data/skepr/blocks.json`; one the
   person took out while it was on stays out. The installer takes a layout with and without it as the same one.

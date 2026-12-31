@@ -16,7 +16,7 @@ machines on Machines and Web on Phone & web (`off` under `everywhere` in `~/.con
 | Secrets | always on | `herdr-secret`, the masked card, Settings → Secrets | — |
 | Keyboard | always on | Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux), the keys list (Ctrl+Shift+?) | — |
 | Artifacts | yes | Agents' reports and draft screens beside the chat, `herdr-artifact` | No Artifacts button in the tab bar |
-| Voice | yes | Calls with Skepr (ElevenLabs), dictation (ElevenLabs speech to text, the same key). Needs Chat | No call or mic buttons; their keys do nothing |
+| Dictation (its id is still `voice`) | yes | Speak instead of typing: the mic in a chat's box, Ctrl+Shift+D (ElevenLabs speech to text). Needs Chat | No mic button; its key does nothing |
 | Reactions | yes | React to a message with an emoji. Needs Chat | No smiley on messages. Its switch, **Emoji reactions**, turns the agents' own off with it |
 | Task browser | yes | Each task's agent has its own browser (`herdr-browser`). You see it when the agent asks you in ("Open browser" under its question: a sign-in, a captcha), or from the task's menu while it runs ("Watch its browser"). Needs Tasks | Workers aren't given a browser |
 | Other machines | yes | Keeps herdr-task, its helpers and the role instructions the same on every connected machine, and maps their Assistants. Needs Tasks | Nothing is sent to other machines; the reach map stays on this machine and Find machines is off ([what Skepr contacts](install.md#what-skepr-contacts)) |
@@ -28,7 +28,7 @@ An add-on can't be turned on while one it needs is off, nor off while an add-on 
 Settings says which.
 
 Features that are still being worked out are add-ons too, but off and shown nowhere until a command turns them on:
-[Experiments](experiments.md) has what there is, how one is marked and how it becomes a normal add-on.
+[Experiments](experiments.md) has what there is (among them [voice calls](experiments.md#voice-calls), which were part of Voice up to 0.1.0), how one is marked and how it becomes a normal add-on.
 
 ## How a switch works
 

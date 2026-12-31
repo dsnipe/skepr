@@ -89,6 +89,13 @@ Changing it moves nothing yet: the next `skepr update` does.
 
 On `releases` the checkout is on no branch ("HEAD detached"). Your own `main` in it, its tags and `origin/main` stay as they were.
 
+## Voice calls are an experiment
+
+Up to 0.1.0 the Voice add-on held both calls and dictation. Calls are now [an experiment](experiments.md#voice-calls), off
+by default: after the update their button, key and call bar are gone, and the update says so once. `skepr experiments on
+calls` brings them back. Dictation is unchanged, and if you had Voice switched off, both stay off. A call that is on when
+you update ends in the window; on the web it goes on until you end it.
+
 ## Two layouts become one
 
 There were two layouts, **Skepr** and **Skepr projects**. Now there is one, **Skepr** (`skepr`). Its left panel shows projects
