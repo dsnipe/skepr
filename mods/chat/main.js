@@ -83,6 +83,8 @@ import { DictationFlow } from "./dictate-flow.js";
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
 const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
 const DICT_SLOW = 5000;
+// The recording row's width from which it also says its keys (narrower, the words would squeeze the wave away).
+const REC_HINT_AT = 460;
 import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, openTaskBrowser, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
 import { markRead, onScreen, unread } from "./unread.js";
 import { notifies } from "./notify.js";
@@ -415,6 +417,9 @@ export default class Chat extends View {
           { keystroke: "escape", action: "chat_stop", context: `chat_stop > ${ctx}` },
           { keystroke: "tab", action: "chat_suggest_take", context: `chat_suggest > ${ctx}` },
           { keystroke: "escape", action: "chat_find_close", context: `chat_find > ${ctx}` },
+          // While a recording runs in this chat (chat_rec): Enter sends it, Esc drops it.
+          { keystroke: "enter", action: "chat_rec_send", context: `chat_rec > ${ctx}` },
+          { keystroke: "escape", action: "chat_rec_cancel", context: `chat_rec > ${ctx}` },
           { keystroke: "enter", action: "chat_find_next", context: `chat_find > ${ctx}` },
           { keystroke: "shift-enter", action: "chat_find_prev", context: `chat_find > ${ctx}` },
           { keystroke: "up", action: "chat_recall_up", context: `chat_recall > ${ctx}` },
@@ -2084,6 +2089,8 @@ export default class Chat extends View {
       if (c.task || c.space || c.session) { this.pick(c, cx); const v = this.box.value(); cx.timer.after(30, () => this.box.set_value(v)); return; }
       if (this.box.value().trim() !== `/${c.name}`) { this.pick(c, cx); cx.timer.after(30, () => this.box.set_value(`/${c.name} `)); return; }
     }
+    // While a recording runs, or is written down, Enter means: finish it and send it.
+    if (this.dict.state !== "idle") return this.finishDictation(cx, { hold });
     const g = hold ? this.ghost() : null;
     if (g) {
       this.suggestSpent = g.id;
@@ -3167,36 +3174,83 @@ export default class Chat extends View {
 
   // ---- dictation ----------------------------------------------------------------------------
 
-  // Ctrl+Shift+D, the mic button and Done: start recording, or stop and write it down.
+  // Ctrl+Shift+D, the mic button and Done: start recording, or stop and write it down (into the box, to edit).
   toggleDictation(cx) {
     if (this.dict.state === "writing") return;
-    if (this.dict.state === "recording") {
-      cx.notify();
-      const writing = this.dict.n;
-      const moved = this.watchBox();  // at Done: writing it down takes a while
-      // a slow writing says so
-      cx.spawn(async (cx) => { await cx.sleep(DICT_SLOW); if (this.dict.state === "writing" && this.dict.n === writing) cx.notify(); });
-      cx.spawn(async (cx) => {
-        cx.notify();
-        const text = await this.dict.stop();
-        if (text) this.insertDictated(text, cx);
-        this.takeBox(cx, undefined, moved);
-        this.dictFlow.stopped(cx);
-      });
-      return;
-    }
+    if (this.dict.state === "recording") return this.finishDictation(cx);
     cx.spawn(async (cx) => this.dictFlow.mic(cx));
   }
 
-  // Into the box where the cursor is (the box is the text's place either way).
+  // Stops the recording and writes it down. `send` ({ hold }, Enter's): sent once written, also when asked while it is
+  // already being written; Try again's writing only ever goes into the box.
+  finishDictation(cx, send = null) {
+    if (this.dict.state === "writing") {
+      if (send && !this.dict.retrying) this.sendWhenWritten(send);
+      return;
+    }
+    if (this.dict.state !== "recording") return;
+    cx.notify();
+    const writing = this.dict.n, talk = this.talk;
+    this.dictSend = null;
+    if (send) this.sendWhenWritten(send);
+    const moved = this.watchBox();  // at Done: writing it down takes a while
+    // a slow writing says so
+    cx.spawn(async (cx) => { await cx.sleep(DICT_SLOW); if (this.dict.state === "writing" && this.dict.n === writing) cx.notify(); });
+    cx.spawn(async (cx) => {
+      cx.notify();
+      const text = await this.dict.stop();
+      const want = this.dictSend?.n === writing ? this.dictSend : null;
+      if (want) this.dictSend = null;
+      if (text.trim()) {
+        // The chat moved to another conversation meanwhile (an Assistant's new lead): into that one's own draft.
+        if (talk && this.talk !== talk) await this.draftDictated(talk, text);
+        else {
+          const send = want && this.untouched(want);
+          this.insertDictated(text, cx);
+          if (send) this.send(cx, want.hold);
+        }
+      }
+      this.takeBox(cx, undefined, moved);
+      this.dictFlow.stopped(cx);
+    });
+  }
+
+  // Enter's wish, with what the box held then: sent only while all of it is still so (untouched()).
+  sendWhenWritten({ hold }) {
+    this.dictSend ??= { n: this.dict.n, hold, text: this.box.value(), files: this.files.map((f) => f.path).join("\n"),
+      quote: this.quote?.text ?? null, talk: this.talk, moved: watch() };
+  }
+
+  // The person neither went elsewhere (another pane or field) nor changed what goes with it, and the box is still a
+  // box to send from.
+  untouched(want) {
+    return !want.moved() && this.talk === want.talk && this.box.value() === want.text
+      && this.files.map((f) => f.path).join("\n") === want.files && (this.quote?.text ?? null) === want.quote
+      && !this.call && !(this.ended && (this.thread || this.extra));
+  }
+
+  async draftDictated(talk, text) {
+    const d = talk.now;
+    talk.put({ ...d, text: d.text && !/\s$/.test(d.text) ? `${d.text} ${text}` : d.text + text }, null);
+    await talk.save();
+  }
+
+  // Into the box where the cursor is (the box is the text's place either way), a space after the words before it when
+  // the cursor is at the end.
   insertDictated(text, cx) {
-    if (!this.box.value().trim()) this.box.set_value(text);
-    else this.box.replace(text);
+    const v = this.box.value();
+    if (!v.trim()) this.box.set_value(text);
+    else {
+      const at = this.box.selected_range?.();
+      this.box.replace(at?.start === v.length && !/\s$/.test(v) && !/^\s/.test(text) ? ` ${text}` : text);
+    }
     this.saveSoon(cx);
   }
 
   async recordDictation(cx, langs) {
     note("feature", { type: "dictation" });
+    // Enter and Esc are the box's while it records: the keyboard goes there (the mic was pressed in this chat).
+    this.takeBox(cx);
     await this.dict.start(langs);
     cx.notify();
     // The mic's level for the wave, while recording.
@@ -3214,17 +3268,22 @@ export default class Chat extends View {
   // throws it away, the mic's level, "Recording" and the time, Done in Send's spot. After Done
   // the mic and the wave stop at once: a calm spinner and "Writing…" until the words land (saying
   // so after DICT_SLOW), the red X still drops it. The typed text stays above.
+  // Beside the check mark it says what the keys do, when the row has room.
   recordingRow(t) {
-    if (this.dict.state !== "writing") return this.liveRow(t, "chat-rec",
+    const sized = (row) => row.on_size_change((size, cx) => { const w = unzoom(size.width); if (Math.abs((this.recW ?? 0) - w) > 2) { this.recW = w; cx.notify(); } });
+    const keys = (this.recW ?? 0) >= REC_HINT_AT
+      ? div().flex_none().text_size(11.5).text_color(t.dim).child(this.dict.retrying ? "Esc cancels" : "Enter sends · Esc cancels") : null;
+    if (this.dict.state !== "writing") return sized(this.liveRow(t, "chat-rec",
       this.round("rec-x", "mods/chat/x.svg", t, "danger", (cx) => this.cancelDictation(cx)),
       "Recording", true, this.dict.started ?? Date.now(),
-      this.round("rec-done", "mods/chat/check.svg", t, "call", (cx) => this.toggleDictation(cx)));
+      this.round("rec-done", "mods/chat/check.svg", t, "call", (cx) => this.toggleDictation(cx)), keys));
     const slow = Date.now() - (this.dict.doneAt || Date.now()) >= DICT_SLOW;
-    return h_flex().id("chat-rec").w_full().h(44).flex_none().px(8).gap(12).items_center()
+    return sized(h_flex().id("chat-rec").w_full().h(44).flex_none().px(8).gap(12).items_center())
       .child(this.round("rec-x", "mods/chat/x.svg", t, "danger", (cx) => this.cancelDictation(cx)))
       .child(h_flex().id("chat-rec-writing").flex_1().min_w(0).gap(8).items_center()
         .child(svg("mods/workspace-chrome/spinner.svg").size(14).flex_none().text_color(t.dim).spin(900))
         .child(div().truncate().text_size(12.5).font_medium().text_color(t.muted).child(slow ? "Taking longer than usual…" : "Writing…")))
+      .when(Boolean(keys), (el) => el.child(keys))
       .child(this.round("rec-done", "mods/chat/check.svg", t, "off", null));
   }
 
@@ -5460,7 +5519,7 @@ export default class Chat extends View {
 
   // The live row a call and dictation share, 44 px, all on its midline: a round button on each
   // end, the wave across all the room there is, a word and the time.
-  liveRow(t, id, left, word, dot, since, right) {
+  liveRow(t, id, left, word, dot, since, right, note = null) {
     const secs = Math.max(0, Math.floor((Date.now() - since) / 1000));
     return h_flex().id(id).w_full().h(44).flex_none().px(8).gap(12).items_center()
       .child(left)
@@ -5471,6 +5530,7 @@ export default class Chat extends View {
         // Digits of one width, so the time doesn't jiggle.
         .child(div().font_family(settings().font_family ?? "JetBrains Mono").text_size(12).text_color(t.dim)
           .child(elapsed(secs))))
+      .when(Boolean(note), (el) => el.child(note))
       .child(right);
   }
 
@@ -5568,8 +5628,11 @@ export default class Chat extends View {
     return div().flex_none().w_full().max_w(COLUMN + 28).mx_auto().px(14).pt(8).child(v_flex().id("chat-composer").w_full().rounded(10).border_1()
       // Esc stops a working agent while the box is empty and nothing is open over it.
       .key_context([list.length ? "chat_slash" : recallable ? "chat_recall" : "chat_composer", ghost ? "chat_suggest" : null,
-        st === "working" && !list.length && !this.box.value().trim() && !this.quote ? "chat_stop" : null].filter(Boolean).join(" "))
+        rec !== "idle" && !list.length ? "chat_rec" : null,
+        st === "working" && rec === "idle" && !list.length && !this.box.value().trim() && !this.quote ? "chat_stop" : null].filter(Boolean).join(" "))
       .on_action("chat_stop", take((cx) => this.stop(cx)))
+      .on_action("chat_rec_send", take((cx) => this.enter(cx, false)))
+      .on_action("chat_rec_cancel", take((cx) => this.cancelDictation(cx)))
       .on_action("chat_slash_up", take(() => { this.slashSel = (sel + list.length - 1) % list.length; }))
       .on_action("chat_slash_down", take(() => { this.slashSel = (sel + 1) % list.length; }))
       .on_action("chat_slash_take", take((cx) => this.pick(list[sel], cx)))
@@ -5585,6 +5648,13 @@ export default class Chat extends View {
           if (k === "down" || k === "up") { this.slashSel = (sel + (k === "down" ? 1 : list.length - 1)) % list.length; cx.stop_propagation(); cx.notify(); return; }
           if (k === "tab") { cx.stop_propagation(); this.pick(list[sel], cx); return; }
           if (k === "escape") { this.slashOff = this.box.value().replace(/\n+$/, ""); cx.stop_propagation(); cx.notify(); return; }
+        }
+        // While a recording runs or is written down: Esc drops it, Enter sends it (before a question card's keys).
+        if (this.dict.state !== "idle" && (k === "escape" || (k === "enter" && !m.shift))) {
+          cx.stop_propagation();
+          if (k === "escape") this.cancelDictation(cx); else this.enter(cx, Boolean(m.control || m.platform));
+          cx.notify();
+          return;
         }
         if (k === "tab" && !m.shift && ghost && this.takeGhost(cx)) { cx.stop_propagation(); cx.notify(); return; }
         // A question card's keys while the box is empty (askKey()): digits, arrows, Enter, Esc.

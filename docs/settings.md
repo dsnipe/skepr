@@ -52,7 +52,8 @@ doesn't forbid, and you can't set opencode's effort.
 ## Dictation
 
 A page for every space (not a space's own): who writes dictation down (On this computer, in the window on a Mac, or
-ElevenLabs), your languages, the download and your own words. [What each does](dictation.md#in-the-window). It is kept
+ElevenLabs), your languages, the download and your own words. [What each does](dictation.md#in-the-window), and
+[the keys while recording](dictation.md#finishing-a-recording) (Enter sends, Esc cancels). It is kept
 in `everywhere.dictation`, so linked machines get it with the rest.
 
 ## Tab names
