@@ -1051,7 +1051,7 @@
     },
     {
       "id": "call",
-      "addon": "voice",
+      "addon": "calls",
       "title": "Voice call",
       "core": [
         "send",

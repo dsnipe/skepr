@@ -44,16 +44,17 @@ def find(node, i):
 class Lists(unittest.TestCase):
     def test_every_list_of_them_is_the_manifests(self):
         marked = [a["id"] for a in json.loads(words("lib", "addons.json"))["addons"] if a.get("experiment")]
-        self.assertEqual(marked, ["autopilot", "insights"])
+        self.assertEqual(marked, ["autopilot", "calls", "insights"])
         self.assertEqual((list(base.EXPERIMENTS), list(sh.EXPERIMENTS)), (marked, marked))
         for path in (("lib", "addons.js"), ("service", "window.ts")):
             got = re.search(r"EXPERIMENTS = (\[.*?\])", words(*path)).group(1)
             self.assertEqual(json.loads(got), marked, path)
 
     def test_the_blocks_place_is_the_same_in_the_window_and_the_installer(self):
-        js = re.search(r"PLACE = (\{.*\});", words("mods", "tabs-tasks", "insights-panel.js")).group(1).replace("BLOCK", f'"{BLOCK}"')
-        self.assertEqual(json.loads(re.sub(r"([{,] *)(\w+):", r'\1"\2":', js)), sh.TRIED["insights"])
-        self.assertIn(f'"{sh.BLOCKS_KEPT[len(APP) + 1:]}"', words("mods", "tabs-tasks", "insights-panel.js"))
+        js = words("mods", "tabs-tasks", "experiment-blocks.js")
+        places = re.search(r"PLACES = (\{.*?\}\});", js, re.S).group(1)
+        self.assertEqual(json.loads(places), sh.TRIED)
+        self.assertIn(f'"{sh.BLOCKS_KEPT[len(APP) + 1:]}"', js)
 
     def test_one_that_needs_another_addon_never_needs_an_experiment_unmarked(self):
         addons = json.loads(words("lib", "addons.json"))["addons"]

@@ -235,7 +235,7 @@ export default class Spaces extends View {
   }
 
   voiceRow(t, collapsed) {
-    if (!addonOn("voice")) return null;
+    if (!addonOn("calls")) return null;
     const call = this.liveCall();
     const req = (action) => setShared("chat.callreq", { pane: call.pane, at: Date.now(), action });
     const round = (id, size, bg, fg, icon, f) => div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(size / 2).cursor_pointer()

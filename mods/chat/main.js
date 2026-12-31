@@ -250,6 +250,12 @@ function parts(text) {
 }
 
 let bound = false;
+let callKeyBound = false;
+function bindCallKey(cx) {
+  if (callKeyBound) return;
+  callKeyBound = true;
+  try { cx.bind_keys([{ keystroke: "ctrl-shift-space", action: "chat_call", context: "chat_call" }]); } catch {}
+}
 
 // What the voice opened, in a few words for its "Opened by voice" toast.
 function voiceOpened(nav) {
@@ -578,7 +584,7 @@ export default class Chat extends View {
     if (this.addr || this.role) this.joinTalk();
     if (labels["herdr.typing"]) this.typing ??= { addr: this.addr, at: Number(labels["herdr.typing"]) || 0 };
     this.dict = new Dictation(this.originKey);
-    if (addonOn("voice")) warmAudio();
+    if (addonOn("voice") || addonOn("calls")) warmAudio();
     if (!this.addr && this.role) this.phase = "fresh";
     if (this.phase === "fresh") this.loadChoice(cx);
     this.loadFirst(cx, labels);
@@ -657,9 +663,9 @@ export default class Chat extends View {
         // a pane copy already does on focus (draw()), so again is harmless.
         if (c === "focus") { this.takeBox(cx); cx.notify(); continue; }
         if (focused()?.pane !== this.myPane()) continue;
-        // Voice off (Skepr settings > General): its keys do nothing.
+        // Dictation or Voice calls off: their keys do nothing (toggleCall asks too).
         if (c === "dictate" && addonOn("voice")) this.toggleDictation(cx);
-        if (c === "call" && addonOn("voice")) this.toggleCall(cx);
+        if (c === "call") this.toggleCall(cx);
         if (c === "mute") this.callMute(cx);
         if (c === "find") this.openFind(cx);
         cx.notify();
@@ -3218,6 +3224,7 @@ export default class Chat extends View {
 
   toggleCall(cx) {
     if (this.call) { cx.spawn(async (cx) => { await this.hangup(); cx.notify(); }); return; }
+    if (!addonOn("calls")) return;   // the experiment is off: no key, button or other mod starts one
     if (this.dict.state === "recording") this.dict.cancel();
     this.call = { phase: "connecting", who: null, muted: false, error: null, started: Date.now() };
     note("feature", { type: "voice-call" });
@@ -3265,7 +3272,9 @@ export default class Chat extends View {
   // used to end it 20 s later: nobody touched `alive`): this copy carries on with it. Only once nobody else touched
   // `alive` for a few seconds (another copy of this chat that runs it does every 4 s), and only one copy (owner).
   async adoptCall(cx) {
-    if (this.call || !addonOn("voice") || !this.addr) return;
+    if (this.call || !this.addr) return;
+    // Voice calls went off while the mod reloaded (an update): the one left behind is told to end
+    if (!addonOn("calls")) return this.callSay({ type: "hangup" });
     const dir = this.callDir;
     let st = null;
     try { st = JSON.parse((await readTextFile(`${dir}/state.json`)) ?? "null"); } catch { return; }
@@ -3296,6 +3305,8 @@ export default class Chat extends View {
     const call = this.call;
     let touched = 0, lastStatus = null, seen = new Set((this.conv?.items ?? []).map((x) => x.id));
     while (this.call === call) {
+      // switched off (skepr experiments off calls) during the call: it ends, as with End
+      if (!addonOn("calls")) { await this.hangup(); cx.notify(); return; }
       const s = await readTextFile(`${dir}/state.json`).catch(() => null);
       let st = null;
       try { st = JSON.parse(s ?? "null"); } catch {}
@@ -6050,6 +6061,12 @@ export default class Chat extends View {
       .on_mouse_up("left", () => { this.pressing = false; })
       // Files dropped anywhere on the chat go with the next message.
       .on_drop((e, cx) => { this.attachFiles(attach.paths(e.paths ?? []), cx); this.saveSoon(cx); this.box.focus(); cx.notify(); });
+    // Ctrl+Shift+Space, the call's key: the chat's own, bound only while Voice calls are on (not in keys.json, so
+    // that off, the key stays Herdr's or another mod's).
+    if (addonOn("calls")) {
+      bindCallKey(cx);
+      root.key_context("chat_call").on_action("chat_call", (_e, cx) => { this.toggleCall(cx); cx.stop_propagation(); cx.notify(); });
+    }
 
     // Starting (or the new agent's log not there yet): the person's message shows at once.
     const starting = (this.phase === "starting" || (this.phase === "finding" && this.role && !this.path)) && this.pending.length > 0;

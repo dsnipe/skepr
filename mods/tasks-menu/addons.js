@@ -19,7 +19,7 @@ import { shared, setShared, appHome, readTextFile } from "herdr";
 
 // The ids marked "experiment" in lib/addons.json (test_repo.py checks they agree): on() can't wait for a file, and must not
 // take one for a feature that is on.
-export const EXPERIMENTS = ["autopilot", "insights"];
+export const EXPERIMENTS = ["autopilot", "calls", "insights"];
 
 const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 

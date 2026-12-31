@@ -95,7 +95,7 @@ is read must take it for off, never for on. `test/test_experiments.py` checks th
 - **What an Assistant knows.** Nothing in `templates/`. While it is on, the settings block (`herdr_task/assistant_settings.py`) has one line
   that says when to run `herdr-task help <topic>`, and the topic has the rest. When it goes off, a running Assistant is told once.
 - **A block in the layout** isn't in `layouts/skepr.json`: a block runs even while another tab shows. The installer (`TRIED` in
-  `bin/skepr`) and the open window (`mods/tabs-tasks/insights-panel.js`) put it in when the experiment is on and take it out when it
+  `bin/skepr`) and the open window (`mods/tabs-tasks/experiment-blocks.js`) put it in when the experiment is on and take it out when it
   is off, wherever the person has it, and change nothing else in the file. Its place is kept in `data/skepr/blocks.json`; one the
   person took out while it was on stays out. The installer takes a layout with and without it as the same one.
 - **Docs.** This page only, or one linked from here.

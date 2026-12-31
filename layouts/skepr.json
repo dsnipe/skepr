@@ -304,14 +304,6 @@
               "gap": 0,
               "floating": [
                 {
-                  "id": "chat-call",
-                  "content": {
-                    "mod": "chat-call"
-                  },
-                  "edge": "top",
-                  "align": "center"
-                },
-                {
                   "id": "toasts",
                   "content": {
                     "mod": "toasts"

@@ -37,7 +37,7 @@ export const PAGES = {
   general: { groups: [
     { title: "Notifications", keys: ["notify", "notify.machine@"] },
     { title: "Left panel and tabs", keys: ["projects.strip", "window.topics"] },
-    { title: "Features", keys: ["addon.projects", "addon.artifacts", "addon.voice", "addon.browser", "addon.autopilot", "addon.insights"] },
+    { title: "Features", keys: ["addon.projects", "addon.artifacts", "addon.voice", "addon.calls", "addon.browser", "addon.autopilot", "addon.insights"] },
     { title: "Privacy", keys: ["addon.usage", "agents.feedback"] },
     { title: "Updates", keys: ["updates.version", "updates.update", "updates.notify"] },
   ] },

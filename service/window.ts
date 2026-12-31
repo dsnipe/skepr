@@ -26,7 +26,7 @@ export function addons(): Addon[] {
 
 function readFile(): any { try { return readSettings(); } catch { return {}; } }
 // the ids marked "experiment" there, for when it can't be read: they are off then, never on (test_repo.py checks they agree)
-export const EXPERIMENTS = ["autopilot", "insights"];
+export const EXPERIMENTS = ["autopilot", "calls", "insights"];
 type Kept = "off" | "experiments";
 const fieldOf = (a: Addon): Kept => (a.experiment ? "experiments" : "off");
 const kept = (e: any, field: Kept): string[] => (Array.isArray(e?.[field]) ? e[field] : []);

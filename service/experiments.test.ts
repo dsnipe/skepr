@@ -1,5 +1,5 @@
 // SF-259: experiments (docs/experiments.md). Off, one is shown nowhere: not in Settings › General, a voice call, the Tasks menu; on, it is
-// as any add-on. Its block in the layout goes and comes back while the window is open (mods/tabs-tasks/insights-panel.js), and
+// as any add-on. Its block in the layout goes and comes back while the window is open (mods/tabs-tasks/experiment-blocks.js), and
 // nothing else in the file changes. No window runs here: herdr is a stand-in, the layout's file one string that layout() reads.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +27,9 @@ mock.module("herdr", () => fakeHerdr({
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
-const { InsightsPanel, BLOCK, holder } = await import("../mods/tabs-tasks/insights-panel.js");
+const { ExperimentBlocks, PLACES, holder: held } = await import("../mods/tabs-tasks/experiment-blocks.js");
+const BLOCK = PLACES.insights.node.id;
+const holder = (t: any) => held(t, BLOCK);
 const addons = await import("../lib/addons.js");
 const W = await import("./window.ts");
 const { pushBody } = await import("./settings.ts");
@@ -39,7 +41,7 @@ const tree = () => JSON.parse(files[LAY]);
 const change = (f: (t: any) => void) => { const t = tree(); f(t); files[LAY] = JSON.stringify(t, null, 2); };
 const tabs = () => node(tree(), "panel-body").children.map((c: any) => c.id);
 const seen = () => JSON.parse(files[KEPT] ?? "{}")[BLOCK]?.state;
-const panel = () => { const p: any = new InsightsPanel(); p.ready = true; return p; };
+const panel = () => { const p: any = new ExperimentBlocks(); p.ready = true; return p; };
 const turn = (on: boolean) => { shared["addons.experiments"] = on ? ["insights"] : []; };
 beforeEach(() => { files = { [LAY]: SHIPPED }; shared = { layout: "skepr" }; ran = []; refuse = ""; given = {}; keep({}); });
 
@@ -115,10 +117,10 @@ describe("the switches", () => {
   const keys = () => rows().map((r) => r.key);
 
   test("a fresh install: off, no row in Settings, and Settings says nothing of experiments", () => {
-    expect(W.offList()).toEqual(["autopilot", "insights"]);
-    expect(W.offPlugins()).toEqual(["autopilot"]);
+    expect(W.offList()).toEqual(["autopilot", "calls", "insights"]);
+    expect(W.offPlugins()).toEqual(["voice", "autopilot"]);
     // the usage log's line and its Delete are an ordinary add-on's (SF-261)
-    expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage"))).not.toMatch(/autopilot|insight|experiment/i);
+    expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage"))).not.toMatch(/autopilot|insight|experiment|voice call|addon\.calls/i);
   });
 
   test("the usage log is on for everybody, with its switch and Delete; an off holds, of now and of when its id was insights", async () => {
@@ -159,7 +161,7 @@ describe("the switches", () => {
     await W.setWindow("addon.autopilot", "on", set);
     expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x", experiments: ["autopilot"] });
     expect(put).toEqual({ "addons.experiments": ["autopilot"] });
-    expect(W.offList()).toEqual(["voice", "usage", "insights"]);
+    expect(W.offList()).toEqual(["voice", "usage", "calls", "insights"]);
     expect(keys()).toContain("addon.autopilot");
     expect(rows().find((r) => r.key === "addon.autopilot").hint).toContain("skepr experiments on autopilot brings it back");
     await W.setWindow("addon.autopilot", "off", set);

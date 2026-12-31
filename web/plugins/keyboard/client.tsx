@@ -16,7 +16,11 @@ const { grouped, flatKeys, keyFound, KEYBINDS, WEB_KEYS } = K as any
 const apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 
 /** the Keybinds list, as the window's dialog groups and names it: [{ group, rows: [{ name, keys }] }] */
-export const KEYS: { group: string; rows: { name: string; keys: string[] }[] }[] = grouped(flatKeys(WEB_KEYS), { layout: 'skepr', mac: apple })
+export function webKeys(off: string[] = [], calls = has('voice')): { group: string; rows: { name: string; keys: string[] }[] }[] {
+  // the call's key only while Voice calls are on (its plugin is 'voice'), dictation's while Dictation is
+  const list = flatKeys(WEB_KEYS).filter((k: { action: string }) => (k.action !== 'chat.call' || calls) && (k.action !== 'chat.dictate' || !off.includes('voice')))
+  return grouped(list, { layout: 'skepr', mac: apple })
+}
 
 /* the Keybinds dialog (the window's mods/keybinds): open or not, on this page */
 let keybindsOpen = false
@@ -31,12 +35,13 @@ export function openKeybinds(on = true) {
 function Keybinds() {
   const open = useSyncExternalStore((l) => (keybindsListeners.add(l), () => void keybindsListeners.delete(l)), () => keybindsOpen)
   const [filter, setFilter] = useState('')
+  const off = useSnap()?.off
   if (!open) return null
   const close = () => {
     setFilter('')
     openKeybinds(false)
   }
-  const groups = KEYS.map((g) => ({ ...g, rows: g.rows.filter((r) => keyFound(filter, g.group, r)) })).filter((g) => g.rows.length)
+  const groups = webKeys(off).map((g) => ({ ...g, rows: g.rows.filter((r) => keyFound(filter, g.group, r)) })).filter((g) => g.rows.length)
   return (
     <Sheet label={KEYBINDS.title} onClose={close} panel="max-w-[560px] desktop:max-h-[620px]">
       <div className="flex shrink-0 items-center gap-2 px-4 pt-3.5 pb-2">

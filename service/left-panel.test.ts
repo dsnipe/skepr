@@ -111,9 +111,10 @@ describe("the left panel", () => {
 });
 
 describe("the voice buttons' call", () => {
-  test("starts in the shown space's chat; an old request, or one with voice off, doesn't", async () => {
+  test("starts in the shown space's chat; an old request, or one with Voice calls off (as shipped), doesn't", async () => {
     spaces = [{ id: "s1", name: "shop-site", active: true, machine: null, folder: "/dev/shop-site", tabs: [{ id: "t1", name: "Notes", active: true }, { id: "t2", name: "Cart", active: false }] }];
     panes = [{ pane: "p1", tab: "t1", mod: "files" }, { pane: "p2", tab: "t2", mod: "chat" }];
+    kept["addons.experiments"] = ["calls"];
     kept["voice.startreq"] = { at: Date.now() - 1 };
     let look = () => {};
     watchVoice({ timer: { every: (_ms: number, job: any) => { look = () => job({}); } } });
@@ -124,7 +125,7 @@ describe("the voice buttons' call", () => {
     expect(kept["chat.callreq"]).toMatchObject({ pane: "p2", action: "start" });
     expect(ran).toContainEqual(["tab.select", { id: "t2" }]);
     delete kept["chat.callreq"];
-    kept["addons.off"] = ["voice"];
+    kept["addons.experiments"] = [];
     kept["voice.startreq"] = { at: Date.now() + 1 };
     look();
     expect(kept["chat.callreq"]).toBeUndefined();

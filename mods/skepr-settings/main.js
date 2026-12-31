@@ -546,7 +546,7 @@ export default class SkeprSettings extends View {
   // General: what reaches you, the left panel and tabs, the features and what is kept (layout.js); one for every space.
   general(t, cx) {
     return this.grouped(t, "general", { ...this.notifyRows(t), "projects.strip": stripRow(this, t, cx), "window.topics": switchRow(this, t, "topics"),
-      ...Object.fromEntries(["projects", "artifacts", "voice", "browser", "autopilot", "insights"].map((id) => [`addon.${id}`, addonRow(this, t, id) ?? []])),
+      ...Object.fromEntries(["projects", "artifacts", "voice", "calls", "browser", "autopilot", "insights"].map((id) => [`addon.${id}`, addonRow(this, t, id) ?? []])),
       "addon.usage": usageRow(this, t) ?? [], "agents.feedback": feedbackRow(this, t), ...releaseRows(this, t) });
   }
 

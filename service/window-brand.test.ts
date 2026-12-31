@@ -30,7 +30,16 @@ const images = () => built.filter((e) => e.kind === "image").map((e) => said(e, 
 const DARK = "mods/workspace-chrome-skepr/skepr-on-dark.svg";
 const LIGHT = "mods/workspace-chrome-skepr/skepr-on-light.svg";
 
-beforeEach(() => { dark = true; px = 391; win = { platform: "macos" }; state = {}; ran.length = 0; });
+// the voice button is Voice calls' (an experiment), on here unless a test says not
+const CALLS = { "addons.experiments": ["calls"] };
+beforeEach(() => { dark = true; px = 391; win = { platform: "macos" }; state = { ...CALLS }; ran.length = 0; });
+
+test("Voice calls off (as shipped): no voice button, and no call's Mute and End", () => {
+  state = { "chat.calls": { p1: { beat: Date.now() } } };
+  draw();
+  for (const id of ["voice", "voice-call", "voice-end"]) expect(byId(id)).toBeUndefined();
+  for (const id of ["search", "sidebar-toggle"]) expect(byId(id)).toBeDefined();
+});
 
 test("the corner shows Skepr's mark at the size it is drawn for, and its name", () => {
   const row = draw();
@@ -79,7 +88,7 @@ const shown = () => {
 
 test("nothing is cut off at any width, with and without a call, with and without the traffic lights", () => {
   for (const calls of [undefined, { p1: { beat: Date.now() } }]) for (const w of [{ platform: "macos" }, { platform: "linux" }]) {
-    state = { "chat.calls": calls }; win = w;
+    state = { ...CALLS, "chat.calls": calls }; win = w;
     for (px = 160; px <= 400; px++) {
       const s = shown();
       expect(s.takes).toBeLessThanOrEqual(px);

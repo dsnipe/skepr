@@ -61,7 +61,7 @@ describe("every row", () => {
 
   test("each add-on with a switch has one place", async () => {
     const m = await Bun.file(new URL("../lib/addons.json", import.meta.url)).json();
-    world.shared["addons.experiments"] = ["autopilot", "insights"];
+    world.shared["addons.experiments"] = ["autopilot", "calls", "insights"];
     const seen: string[] = [];
     for (const id of ["general", "agents", "machines", "web"]) {
       const w = await open(id);

@@ -315,7 +315,7 @@ describe("the pane header says the state in a word", () => {
 // SF-187: the open tab is a sheet that runs into the one below, the others are quiet words; on the right Tasks, Insights,
 // Artifacts and More
 describe("the tab bar: sheet tabs and the words on the right", () => {
-  // with Insights, an experiment, turned on: its block is in the layout then (mods/tabs-tasks/insights-panel.js)
+  // with Insights, an experiment, turned on: its block is in the layout then (mods/tabs-tasks/experiment-blocks.js)
   const WITH = { id: "root", children: [{ id: "panel-body", children: [{ id: "tasks" }, { id: "skepr-insights" }] }] };
   const lay = (open = 1) => {
     kept["addons.experiments"] = ["insights"]; shownLayout = WITH;

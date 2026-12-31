@@ -31,11 +31,15 @@ test("Skepr's keys.json grouped: the layout's own key replaces the global one, A
   expect(row("Chat", "Find in the chat").keys).toEqual(["Ctrl+F"]);
 });
 
+const chatSource = readFileSync(new URL("../mods/chat/main.js", import.meta.url), "utf8");
+
 test("the web's keys are the window's: each one bound the same in Skepr's keys.json or Herdr's defaults, every one named", () => {
   // (Ctrl+K is the web app's own: a browser has no terminal that needs it)
   const herdr = { "ctrl-k": "mod.open:jump", "alt-]": "tab.next", "alt-[": "tab.prev", "ctrl-shift-b": "layout.toggle:sidebar", "ctrl-,": "app.settings" };
   for (const [section, map] of Object.entries(WEB_KEYS))
     for (const [k, action] of Object.entries(map)) {
+      // the call's key is in no keys.json: the chat binds it itself, only while Voice calls are on
+      if (action === "chat.call") { expect([k, chatSource.includes(`keystroke: "${k}", action: "chat_call"`), repoKeys[section]?.[k]]).toEqual([k, true, undefined]); continue; }
       expect(repoKeys[section]?.[k] ?? (section === "global" ? herdr[k] : undefined)).toBe(action);
       if (!action.startsWith("tab.select:")) expect(NAMES[action.split(":")[0]]).toBeDefined();
     }
@@ -109,6 +113,7 @@ test("the panels' own letters are listed, an add-on's only while it is on", () =
   const all = panelKeys();
   const tasks = all.find((g) => g.group === "In the Tasks list").rows;
   expect(tasks.map((r) => [r.name, ...r.keys])).toEqual([["Search", "F"], ["Plan", "P"], ["New task", "N"], ["Open the row that waits for you", "Enter"]]);
-  const off = panelKeys((id) => id !== "voice" && id !== "artifacts").map((g) => g.group);
+  const off = panelKeys((id) => id !== "calls" && id !== "artifacts").map((g) => g.group);
   expect(all.map((g) => g.group).filter((g) => !off.includes(g))).toEqual(["In the Artifacts list", "In a voice call"]);
+  expect(all.find((g) => g.group === "In a voice call").rows.map((r) => [r.name, ...r.keys])).toEqual([["Start or end a call, from a chat", "Ctrl+Shift+Space"], ["Mute or unmute", "M"]]);
 });
