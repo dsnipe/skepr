@@ -5,7 +5,7 @@ For developers. Speech to text without a key and without a cloud: Telegram's
 yet; this page is what the next step builds on.
 
 ```text
-asr/                        the helper, skepr-asr: src/, tinyasr.patch, build.sh, check.py, manifest.py
+asr/                        the helper, skepr-asr: src/, tinyasr.patch, tinyasr.sha256, build.sh, check.py, manifest.py
 bin/skepr_dictation.py      what is there, download, check, swap in, remove, and one recording through the helper
 lib/dictation-files.json    every file with URL, size and SHA-256
 lib/dictation-words.txt     the word list (dictation-words.md)
@@ -61,7 +61,8 @@ good results too.
 
 ## Building it
 
-Rust 1.85 or newer, `curl` and `patch`:
+Rust 1.85 or newer, `curl` and `patch`. `build.sh` downloads only the source files the build needs from the pinned
+TinyASR commit and checks each against `asr/tinyasr.sha256` (`TINYASR_DIR=<checkout>` takes them from disk):
 
 ```sh
 sh asr/build.sh test

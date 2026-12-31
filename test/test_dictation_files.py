@@ -337,6 +337,21 @@ class TheShippedManifest(unittest.TestCase):
         self.assertEqual(D.choose(man, ["en", "es"]), {"en": "en-es-it-pt.tzf", "es": "en-es-it-pt.tzf"})
 
 
+class TheHelpersSource(unittest.TestCase):
+    def test_every_file_the_patch_changes_is_pinned(self):
+        with open(os.path.join(ROOT, "asr", "tinyasr.sha256"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertTrue(text.endswith("\n"), "build.sh reads it line by line: the last file would be left out")
+        pinned = dict(line.split()[::-1] for line in text.splitlines())
+        with open(os.path.join(ROOT, "asr", "tinyasr.patch"), encoding="utf-8") as f:
+            patched = [line.split()[1][2:] for line in f if line.startswith("+++ ")]
+        self.assertTrue(patched)
+        self.assertEqual([p for p in patched if p not in pinned], [])
+        self.assertIn("Cargo.toml", pinned)
+        for name, want in pinned.items():
+            self.assertRegex(want, "^[0-9a-f]{64}$", name)
+
+
 class TheCommand(unittest.TestCase):
     """skepr dictation, in a throwaway root."""
 
