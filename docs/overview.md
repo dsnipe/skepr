@@ -40,7 +40,7 @@ own, with its own instructions, agent and model.
 | **Herdr window** | The desktop app. Skepr is a layout and mods inside it: spaces on the left, a chat in the middle, Tasks on the right. | [install](install.md) |
 | **Space** | A folder on a machine, with its own Assistant. | [add-ons](addons.md) |
 | **Assistant** (coordinator) | Turns what you write into tasks, watches them, tells you the news. It never writes code. | [assistant.md](../templates/assistant.md) |
-| **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), in its own git worktree and branch. | [worker.md](../templates/worker.md) |
+| **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), usually in its own git worktree and branch. | [worker.md](../templates/worker.md) |
 | **Reviewer** | A second agent that only reads the change and reports findings, each with its proof and a level (blocker, major, minor), and whether each thing the task asked for was met; the worker fixes them. | [reviewer.md](../templates/reviewer.md) |
 | **herdr-task** | The command and scheduler behind tasks: add, queue, start, merge, automations. | [commands](../templates/assistant.md), [queue](waits.md#priority-and-the-queue) |
 | **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
@@ -57,8 +57,8 @@ settings → General ([which](addons.md)).
   For later (Plan keeps it); it can also ask the Assistant to write the brief.
 - **Queue.** A queued task waits for the tasks it comes after (`--after`), a free slot (10 tasks at once per folder by
   default, "Tasks at once" in Settings) and room on the machine, which must not be busy ("Hold new tasks when a machine is busy", in Settings › Machines). A higher priority goes first.
-- **Work.** In a git repository each task has its own worktree, so your checkout is not touched while it works. In a plain
-  folder, for research, or with worktrees off, the agent works in the folder itself.
+- **Work.** In a git repository a task usually has its own worktree, so your checkout is not touched while it works. For
+  research, with worktrees off, or in a plain folder, the agent works in the folder itself.
 - **Review.** Off until you turn it on in Settings. When on, a fresh agent reads the diff until nothing at the "must
   fix" level is left, or the rounds run out.
 - **Ready.** The worker says what changed in plain words and adds a **proof** (an artifact: screenshots, command output,
