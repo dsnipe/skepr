@@ -1039,7 +1039,7 @@ class Install(unittest.TestCase):
 
 
 class LayoutBrandRow(unittest.TestCase):
-    """#1032: the sidebar's top row (layout block "brand") is Skepr's own, with the voice call button beside Search.
+    """#1032: the sidebar's top row (layout block "brand") is Skepr's own, with its own buttons beside Search.
     A layout from before, which the person's sizes made their own (kept on update), gets only that block changed."""
 
     def setUp(self):
@@ -1077,11 +1077,11 @@ class LayoutBrandRow(unittest.TestCase):
         d = json.load(open(mine))
         self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-skepr")
         self.assertEqual(d["children"][0]["size"], {"px": 312}, "the person's sidebar width stays")
-        self.assertIn("the voice call button beside Search", up)
+        self.assertIn("Skepr's own top row beside Search", up)
         self.assertFalse(os.path.exists(mine + ".new"), "nothing left to merge")
         # Again: nothing more to move.
         again = run("update", "--root", self.root, "--source", ROOT).stdout
-        self.assertNotIn("the voice call button beside Search", again)
+        self.assertNotIn("Skepr's own top row beside Search", again)
 
 
 class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
