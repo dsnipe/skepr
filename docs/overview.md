@@ -14,14 +14,16 @@ By default **you only decide**: you answer questions, accept finished work and s
 Working on several things with agents means switching context all day: which session asked, what it was about, where
 the rest stands. Watching many terminals does not scale. Skepr tries to take that switching away:
 
-- a [lead](#projects-several-spaces-one-lead) hands out work across the spaces of a project and hears how it goes;
+- a [lead](#projects-several-spaces-one-lead), if the project has one, hands out work across its spaces when you ask
+  and hears how the tasks on its machine are going;
 - what needs a person comes to [one list](#waiting-on-you), which the window lets you go through
   [from the keyboard](waits.md#from-the-keyboard);
 - [Tasks and Plan](#tasks-and-plan-now-and-later) show what is being done, what comes next and what is for later;
 - [roles](messages.md) pass work and reports on to each other, so you are not the one carrying them.
 
-It was built for its author's own work first, out of experience of working in startups, and is kept as flexible as it can
-be so that others can use it too. It is still one view of how to work: [ideas and fixes](../CONTRIBUTING.md) are welcome.
+It was built for its author's own work first, out of experience of working in startups; so that others can use it too,
+its author tries to keep it as flexible as possible. It is still one view of how to work:
+[ideas and fixes](../CONTRIBUTING.md) are welcome.
 
 This Skepr is separate from upstream; the installed copy changes only through `install.sh`.
 
