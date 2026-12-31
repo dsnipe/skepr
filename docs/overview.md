@@ -4,16 +4,32 @@
 > (how to make each picture again: [the last section](#how-the-pictures-are-made)).
 
 Skepr, developed from upstream 3.1.46, with the Projects add-on. You write what
-you want to a space's Assistant; it turns that into tasks; a separate agent does each task in its own copy of the code.
+you want to a space's Assistant; it turns that into tasks; a separate agent does each task, usually in its own copy of the code.
 By default **you only decide**: you answer questions, accept finished work and say when to install it.
 
 ![The web app: spaces on the left, an Assistant's chat in the middle, Tasks on the right with what waits on you](overview/main.png)
 
 ## Why it exists
 
-Watching many agent terminals does not scale. Here agents do the work in tasks, and what needs a person comes to one
-list, so your time goes to decisions. This Skepr is separate from upstream; the installed copy changes only through
-`install.sh`.
+Working on several things with agents means switching context all day: which session asked, what it was about, where
+the rest stands. Watching many terminals does not scale. Skepr tries to take that switching away:
+
+- a [lead](#projects-several-spaces-one-lead), if the project has one, hands out work across its spaces when you ask
+  and hears how the tasks on its machine are going;
+- what needs a person comes to [one list](#waiting-on-you), which the window lets you go through
+  [from the keyboard](waits.md#from-the-keyboard);
+- [Tasks and Plan](#tasks-and-plan-now-and-later) show what is being done, what comes next and what is for later;
+- [roles](messages.md) pass work and reports on to each other, so you are not the one carrying them.
+
+It was built for its author's own work first, out of experience of working in startups; so that others can use it too,
+its author tries to keep it as flexible as possible. It is still one view of how to work:
+[ideas and fixes](../CONTRIBUTING.md) are welcome.
+
+This Skepr is separate from upstream; the installed copy changes only through `install.sh`.
+
+The aim is a team you can shape like a company: departments with their own specialists, and leads who keep them working
+together. Specialist agents for research, design and other work are planned; today you can give such work a space of its
+own, with its own instructions, agent and model.
 
 ## How the parts fit
 
@@ -24,7 +40,7 @@ list, so your time goes to decisions. This Skepr is separate from upstream; the 
 | **Herdr window** | The desktop app. Skepr is a layout and mods inside it: spaces on the left, a chat in the middle, Tasks on the right. | [install](install.md) |
 | **Space** | A folder on a machine, with its own Assistant. | [add-ons](addons.md) |
 | **Assistant** (coordinator) | Turns what you write into tasks, watches them, tells you the news. It never writes code. | [assistant.md](../templates/assistant.md) |
-| **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), in its own git worktree and branch. | [worker.md](../templates/worker.md) |
+| **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), usually in its own git worktree and branch. | [worker.md](../templates/worker.md) |
 | **Reviewer** | A second agent that only reads the change and reports findings, each with its proof and a level (blocker, major, minor), and whether each thing the task asked for was met; the worker fixes them. | [reviewer.md](../templates/reviewer.md) |
 | **herdr-task** | The command and scheduler behind tasks: add, queue, start, merge, automations. | [commands](../templates/assistant.md), [queue](waits.md#priority-and-the-queue) |
 | **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
@@ -41,7 +57,8 @@ settings → General ([which](addons.md)).
   For later (Plan keeps it); it can also ask the Assistant to write the brief.
 - **Queue.** A queued task waits for the tasks it comes after (`--after`), a free slot (10 tasks at once per folder by
   default, "Tasks at once" in Settings) and room on the machine, which must not be busy ("Hold new tasks when a machine is busy", in Settings › Machines). A higher priority goes first.
-- **Work.** Each task has its own worktree, so your checkout is not touched while it works.
+- **Work.** In a git repository a task usually has its own worktree, so your checkout is not touched while it works. For
+  research, with worktrees off, or in a plain folder, the agent works in the folder itself.
 - **Review.** Off until you turn it on in Settings. When on, a fresh agent reads the diff until nothing at the "must
   fix" level is left, or the rounds run out.
 - **Ready.** The worker says what changed in plain words and adds a **proof** (an artifact: screenshots, command output,
@@ -269,7 +286,7 @@ keyboard layout on ("дуфв" for "lead") find it too.
 
 ## How the pictures are made
 
-**Screenshots** (`overview/main.png`, its dark twin `main-dark.png` for the README, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
+**Screenshots** (`overview/main.png`, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
 with made-up data, never yours:
 
 ```bash
@@ -278,7 +295,7 @@ bun docs/overview/make-pictures/stub.ts
 ```
 
 Open `http://127.0.0.1:47613/` in a task's browser and save these raw screenshots in one folder. At 1280×800: the `web`
-space (`main.png`, and `main-dark.png` with `herdr-browser set media dark`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
+space (`main.png`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
 with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat (`phone-chat.png`) and the Tasks tab (`phone-tasks.png`). Then cut them:
 
 ```bash
@@ -297,7 +314,8 @@ python3 docs/overview/make-pictures/window.py
 ```
 
 It clicks at fixed places of that window size, so look at the picture before you commit it; `--keep` leaves the
-container to look around in. Renew it whenever `main.png` is renewed for a change the window shows too.
+container to look around in. The README shows the same window in both themes: `preview.png` is the dark one, and
+`window.py --light` draws `overview/window-light.png`. Renew the two together. Renew it whenever `main.png` is renewed for a change the window shows too.
 
 **The window's Tasks** (`overview/tasks-panel.png`) is the mod's own code drawn with the bun tests' gpui stand-ins
 into HTML pages, with made-up data (no window runs it). Write the pages, screenshot each at 380×640 in a task's browser into

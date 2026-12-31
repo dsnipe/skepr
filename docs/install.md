@@ -51,6 +51,7 @@ What goes where:
 | Helpers on the PATH | links in `~/.local/bin`: `herdr-task`, `herdr-artifact`, `herdr-secret`, `herdr-browser`, `skepr`, and `hp` (the Projects mod's; not in a web-only install) |
 | Question cards | hooks in `~/.claude/settings.json` (SessionStart, PermissionRequest) and `~/.codex/hooks.json` (SessionStart, PermissionRequest), and the Projects mod's `hp-hook.sh` (SessionStart, PreToolUse, UserPromptSubmit) in both, after Skepr's; `--no-hooks` leaves them out. Codex asks once to trust a new hook, and needs `hooks = true` in `~/.codex/config.toml` |
 | agent-browser (the task browser) | one already on the PATH when it's 0.41.1 up to 0.41.x, else Skepr's own copy in `~/.local/share/skepr/agent-browser/<version>/` and Chrome for Testing (`agent-browser install`, into `~/.agent-browser`). See [The task browser's agent-browser](#the-task-browsers-agent-browser) |
+| The background service | one always-on unit (systemd or launchd) that runs whenever you are logged in; it serves the web app and, when Tailscale is running, shares it on your tailnet ([Web](web.md); `skepr web off` stops that) |
 | The guard (`--guard`, opt-in) | `~/.local/bin/herdr-app`: refuses to open a window with another HOME, `HERDR_APP_HOME` or core session (it can overwrite every machine's spaces); subcommands pass through |
 
 What it records: `~/.config/herdr-app/data/skepr/installed.json`, a sha256 per file it put there. Running it
@@ -217,7 +218,8 @@ of 443, when something else here holds 443 (`skepr web https-port N` changes it 
 
 `--root DIR` installs under another folder instead of your home (it mirrors `.config/herdr-app`, `.local/bin`,
 `.config/herdr-core/templates`, `.claude`, `.codex`): a scratch try you can look through and diff. It never starts
-Herdr there.
+Herdr there. It starts nothing else either, needs Bun already installed, and builds the web app inside the clone:
+`./install.sh --root /tmp/skepr-try`.
 
 ## Updating while things run
 
@@ -252,6 +254,10 @@ Skepr only talks to what you set up yourself. In the background it contacts:
 - **ElevenLabs**, with your key only (Dictation; Voice calls while you have that [experiment](experiments.md) on): when you use them, its credits now and then.
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.
+
+Also: your agents send code and prompts to their own providers, as they always do; Skepr talks to a
+[planner](planner.md) only if you connect one; and an agent may offer to report a problem in Skepr as a public GitHub issue,
+which is filed only if you say yes.
 
 Nothing goes to Skepr's makers: no telemetry, no analytics. **A fresh install records one thing about you, on your own disk only**: the usage log, a
 log of which screens and buttons you use and for how long, never your words. It is on by default and contacts nobody. [What is in it, and how to

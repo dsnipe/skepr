@@ -17,15 +17,41 @@
   <sub>Watch it as a video: <a href="assets/skepr-launch.mp4">day</a> or <a href="assets/skepr-launch-night.mp4">night</a> (20 seconds, no sound)</sub>
 </p>
 
-Skepr turns the coding agents you already use into a team. You say what you want, an Assistant splits it into tasks, and a
-separate agent does each one, usually in its own copy of the code. You answer their questions and accept the finished work.
+Skepr turns the coding agents you already use into a team, right in the [Herdr desktop app](https://herdr.dev). You say
+what you want, an Assistant splits it into tasks, separate agents do them, and what needs you comes to one list.
 
-**In development, already usable.** Skepr 0.1.0 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
-on macOS or Linux, with Claude Code or Codex.
+**In development, already usable.** Skepr 0.1.0 is a layout for Herdr, on macOS or Linux, with Claude Code or Codex.
 
-[Try it](#try-it) · [What it does](#what-it-does-today) · [Guide](https://dsnipe.github.io/skepr/) · [Documentation](docs/README.md)
+[Why it exists](#why-it-exists) · [Try it](#try-it) · [Guide](https://dsnipe.github.io/skepr/) · [Documentation](docs/README.md)
 
-## Who does what
+## Why it exists
+
+Work on several things with agents and you keep switching context. Skepr tries to take that away:
+
+- **One lead over several spaces** hands out work when you ask and hears how the tasks on its machine go, so you don't
+  carry it all in your head.
+- **One list of what waits on you**, settled from the keyboard: `Cmd+Y` (`Ctrl+Shift+Y` on Linux) opens the next one.
+- **A plan to glance at:** Tasks shows what runs and comes next, Plan keeps what is for later.
+- **Roles that work together** pass work and reports on without you in the middle.
+
+I built Skepr for myself first. It comes from how I worked in startups, and now AI helps me build projects on my own. Then I
+thought it could be useful to others, so I try to keep it as flexible as I can. It is still my view of how to work.
+
+## How a day goes
+
+1. **Tell** a space's Assistant, or the project's lead, what you want.
+2. **It becomes tasks**, each with its own agent, usually in its own copy of the code.
+3. **They work side by side**, up to 10 in a folder by default.
+4. **You answer** what comes up.
+5. **You accept** finished work, with its proof, and Skepr merges it.
+
+<p align="center">
+  <a href="docs/overview.md"><picture><source media="(prefers-color-scheme: dark)" srcset="preview.png"><img src="docs/overview/window-light.png" width="100%" alt="The Herdr window with Skepr and made-up data: a project of two spaces on the left, the chat with its lead in the middle, and Tasks on the right with a question to answer and finished work to accept"></picture></a>
+  <br>
+  <sub>The Herdr window with made-up data. A <a href="docs/web.md">web app</a> shows the same work on your phone.</sub>
+</p>
+
+## The team
 
 <p align="center">
   <picture>
@@ -34,62 +60,24 @@ on macOS or Linux, with Claude Code or Codex.
   </picture>
 </p>
 
-- **You** say what you want, answer questions and accept the work.
-- **A lead** looks after a project of several spaces and hands out work when you ask. It is one space's Assistant, or a
-  session of your own. Leads are optional: without one, you talk to the Assistants directly. [How to make a
-  project](docs/overview.md#projects-several-spaces-one-lead).
-- **An Assistant** runs one space, which is a folder on a machine. It turns your words into tasks and follows them. It is
-  told never to write code itself.
-- **A worker** does one task. In a git repository it gets its own worktree and branch, so your checkout stays as it is. In a
-  plain folder, for research, or with worktrees turned off, it works in the folder itself.
-- **A reviewer** reads the worker's change with fresh eyes, and the worker fixes what it finds. Review is off until you
-  turn it on in Settings.
+- **Lead** (optional): looks after a [project of several spaces](docs/overview.md#projects-several-spaces-one-lead).
+- **Assistant**: runs one space, a folder on a machine. Told never to write code.
+- **Worker**: does one task.
+- **Reviewer**: reads the change with fresh eyes. Off until you turn it on.
+- **Your own**, such as a designer: name a session, then tell an agent to pass it something by that name.
 
-## What it does today
+## What else it does
 
-<p align="center">
-  <a href="docs/overview.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/overview/main-dark.png"><img src="docs/overview/main.png" width="100%" alt="Skepr with made-up data: spaces on the left, a chat with the web space's Assistant in the middle, and Tasks on the right with a question to answer, finished work to accept and a stuck task"></picture></a>
-  <br>
-  <sub>The web app with made-up data. The Herdr window has the same spaces, chats and tasks.</sub>
-</p>
-
-- **Many tasks at once.** Up to 10 run in each folder by default. The rest queue, wait for another task, or start at a set
-  time.
-- **One list of what waits on you.** Questions to answer, work to accept and tasks that got stuck.
-- **Proof with the work.** A finished task says in plain words what changed and shows screenshots or command output. When
-  you accept it, Skepr merges it, through a pull request if the repository is on GitHub.
-- **A plan for later.** Work you haven't started yet, grouped by goal, with progress for each project.
-- **Your phone and other machines.** A web app on your private Tailscale network, and every machine you link in Herdr.
-- **Work while you're away.** Automations start tasks on a schedule.
-
-There is also a browser for each task, a vault for keys, and voice with an ElevenLabs key. [The overview](docs/overview.md)
-shows it all with pictures.
-
-### Pick the agent for each role
-
-| Role | Runs on | What you can set |
-|---|---|---|
-| Assistant | Claude Code, Codex | model, effort, speed, permissions |
-| Worker | Claude Code, Codex; also pi and opencode | the same, and for one task its agent, model and effort |
-| Reviewer | Claude Code, Codex; also pi | model, effort, number of rounds, what must be fixed |
-
-Set them once for everything, or differently for each space. A lead uses the settings of the session it runs in.
-
-pi and opencode are not in the Settings menus yet: ask an Assistant to use one for a task. They have
-[limits of their own](docs/pi-opencode.md): pi never asks for permission, opencode by default allows
-everything its own config doesn't forbid, and you can't set opencode's effort.
+- **Automations**: tasks on a schedule or an event.
+- **Other machines** linked in Herdr, and your phone through the web app on your private Tailscale network.
+- **Agent, model and effort** [per role and space](docs/settings.md#which-agent-runs-each-role); workers also on
+  [pi or opencode](docs/pi-opencode.md).
+- **A browser for each task, a vault for keys**, dictation with an ElevenLabs key.
 
 ## Try it
 
-You need:
-
-- macOS or Linux
-- the [Herdr app](https://herdr.dev) 0.1.12 or newer with herdr-core 0.1.17 or newer, opened once
-- Python 3.8 or newer, and git
-- Claude Code or Codex, installed and signed in
-
-The installer adds [Bun](https://bun.sh) if it is missing, with `curl` and `unzip`. For pull requests you also need `gh`, and for the web app
-Tailscale.
+You need the Herdr desktop app 0.1.12+ (herdr-core 0.1.17+), opened once, Python 3.8+, git, and Claude Code or Codex,
+signed in. Pull requests need `gh`; the web app needs Tailscale.
 
 ```bash
 git clone https://github.com/dsnipe/skepr && cd skepr
@@ -98,42 +86,30 @@ git clone https://github.com/dsnipe/skepr && cd skepr
 skepr doctor              # checks the install
 ```
 
-Then, in Herdr:
+Then, in Herdr: press `Ctrl+Shift+L` and pick the Skepr layout, press **+** above the list of spaces, then **New
+space…**, and tell its Assistant what you want.
 
-1. Press `Ctrl+Shift+L` and pick the Skepr layout.
-2. Press **+** above the list of spaces, then **New space…**, to make a space for a folder.
-3. Tell its Assistant what you want done.
+The installer backs up what it replaces, adds hooks to Claude Code and Codex (`--no-hooks` leaves them out), starts a
+background service, shares the web app on your tailnet if Tailscale runs, and downloads Bun and a task browser if missing.
+`skepr uninstall` takes Skepr out. [Details, options and a scratch try](docs/install.md).
 
-The installer backs up what it replaces, and `skepr uninstall` takes Skepr out again. It also adds hooks to your Claude Code
-and Codex settings, so their questions can reach you as cards; `--no-hooks` leaves them out. It starts a small background
-service that runs whenever you are logged in, shares the web app on your own tailnet if Tailscale is running, and downloads
-a browser for tasks if you have none.
+## Good to know
 
-To look through the files first, `./install.sh --root /tmp/skepr-try` installs into that folder instead of your home and
-starts nothing. It needs Bun already installed, and builds the web app inside the clone.
-
-More: [install](docs/install.md), [update](docs/upgrading.md), [use it without the Herdr window](docs/install.md#without-the-herdr-window).
-
-## Limits and safety
-
-- **The rules are guidance, not a sandbox.** Roles, reviews and the borders between projects are instructions and hooks. An
-  agent with a shell can do what you can do, as far as its own CLI's permissions let it.
+- **The rules are guidance, not a sandbox.** Roles, reviews and project borders are instructions and hooks. An agent with a
+  shell can do what you can do, as far as its own CLI's permissions let it. pi never asks for permission, and opencode by default allows
+  [what its own config doesn't forbid](docs/pi-opencode.md).
+- **You accept every merge by default.** A setting can let Skepr merge on its own. Automations work with nobody watching,
+  so turn them on with care.
+- **Not always a copy.** In a plain folder, for research or with worktrees off, an agent works in your folder itself.
 - **A review is another agent's opinion**, not a proof.
-- **You accept every merge by default.** A setting can let Skepr merge on its own. Automations work with
-  nobody watching, so turn them on with care.
 - **It uses your own agent plans.** Every task is a full agent session, and a review is one more.
+- **What leaves your machine:** no Skepr server, no telemetry. Agents send code to their providers; Skepr talks to GitHub,
+  linked machines and [what you add](docs/install.md#what-skepr-contacts).
 
-**What leaves your machine.** Skepr has no server of its own. Your agents send code and prompts to their providers, as they
-always do. Skepr also talks to GitHub for your pull requests and its own releases, to the machines you linked, to ElevenLabs if you add a key, to
-your browser's push service if you turn on alerts, and to a [planner](docs/planner.md) if you connect one. An agent may offer
-to report a problem in Skepr as a public GitHub issue, and files it only if you say yes.
-[What Skepr contacts in the background](docs/install.md#what-skepr-contacts).
+## Make it yours, take part
 
-## Where it is going
-
-The aim is a team you can shape like a company: departments with their own specialists, and leads who keep them working
-together. Planned next are specialist agents for research, design and other work. Today you can do that by hand: give such
-work a space of its own, with its own instructions, agent and model.
+Settings can differ per space, and [add-ons](docs/addons.md) switch off. Have a different view, an idea or a fix?
+[Open an issue or send a pull request](CONTRIBUTING.md).
 
 ## Origin and licence
 

@@ -1,7 +1,8 @@
 # Skepr
 
-Turn your coding agents into a team, right in the Herdr window: a lead for the project, an Assistant for each repo,
-workers, reviewers and roles of your own. You set the direction, answer their questions and accept the work.
+Less switching between coding agent sessions (Claude Code, Codex). Several repos can make one project with a lead,
+Assistants split the work into tasks, separate agents do them, and roles of your own fit in. What needs you comes to one
+list you can go through from the keyboard, and a plan keeps what comes later.
 
 **Adding it? Install it, don't copy the folders:** from a clone of this repository run `./install.sh --dry-run`, show
 the person what it says, then run `./install.sh` (a fresh clone goes to the newest release). Besides the layout and

@@ -34,6 +34,20 @@ it, and on the foot's Settings, says a Herdr update waits.
 - **Under a row set in this space:** *Set for this space · Reset*. The others say nothing: they are every space's. For every space, a row
   that some spaces set their own of says *2 spaces set their own*, which lists them (each opens that space's).
 
+## Which agent runs each role
+
+| Role | Runs on | What you can set |
+|---|---|---|
+| Assistant | Claude Code, Codex | model, effort, speed, permissions |
+| Worker | Claude Code, Codex; also pi and opencode | the same, and for one task its agent, model and effort |
+| Reviewer | Claude Code, Codex; also pi | model, effort, number of rounds, what must be fixed |
+
+Set them once for everything, or differently for each space. A lead uses the settings of the session it runs in.
+
+pi and opencode are not in the Settings menus yet: ask an Assistant to use one for a task. They have
+[limits of their own](pi-opencode.md): pi never asks for permission, opencode by default allows everything its own config
+doesn't forbid, and you can't set opencode's effort.
+
 ## Tab names
 
 A Claude Code tab you haven't named shows its session's topic (**Name tabs by topic**, on by default). A name you give
