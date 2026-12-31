@@ -4,7 +4,7 @@
 > (how to make each picture again: [the last section](#how-the-pictures-are-made)).
 
 Skepr, developed from upstream 3.1.46, with the Projects add-on. You write what
-you want to a space's Assistant; it turns that into tasks; a separate agent does each task in its own copy of the code.
+you want to a space's Assistant; it turns that into tasks; a separate agent does each task, in a git repository in its own copy of the code.
 By default **you only decide**: you answer questions, accept finished work and say when to install it.
 
 ![The web app: spaces on the left, an Assistant's chat in the middle, Tasks on the right with what waits on you](overview/main.png)
@@ -26,6 +26,10 @@ its author tries to keep it as flexible as possible. It is still one view of how
 [ideas and fixes](../CONTRIBUTING.md) are welcome.
 
 This Skepr is separate from upstream; the installed copy changes only through `install.sh`.
+
+The aim is a team you can shape like a company: departments with their own specialists, and leads who keep them working
+together. Specialist agents for research, design and other work are planned; today you can give such work a space of its
+own, with its own instructions, agent and model.
 
 ## How the parts fit
 
@@ -53,7 +57,8 @@ settings → General ([which](addons.md)).
   For later (Plan keeps it); it can also ask the Assistant to write the brief.
 - **Queue.** A queued task waits for the tasks it comes after (`--after`), a free slot (10 tasks at once per folder by
   default, "Tasks at once" in Settings) and room on the machine, which must not be busy ("Hold new tasks when a machine is busy", in Settings › Machines). A higher priority goes first.
-- **Work.** Each task has its own worktree, so your checkout is not touched while it works.
+- **Work.** In a git repository each task has its own worktree, so your checkout is not touched while it works. In a plain
+  folder, for research, or with worktrees off, the agent works in the folder itself.
 - **Review.** Off until you turn it on in Settings. When on, a fresh agent reads the diff until nothing at the "must
   fix" level is left, or the rounds run out.
 - **Ready.** The worker says what changed in plain words and adds a **proof** (an artifact: screenshots, command output,
