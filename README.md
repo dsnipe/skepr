@@ -17,8 +17,9 @@
   <sub>Watch it as a video: <a href="assets/skepr-launch.mp4">day</a> or <a href="assets/skepr-launch-night.mp4">night</a> (20 seconds, no sound)</sub>
 </p>
 
-Skepr turns the coding agents you already use into a team. You say what you want, an Assistant splits it into tasks, and a
-separate agent does each one, usually in its own copy of the code. You answer their questions and accept the finished work.
+Skepr turns the coding agents you already use into a team, so you don't have to jump between their terminals all day.
+You say what you want, an Assistant splits it into tasks, and a separate agent does each one, usually in its own copy of the
+code. What needs you comes to one list: questions to answer and finished work to accept.
 
 **In development, already usable.** Skepr 0.1.0 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
 on macOS or Linux, with Claude Code or Codex.
@@ -44,6 +45,24 @@ on macOS or Linux, with Claude Code or Codex.
   plain folder, for research, or with worktrees turned off, it works in the folder itself.
 - **A reviewer** reads the worker's change with fresh eyes, and the worker fixes what it finds. Review is off until you
   turn it on in Settings.
+
+## Why it exists
+
+Work on several things with agents and you spend the day switching context: which session asked, what it was about, where
+the rest stands. Skepr tries to take that away.
+
+- **One lead over several spaces.** It hands out work across them when you ask and hears how their tasks on its machine are
+  going, so you don't have to carry it all in your head.
+- **Questions settled from the keyboard.** They wait in one list. In the Herdr window a key opens the next one, you answer
+  it, and you are back where you were.
+- **A plan you can glance at.** Tasks shows what is being done and what comes next. Plan keeps the work for later, with
+  each project's progress this week.
+- **Roles that work with each other.** A lead hands work to Assistants and Assistants to workers, without you in the middle.
+  Give a session a role of your own, say a designer, and you can tell any agent to pass something to it by that name.
+
+I built Skepr for myself first. It comes from how I worked in startups, and now AI helps me build projects on my own. Then I
+thought it could be useful to others, so I try to keep it as flexible as I can. It is still my view of how to work. If you
+see it differently, or have an idea or a fix, [open an issue or send a pull request](CONTRIBUTING.md).
 
 ## What it does today
 

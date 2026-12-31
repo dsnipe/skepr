@@ -1,6 +1,8 @@
 # Documentation
 
-Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.dev) agents. Start with the overview.
+Skepr turns your coding agents into a team, so you switch between their terminals less. It is a set of mods, a web app and
+a task runner for [Herdr](https://herdr.dev) agents. Start with the overview, which opens with [why it
+exists](overview.md#why-it-exists).
 
 ## Start here
 
@@ -28,6 +30,7 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 
 ## Work on the code
 
+- [Contributing](../CONTRIBUTING.md): ideas, bugs and pull requests.
 - [Develop](develop.md): layout, building and tests.
 - [Testing](testing.md): trying a change, test tips and traps.
 - [Dictation on this machine](dictation.md): the helper, how its files reach a machine, and how to publish it.
