@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -383,6 +384,19 @@ class TheShippedManifest(unittest.TestCase):
     def test_it_is_whole(self):
         man = D.manifest(os.path.join(ROOT, "lib", "dictation-files.json"))
         self.assertEqual(sorted(man["helper"]["files"]), ["darwin-arm64", "darwin-x86_64", "linux-x86_64"])
+        # the published helper, from its release's public addresses. Never newer than what asr/ builds; it may be older:
+        # a new version is published first, and its entries are committed after (docs/dictation.md, Publishing)
+        version = man["helper"]["version"]
+        with open(os.path.join(ROOT, "asr", "Cargo.toml"), encoding="utf-8") as f:
+            built = re.search(r'^version = "([^"]+)"', f.read(), re.M).group(1)
+        number = lambda v: tuple(int(x) for x in v.split("."))
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertLessEqual(number(version), number(built))
+        for system, e in man["helper"]["files"].items():
+            self.assertEqual(e["url"], "https://github.com/dsnipe/skepr/releases/download/"
+                                       f"asr-{version}/skepr-asr-{version}-{system}")
+            self.assertRegex(e["sha256"], "^[0-9a-f]{64}$", system)
+            self.assertGreater(e["size"], 0, system)
         entries = [man["vad"], man["lid"], *man["packs"]]
         self.assertEqual(len({e["name"] for e in entries}), len(entries))
         for e in entries:

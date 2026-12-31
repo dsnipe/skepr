@@ -27,7 +27,8 @@ class DictationWorkflow(unittest.TestCase):
         publish = self.text[self.text.index("\n  publish:"):]
         self.assertIn("contents: write", publish)
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'", publish)
-        self.assertIn("--latest=false", publish)
+        # Skepr's versions are tags without a release page: a full release here would be shown as GitHub's "Latest"
+        self.assertIn("--prerelease --latest=false", publish)
         self.assertNotIn("secrets.", self.text)
         self.assertNotIn("pull_request_target", self.text)
 

@@ -97,15 +97,15 @@ python3 bin/skepr dictation download --langs en,ru --helper asr/target/release/s
 
 The second line runs the real helper on the pinned models (about 40 MB) with synthetic clips made by macOS's `say`; on
 Linux give it a Mac's clips with `--clips`. The third puts a locally built helper into your own install, which is how to
-use dictation until a helper is published.
+use dictation on a system with no published helper (macOS on arm64 or x86-64 and Linux x86-64 have one).
 
 ## Publishing the helper
 
 Publishing a binary for others is the maintainer's decision. Once it is taken:
 
 1. Run the workflow **Dictation helper** on `main` with **publish** ticked. It builds, checks and attaches the three
-   binaries and their licences to a release `asr-<version>` (the version in `asr/Cargo.toml`). Not a `v*` tag: those are
-   Skepr's versions, and Skepr takes only them for releases.
+   binaries and their licences to a pre-release `asr-<version>` (the version in `asr/Cargo.toml`), never GitHub's
+   "Latest". Not a `v*` tag: those are Skepr's versions, and Skepr takes only them for releases.
 2. Put the manifest entries the run printed into `lib/dictation-files.json`, or download its `release` artifact and run
    `python3 asr/manifest.py <folder> --write`, and commit that.
 
