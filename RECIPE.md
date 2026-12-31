@@ -1,9 +1,8 @@
 # Skepr
 
-Turns your coding agents (Claude Code, Codex) into a team, so you switch between sessions less. An Assistant
-for each repo splits your words into tasks, separate agents do them, several repos can make one project with a lead over them,
-and sessions can take roles of your own. Reviews are there when you turn them on. What needs you comes to one list you
-can go through from the keyboard, and a plan keeps what comes later. All in the Herdr window.
+Less switching between coding agent sessions (Claude Code, Codex). Several repos can make one project with a lead,
+Assistants split the work into tasks, separate agents do them, and roles of your own fit in. What needs you comes to one
+list you can go through from the keyboard, and a plan keeps what comes later.
 
 **Adding it? Install it, don't copy the folders:** from a clone of this repository run `./install.sh --dry-run`, show
 the person what it says, then run `./install.sh` (a fresh clone goes to the newest release). Besides the layout and
