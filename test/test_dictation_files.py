@@ -2,11 +2,14 @@
 `skepr dictation`, docs/dictation.md). A stand-in server on 127.0.0.1 and a stand-in helper: no network, no models.
 The real helper on real models: asr/check.py."""
 import home_guard  # noqa: F401  (first: a throwaway HOME, never the person's)
+import argparse
+import contextlib
 import gzip
 import hashlib
 import http.server
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -21,6 +24,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "bin"))
 sys.dont_write_bytecode = True
 import skepr_dictation as D  # noqa: E402
+
+def load_skepr():
+    loader = importlib.machinery.SourceFileLoader("skepr_cli", os.path.join(ROOT, "bin", "skepr"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("skepr_cli", loader))
+    loader.exec_module(module)
+    return module
+
+
+def layout_here(root):
+    return load_skepr().where_for(root)
+
 
 os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1,localhost"
 
@@ -201,6 +215,14 @@ class Files(Stand):
         self.get(["en"])
         self.assertFalse(os.path.exists(self.store.path("en-es.tzf")))
 
+    def test_the_size_is_what_was_downloaded(self):
+        os.makedirs(self.store.folder)
+        with open(self.store.path("progress.json"), "w") as f:
+            f.write('{"state": "failed"}')
+        self.assertEqual(self.store.size(), 0, "a first download that failed downloaded nothing")
+        self.get()
+        self.assertEqual(self.store.size(), sum(os.path.getsize(self.store.path(n)) for n in self.store.record()))
+
     def test_remove(self):
         self.get()
         self.store.remove()
@@ -309,6 +331,42 @@ class OwnWords(unittest.TestCase):
         self.assertEqual(D.own_words("/nowhere", "/nowhere"), [])
         self.assertEqual(D.own_words("/nowhere", "/nowhere", ["Shop Site", None]), ["Shop Site"])
 
+    def test_the_persons_words_from_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            self.assertEqual(D.settings_words(path), [])
+            with open(path, "w") as f:
+                json.dump({"everywhere": {"dictation": {"words": ["  TinyASR ", "Project  A", 5, "", "x" * 60]}}}, f)
+            self.assertEqual(D.settings_words(path), ["TinyASR", "Project A", "x" * 40])
+            with open(path, "w") as f:
+                json.dump({"everywhere": {"dictation": []}}, f)
+            self.assertEqual(D.settings_words(path), [])
+
+    def test_herdr_app_is_found_without_it_on_path(self):
+        with tempfile.TemporaryDirectory() as home:
+            bin_ = os.path.join(home, ".local", "bin")
+            os.makedirs(bin_)
+            app = os.path.join(bin_, "herdr-app")
+            with open(app, "w") as f:
+                f.write('#!/bin/sh\necho \'{"spaces": [{"name": "Shop Site"}]}\'\n')
+            os.chmod(app, 0o755)
+            # what an app opened from the Dock has
+            with mock.patch.dict(os.environ, {"HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}):
+                self.assertEqual(D.herdr_app(), app)
+                self.assertEqual(D.space_names(), ["Shop Site"])
+
+    def test_the_samples_of_a_recording(self):
+        import wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"\x01\x02" * 50)
+        self.assertEqual(D.pcm_of(buf.getvalue()), b"\x01\x02" * 50)
+        self.assertEqual(D.pcm_of(b"\x01\x02\x03\x04"), b"\x01\x02\x03\x04", "samples are samples")
+        self.assertEqual(D.pcm_of(buf.getvalue()[:30]), b"")
+
     def test_the_spaces_of_the_window(self):
         def answer(out):
             return mock.patch.object(D.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out))
@@ -379,6 +437,115 @@ class TheCommand(unittest.TestCase):
         r = self.skepr("download")
         self.assertEqual(r.returncode, 1)
         self.assertIn(b"which languages", r.stderr)
+
+
+# What must not happen while dictation is on this computer: any socket to anywhere, and any program that talks to
+# another machine. Python's sockets are refused and written down (sitecustomize), and so are these programs (stubs first
+# on PATH). herdr-app is a stand-in too: the real one is asked over a local socket.
+TRIPWIRE = """import os, socket
+def _caught(*a, **k):
+    with open(os.environ["SKEPR_NET_LOG"], "a") as f:
+        f.write("socket %r\\n" % (a[1:],))
+    raise OSError("no network in this test")
+for name in ("connect", "connect_ex", "sendto", "bind"):
+    setattr(socket.socket, name, _caught)
+socket.create_connection = socket.getaddrinfo = _caught
+"""
+NETWORK_PROGRAMS = ("curl", "wget", "hc", "ssh", "scp", "nc", "tailscale", "gh")
+
+
+class NothingLeaves(unittest.TestCase):
+    """`skepr dictation recognise`, as the window runs it, with every way out watched."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.log = os.path.join(self.tmp, "net.log")
+        self.stubs = os.path.join(self.tmp, "stubs")
+        os.makedirs(self.stubs)
+        for name in NETWORK_PROGRAMS:
+            self.stub(name, f'echo "{name} $*" >> "$SKEPR_NET_LOG"; exit 1')
+        self.stub("herdr-app", 'echo \'{"spaces": [{"name": "Project Falcon"}]}\'')
+        with open(os.path.join(self.tmp, "sitecustomize.py"), "w") as f:
+            f.write(TRIPWIRE)
+        self.root = os.path.join(self.tmp, "root")
+        os.makedirs(self.root)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SKEPR_", "SHEP"))}
+        self.env.update(HOME=self.root, PATH=f"{self.stubs}:/usr/bin:/bin", PYTHONPATH=self.tmp, SKEPR_NET_LOG=self.log)
+
+    def stub(self, name, body):
+        path = os.path.join(self.stubs, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+
+    def skepr(self, *args, **kw):
+        # always --root: the command finds the real home whatever HOME says
+        return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "skepr"), "dictation", *args, "--root", self.root],
+                              capture_output=True, env=self.env, timeout=120, **kw)
+
+    def install(self, root):
+        """The files of dictation in root: stand-ins with their real names; the helper says what names it was given."""
+        man = D.manifest(os.path.join(ROOT, "lib", "dictation-files.json"))
+        folder = json.loads(self.skepr("status", "--langs", "en", "--json").stdout)["folder"]
+        assert folder.startswith(os.path.realpath(root)), folder
+        os.makedirs(folder)
+        helper = os.path.join(folder, "skepr-asr")
+        with open(helper, "w") as f:
+            f.write('#!/bin/sh\nwhile [ "$1" != --phrases ]; do shift; done\ncat >/dev/null\n'
+                    'printf \'{"text":"%s","lang":"en","ms":1}\\n\' "$(tr "\\n" ";" < "$2" | cut -c1-200)"\n')
+        os.chmod(helper, 0o755)
+        record = {"skepr-asr": {"sha256": "-", "size": os.path.getsize(helper), "local": True}}
+        for e in D.wanted(man, ["en"])[1:]:
+            path = os.path.join(folder, e["name"])
+            open(path, "wb").close()
+            record[e["name"]] = {"sha256": e.get("unpacked_sha256", e["sha256"]), "size": 0}
+        with open(os.path.join(folder, D.RECORD), "w") as f:
+            json.dump(record, f)
+
+    def test_recognise_opens_nothing_and_takes_the_spaces_and_the_persons_words(self):
+        self.install(self.root)
+        settings = layout_here(self.root).path("settings")
+        os.makedirs(os.path.dirname(settings), exist_ok=True)
+        with open(settings, "w") as f:
+            json.dump({"everywhere": {"dictation": {"words": ["Zorptool"]}}}, f)
+        r = self.skepr("recognise", "--langs", "en", input=b"\0\0" * 1600)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = json.loads(r.stdout)["text"]
+        self.assertTrue(text.startswith("Zorptool;"), text)
+        self.assertFalse(os.path.exists(self.log), self.read_log())
+
+    def test_the_command_passes_the_spaces_names_on(self):
+        # in this process: only your own home is asked about its spaces, and the command finds that by itself
+        self.install(self.root)
+        skepr = load_skepr()
+        stdin = mock.Mock(buffer=io.BytesIO(b"\0\0" * 1600))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(skepr, "real_home", lambda: self.root), \
+                mock.patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(out):
+            code = skepr.cmd_dictation(argparse.Namespace(what="recognise", langs="en", root=None, manifest=None, json=False,
+                                                          verify=False, helper=None))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertTrue(json.loads(out.getvalue())["text"].startswith("Project Falcon;"), out.getvalue())
+        self.assertFalse(os.path.exists(self.log), self.read_log())
+
+    def test_the_tripwire_fires_on_a_download(self):
+        helper = os.path.join(self.tmp, "built-helper")
+        open(helper, "w").close()
+        r = self.skepr("download", "--langs", "en", "--helper", helper)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("curl ", self.read_log())
+        code = subprocess.run([sys.executable, "-c", "import socket; socket.create_connection(('192.0.2.1', 80))"],
+                              capture_output=True, env=self.env, timeout=30).returncode
+        self.assertNotEqual(code, 0)
+        self.assertIn("socket ", self.read_log())
+
+    def read_log(self):
+        try:
+            with open(self.log) as f:
+                return f.read()
+        except OSError:
+            return ""
 
 
 class TheInstaller(unittest.TestCase):

@@ -1,13 +1,17 @@
 // Dictation into the message box: record.ts records the default microphone (audio.ts: pw-record, or the Mac's own) and
-// reports its level, transcribe.ts has ElevenLabs write it down (Scribe, with the voice call's key:
-// Settings › Secrets, read from the machine that keeps them into memory only). The text goes into
-// the box to edit; nothing is sent by itself or kept.
+// reports its level. Then either transcribe.ts has ElevenLabs write it down (Scribe, with the voice call's key:
+// Settings › Secrets, read from the machine that keeps them into memory only), or, on this computer (a Mac;
+// docs/dictation.md), `skepr dictation recognise` does, and no sound and no text leaves the machine. The text goes into
+// the box to edit; nothing is sent by itself. A recording this computer couldn't write down is kept until it is tried
+// again, dropped, or a new one is made.
 // SHEP-63: record.ts also streams the audio to ElevenLabs' realtime speech to text while you speak, so on Done the
 // words come a moment later (its <file>.txt); only when they can't does transcribe.ts upload the recording. Cancel
 // works while it writes too: each recording has its own files, so a dropped one can't touch the next.
 
 import { exec, appHome, readTextFile } from "herdr";
 import { errorText } from "./host-full.js";
+import { skeprBin } from "./dictation-window.js";
+import { BROKEN, NOTHING } from "./core/dictation.js";
 
 const DIR = () => `${appHome()}/data/chat-dictation`;
 
@@ -31,16 +35,20 @@ export class Dictation {
     this.error = null;
     this.run = null;
     this.n = 0; // this recording's number: a cancelled one's late answer is dropped
-    this.took = null; // the last Done to words: { how: "live" | "upload", ms }
+    this.took = null; // the last Done to words: { how: "live" | "upload" | "local", ms }
+    this.local = null; // this recording's languages when this computer writes it down, else null
+    this.kept = null; // a recording this computer couldn't write down: { file, langs, kind, why }
   }
 
   get file() { return `${DIR()}/${this.key}-${this.n}.wav`; }
 
   get levelFile() { return `${DIR()}/${this.key}-${this.n}.level`; }
 
-  // Starts recording; resolves when it has started (or failed to).
-  async start() {
+  // Starts recording; resolves when it has started (or failed to). langs: this computer writes it down, in these.
+  async start(langs = null) {
     if (this.state !== "idle") return;
+    this.discard();
+    this.local = langs;
     this.error = null;
     this.state = "recording";
     this.n = Date.now();
@@ -48,8 +56,8 @@ export class Dictation {
     this.doneAt = 0;
     // record.ts runs until told how to end (SIGINT keeps the audio, SIGTERM drops it); its pid
     // goes beside the file.
-    this.run = exec("sh", ["-c", BUN_PATH + 'mkdir -p "$(dirname "$1")" && rm -f "$1" "$2" "$1.txt" && { bun "$3" "$1" "$2" </dev/null >/dev/null 2>&1 & echo $! > "$1.pid"; wait; }',
-      "x", this.file, this.levelFile, `${appHome()}/mods/chat/record.ts`]).catch(() => null);
+    this.run = exec("sh", ["-c", BUN_PATH + 'mkdir -p "$(dirname "$1")" && rm -f "$1" "$2" "$1.txt" && { bun "$3" "$1" "$2" "$4" </dev/null >/dev/null 2>&1 & echo $! > "$1.pid"; wait; }',
+      "x", this.file, this.levelFile, `${appHome()}/mods/chat/record.ts`, this.local ? "local" : ""]).catch(() => null);
   }
 
   // How loud the microphone is now, 0..1 (record.ts writes it ten times a second). When the mic can't work (record.ts
@@ -70,12 +78,18 @@ export class Dictation {
     if (this.state !== "recording") return "";
     this.state = "writing";
     this.doneAt = Date.now();
-    const n = this.n, file = this.file, levelFile = this.levelFile, run = this.run;
+    const n = this.n, file = this.file, levelFile = this.levelFile, run = this.run, local = this.local;
     const mine = () => this.n === n && this.state === "writing";
+    let keep = false;
     try {
       await exec("sh", ["-c", 'p=$(cat "$1.pid" 2>/dev/null) && kill -INT "$p" 2>/dev/null; rm -f "$1.pid"; true', "x", file]);
       await run;
       if (!mine()) return "";
+      if (local) {
+        const text = await this.recognise(file, local, mine);
+        keep = mine() && Boolean(this.kept);
+        return text;
+      }
       // the live words (record.ts), else the recording uploaded
       let said = null;
       try { said = JSON.parse((await readTextFile(`${file}.txt`).catch(() => null)) ?? ""); } catch {}
@@ -94,12 +108,50 @@ export class Dictation {
       return "";
     } finally {
       if (this.n === n) this.state = "idle";
-      exec("rm", ["-f", file, levelFile, `${file}.txt`]);
+      exec("rm", ["-f", ...(keep ? [] : [file]), levelFile, `${file}.txt`]);
     }
+  }
+
+  // This computer writes the file down: its text, or "" and what went wrong in this.kept (the file then stays).
+  async recognise(file, langs, mine) {
+    let out = null;
+    try {
+      const r = await exec("sh", ["-c", BUN_PATH + 'exec "$0" dictation recognise --langs "$1" < "$2"', skeprBin(), langs.join(","), file]);
+      out = JSON.parse(r.stdout.trim().split("\n").pop());
+    } catch {}
+    if (!mine()) return "";
+    this.took = { how: "local", ms: Date.now() - this.doneAt };
+    if (typeof out?.text === "string" && out.text) return out.text;
+    this.kept = out?.nothing
+      ? { file, langs, kind: "nothing", why: NOTHING }
+      : { file, langs, kind: "broken", why: BROKEN, detail: typeof out?.error === "string" ? out.error : "" };
+    return "";
+  }
+
+  // The kept recording once more (Try again), in the languages picked now.
+  async retry(langs) {
+    if (this.state !== "idle" || !this.kept) return "";
+    const { file } = this.kept;
+    this.kept = null;
+    this.state = "writing";
+    this.doneAt = Date.now();
+    this.n = Date.now();
+    const n = this.n, mine = () => this.n === n && this.state === "writing";
+    const text = await this.recognise(file, langs, mine);
+    if (this.n === n) this.state = "idle";
+    if (!this.kept) exec("rm", ["-f", file]);
+    return text;
+  }
+
+  // The kept recording goes.
+  discard() {
+    if (this.kept) exec("rm", ["-f", this.kept.file]);
+    this.kept = null;
   }
 
   // Throws the recording away (Cancel, a call starting, or the chat closing), also while it's being written down.
   cancel() {
+    this.discard();
     if (this.state === "recording") exec("sh", ["-c", 'p=$(cat "$1.pid" 2>/dev/null) && kill -TERM "$p" 2>/dev/null; rm -f "$1.pid" "$1" "$2"; true', "x", this.file, this.levelFile]);
     if (this.state !== "idle") this.n += 1;
     this.state = "idle";

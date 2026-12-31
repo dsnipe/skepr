@@ -11,10 +11,10 @@ const text = (e: any) => words(e).join("\n");
 const nav = (w: any) => C.SECTIONS.map((s: any) => s.id).filter((id: string) => w.at(`sh-s-${id}`));
 
 describe("the pages", () => {
-  test("six for every space; Autopilot's only while its experiment is on", async () => {
-    expect(nav(await open())).toEqual(["general", "agents", "tasks", "machines", "web", "secrets"]);
+  test("seven for every space; Autopilot's only while its experiment is on", async () => {
+    expect(nav(await open())).toEqual(["general", "agents", "tasks", "dictation", "machines", "web", "secrets"]);
     world.shared["addons.experiments"] = ["autopilot"];
-    expect(nav(await open())).toEqual(["general", "agents", "tasks", "autopilot", "machines", "web", "secrets"]);
+    expect(nav(await open())).toEqual(["general", "agents", "tasks", "autopilot", "dictation", "machines", "web", "secrets"]);
   });
 
   test("a space has only what it can set", async () => {

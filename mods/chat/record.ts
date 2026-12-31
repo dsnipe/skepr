@@ -1,6 +1,7 @@
 // Dictation's recorder (mods/chat dictate.js): records the default microphone (audio.ts: pw-record on Linux, the
 // Mac's own herdr-audio on macOS) and keeps the audio until it is told how to end, writing the mic's level as it goes.
-//   bun record.ts <out.wav> <level file>
+//   bun record.ts <out.wav> <level file> [local]
+// local: this computer writes it down (docs/dictation.md), so nothing is sent anywhere: no key is read, no socket opened.
 // SIGINT: write <out.wav> (16 kHz mono 16-bit) and exit. SIGTERM: throw it away and exit.
 // The level file holds one number, 0..1, updated ten times a second; or "!" and the words when the mic can't work
 // (not allowed on a Mac, none there, no recorder), and this ends.
@@ -10,10 +11,10 @@
 
 import { writeFileSync } from "node:fs";
 import { liveUrl, liveChunk, liveWords, LIVE_TAIL, LIVE_WAIT } from "./core/voice.js";
-import { keyFor } from "./key.ts";
 import { audio, ended } from "./audio.ts";
 
-const [out, levelFile] = process.argv.slice(2);
+const [out, levelFile, mode] = process.argv.slice(2);
+const local = mode === "local";
 if (!out || !levelFile) { console.error("usage: bun record.ts <out.wav> <level file>"); process.exit(2); }
 const RATE = 16000;
 const chunks: Uint8Array[] = [];
@@ -46,7 +47,9 @@ const flush = () => {
   held = n < buf.length ? [buf.subarray(n)] : [];
   heldBytes = buf.length - n;
 };
-(async () => {
+if (local) broken = true;
+else (async () => {
+  const { keyFor } = await import("./key.ts");
   const k = await keyFor().catch(() => null);
   if (!k || "error" in k || broken) return fail();
   ws = new WebSocket(liveUrl(), { headers: { "xi-api-key": k.key } } as any);

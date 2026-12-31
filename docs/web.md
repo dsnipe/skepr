@@ -144,7 +144,9 @@ with no project, the list is grouped by machine as before. The grouping rule is 
   processing, the helper failing), the call goes on with the mic hushed while the agent speaks (`mods/chat/audio.ts`
   callAudio). Dictation writes the words while you speak (realtime Scribe: the page with a single-use token from
   `/api/dictate/live`, the window's `record.ts` with the key in memory), so Done lands them in about 0.2 s; the
-  recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has these Skepr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
+  recording is uploaded to `/api/dictate` only when the live words can't come. In the window on a Mac, dictation can
+  run on this computer instead ([dictation.md](dictation.md)): no key, nothing leaves it, the text lands at Done. The web
+  app and a phone always use ElevenLabs. The voice agent has these Skepr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
   (`core/voice.js` TOOLS), answered by the service with the web app's
   reach (`service/voice-tools.ts`): `look` reads anything (the call's context, any chat or a search in it, spaces,
   machines, tasks, a task's summary and checks, Needs you, news, automations, settings, secret names,

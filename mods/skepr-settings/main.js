@@ -26,6 +26,7 @@ import { baseDue, baseInit, baseRow } from "./base-branch.js";
 import { branchInit, branchRow } from "./branch-names.js";
 import { feedbackRow } from "./feedback.js";
 import { releaseDue, releaseInit, releaseRows } from "./release-rows.js";
+import { dictationDue, dictationInit, dictationSection } from "./dictation-section.js";
 import { autopilotInit, autopilotSection, autopilotFlush } from "./autopilot-section.js";
 import { spaceName } from "./core/spaces.js";
 import { NOTIFY, NOTIFY_DEFAULT, notifyMachine, notifyMachineOwn, notifyOf, notifyOwn, notifyEverywhere,
@@ -104,8 +105,10 @@ export default class SkeprSettings extends View {
     // What these pages ask while they are drawn comes after that draw. Herdr redraws a mod for its own notify() and for
     // shared keys it read, not for another mod's changes, so the answer is looked for here.
     every(cx, 1000, (cx) => {
-      if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : this.section === "general" ? releaseDue(this) : baseDue(this)) cx.notify();
+      if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : this.section === "general" ? releaseDue(this) : this.section === "dictation" ? dictationDue(this) : baseDue(this)) cx.notify();
     });
+    // Settings › Dictation (dictation-section.js).
+    dictationInit(this, cx);
     // Settings › General's version and Update (release-rows.js).
     releaseInit(this, cx);
     // Autopilot: one setting for every space, kept by herdr-task (autopilot-section.js).
@@ -801,6 +804,7 @@ export default class SkeprSettings extends View {
       : this.section === "tasks" ? this.tasks(t)
       : this.section === "secrets" ? secretsSection(this, t)
       : this.section === "web" ? webSection(this, t)
+      : this.section === "dictation" ? dictationSection(this, t)
       : this.section === "notify" ? this.grouped(t, "notify", this.notifyRows(t))
       : this.section === "autopilot" ? autopilotSection(this, t, cx)
       : machinesSection(this, t, cx);

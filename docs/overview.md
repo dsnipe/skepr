@@ -250,7 +250,7 @@ hp status
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
 | Share a plan | Put a task into the planner. | **Add to plan** in Plan |
-| Chat | Find in a chat, dictate (needs an ElevenLabs key). | Ctrl+F · Ctrl+Shift+D |
+| Chat | Find in a chat, dictate (with an ElevenLabs key, or on this computer on a Mac). | Ctrl+F · Ctrl+Shift+D |
 | Reply in one key | Send the agent's suggested next message, the grey text in an empty box. | Ctrl+Enter (Tab to edit it first) |
 | See a drawing | An agent's `mermaid` and `figure` blocks show as pictures ([which kinds](web.md#pictures-in-a-reply)). | the chat; **Source** in the block's bar, or click a diagram to enlarge it in the window |
 | Read reports | Open an agent's artifact and mark it up. | the Artifacts button |

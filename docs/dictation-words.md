@@ -2,8 +2,8 @@
 
 [`lib/dictation-words.txt`](../lib/dictation-words.txt) holds English developer words people say inside another
 language: git, review, CI, web, server and agent talk. [Dictation on this machine](dictation.md) reads it,
-with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (commit `c2e03f26`); nothing in the window or the web
-app uses that yet.
+with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) (commit `c2e03f26`), which the window on a Mac uses when
+dictation runs on this computer.
 
 One word a line, the written form first; after `=`, how it is spoken in Russian:
 

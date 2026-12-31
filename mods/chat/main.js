@@ -78,6 +78,7 @@ import { cleanCommand } from "./core/clean-env.js";
 import * as choices from "./settings.js";
 import { CHOICE_KEY, choiceOf, contextFill, sameChoice, withChoice } from "./core/agents.js";
 import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
+import { DictationFlow } from "./dictate-flow.js";
 
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
 const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
@@ -581,7 +582,15 @@ export default class Chat extends View {
     if (this.addr || this.role) this.joinTalk();
     if (labels["herdr.typing"]) this.typing ??= { addr: this.addr, at: Number(labels["herdr.typing"]) || 0 };
     this.dict = new Dictation(this.originKey);
+    const chat = this;
+    this.dictFlow = new DictationFlow({
+      get dict() { return chat.dict; },
+      record: (cx, langs) => chat.recordDictation(cx, langs),
+      insert: (text, cx) => chat.insertDictated(text, cx),
+      openSettings: () => openOverlay({ mod: "skepr-settings", kind: "dialog", frame: "none", width: 860, height: 0.92, props: { section: "dictation" } }),
+    });
     if (addonOn("voice") || addonOn("calls")) warmAudio();
+    if (addonOn("voice")) go(cx, async () => this.dictFlow.warm().catch(() => {}));
     if (!this.addr && this.role) this.phase = "fresh";
     if (this.phase === "fresh") this.loadChoice(cx);
     this.loadFirst(cx, labels);
@@ -1645,7 +1654,7 @@ export default class Chat extends View {
         this.files = [];
         this.quote = null;
         this.originKey = key;
-        if (this.dict.state === "idle") this.dict = new Dictation(key);
+        if (this.dict.state === "idle") { this.dict.discard(); this.dict = new Dictation(key); this.dictFlow.forget(); }
         this.joinTalk();
         await this.loadDraft(cx);
         if (this.closed) return;
@@ -3170,24 +3179,28 @@ export default class Chat extends View {
       cx.spawn(async (cx) => {
         cx.notify();
         const text = await this.dict.stop();
-        // Into the box where the cursor is (the box is the text's place either way).
-        if (text) {
-          if (!this.box.value().trim()) this.box.set_value(text);
-          else this.box.replace(text);
-          this.saveSoon(cx);
-        }
+        if (text) this.insertDictated(text, cx);
         this.takeBox(cx, undefined, moved);
-        cx.notify();
+        this.dictFlow.stopped(cx);
       });
       return;
     }
+    cx.spawn(async (cx) => this.dictFlow.mic(cx));
+  }
+
+  // Into the box where the cursor is (the box is the text's place either way).
+  insertDictated(text, cx) {
+    if (!this.box.value().trim()) this.box.set_value(text);
+    else this.box.replace(text);
+    this.saveSoon(cx);
+  }
+
+  async recordDictation(cx, langs) {
     note("feature", { type: "dictation" });
-    cx.spawn(async (cx) => {
-      await this.dict.start();
-      cx.notify();
-      // The mic's level for the wave, while recording.
-      await this.followLevels(cx, () => this.dict.level(), () => this.dict.state === "recording");
-    });
+    await this.dict.start(langs);
+    cx.notify();
+    // The mic's level for the wave, while recording.
+    await this.followLevels(cx, () => this.dict.level(), () => this.dict.state === "recording");
   }
 
   // Cancel: the recording goes, the box stays as it was.
@@ -5593,6 +5606,7 @@ export default class Chat extends View {
       // With the keyboard here the same thin line is a little stronger, no colour; the caret says the keyboard is here.
       .border_color(this.focused ? t.foreground + "42" : t.input).bg(t.background)
       .child(this.slashList(t, list) ?? div())
+      .child((rec === "idle" && addonOn("voice") && this.dictFlow?.draw(t)) || div())
       .child(this.tiles(t) ?? div())
       // The padding is around the textarea, not on it: its own height is then exactly its rows
       // (auto-grow, 1 to 8), so it never overflows itself by the padding, which showed a
@@ -5620,7 +5634,7 @@ export default class Chat extends View {
       .when(rec === "idle", (el) => el.child(h_flex().h(36).pl(6).pr(6).gap(4).items_center()
         // Attach on the left, as ChatGPT and Claude have it: the desktop's file picker.
         .child(this.round("chat-attach", "mods/chat/plus.svg", t, "ghost", (cx) => this.pickFiles(cx)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.blocked).child(rec === "idle" ? this.dict.error ?? this.pickError ?? "" : ""))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.dict.error || this.pickError ? t.blocked : t.muted).child(rec === "idle" ? this.dict.error ?? this.pickError ?? this.dictFlow?.said ?? "" : ""))
         .children(this.addr ? this.planPart(t) : [])
         .children(this.addr ? this.ringPart(t) : [])
         .when(Boolean(this.addr), (el) => el.children(this.pickParts(t, true)))
