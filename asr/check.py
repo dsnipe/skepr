@@ -52,6 +52,34 @@ def clip(folder, name):
     return a[loud[0]:loud[-1] + 1]
 
 
+# macOS's sandbox refusing every network call, for the whole chain: Python, then the helper it starts.
+NO_NETWORK = "(version 1)(allow default)(deny network*)"
+
+
+def offline(store, langs, audio, table, check, failed):
+    """The same recognition with the network refused: it must still answer. A connection made under the same profile
+    must fail, or the profile refuses nothing and this proves nothing."""
+    sandbox = ["sandbox-exec", "-p", NO_NETWORK]
+    probe = "import socket, sys; socket.create_connection(('1.1.1.1', 443), 5)"
+    if not subprocess.run([*sandbox, sys.executable, "-c", probe], capture_output=True, timeout=60).returncode:
+        failed.append("offline: the sandbox let a connection through")
+        return
+    code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import skepr_dictation as D; "
+            "s = D.Store(sys.argv[2]); m = D.manifest(sys.argv[3]); "
+            "print(json.dumps(D.recognise(s, m, sys.argv[4].split(','), sys.stdin.buffer.read(), [], sys.argv[5])))")
+    r = subprocess.run([*sandbox, sys.executable, "-c", code, os.path.join(ROOT, "bin"), store.folder,
+                        os.path.join(ROOT, "lib", "dictation-files.json"), ",".join(langs), table],
+                       input=audio.tobytes(), capture_output=True, timeout=300)
+    try:
+        out = json.loads(r.stdout)
+    except ValueError:
+        out = {"error": r.stderr.decode(errors="replace")[-300:]}
+    ok = check(out)
+    print(f"{'ok  ' if ok else 'FAIL'} with the network refused: {json.dumps(out, ensure_ascii=False)[:200]}", flush=True)
+    if not ok:
+        failed.append("offline")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--helper")
@@ -128,6 +156,8 @@ def main():
         lambda o: o.get("nothing") is True or (o.get("text") and words(o["text"]) != words(CLIPS["ru"][1])))
     ask("three minutes", long, ["en"],
         lambda o: words(o.get("text", "")).count("merge") >= 20)
+    if sys.platform == "darwin":
+        offline(store, langs, pad + en + pad, table, said(CLIPS["en"][1], "en"), failed)
     if failed:
         print("FAILED: " + "; ".join(failed))
         return 1

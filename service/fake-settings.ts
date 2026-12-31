@@ -15,13 +15,14 @@ export function reset() {
   Object.assign(world, {
     cfg: {}, shared: {}, theme: null, props: {}, updates: {}, ran: [], files: {},
     spaces: [{ id: SITE, name: "shop-site", folder: "/h/dev/shop-site", machine: null }, { id: API, name: "shop-api", folder: "/h/dev/shop-api", machine: null }],
-    machines: [{ name: "vm-demo", layout: "ready" }], secrets: [], where: { here: true, auto: true, serve: null },
+    machines: [{ name: "vm-demo", layout: "ready" }], secrets: [], where: { here: true, auto: true, serve: null }, dictation: null,
   });
 }
 reset();
 
 const answer = (stdout: unknown = "", code = 0) => ({ code, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout), stderr: "" });
 async function exec(_cmd: string, args: string[] = []) {
+  if (args.includes("dictation")) return answer(args.includes("status") ? world.dictation ?? {} : "");
   if (args.includes("names")) return answer({ secrets: world.secrets });
   if (args.includes("where")) return answer(world.where);
   if (args.includes("rev-parse")) return answer(args[1]);

@@ -1,8 +1,8 @@
 # Dictation on this machine
 
-For developers. Speech to text without a key and without a cloud: Telegram's
-[TinyASR](https://github.com/dkaraush/tinyasr) in a small program of our own. Nothing in the window or the web app uses it
-yet; this page is what the next step builds on.
+Speech to text without a key and without a cloud: Telegram's [TinyASR](https://github.com/dkaraush/tinyasr) in a small
+program of our own. The window on a Mac uses it for [dictation](#in-the-window); the web app, a phone and the Linux window
+use ElevenLabs.
 
 ```text
 asr/                        the helper, skepr-asr: src/, tinyasr.patch, tinyasr.sha256, build.sh, check.py, manifest.py
@@ -12,6 +12,30 @@ lib/dictation-words.txt     the word list (dictation-words.md)
 licenses/dictation.txt      what all of it is made of
 .github/workflows/asr.yml   builds and runs the helper when its files change; publishes it when a person asks
 ```
+
+## In the window
+
+**Settings › Dictation** says who writes a recording down: **On this computer** or **ElevenLabs**. Until you pick one:
+ElevenLabs when there is a key (nothing changes and nothing downloads), else this computer. Voice calls don't matter: it
+works with them off.
+
+For this computer you also pick the languages you speak (none is picked for you), see what is downloaded and its size,
+press **Download** or **Remove**, and keep a short list of your own words. The settings live in
+`~/.config/skepr/settings.json` under `everywhere.dictation` (`engine`, `langs`, `words`), so they are copied to your
+linked machines with the rest of Settings.
+
+- **The first press** of the mic, with nothing downloaded, asks for your languages, says how much it will download and
+  waits for **Download**. When no helper is published for this computer it says so instead (see
+  [Publishing](#publishing-the-helper)).
+- **Recording** looks as before: Cancel and Done. The words land at Done, not while you speak.
+- **When it fails**, the card says which: *Nothing recognised. Check your languages in Settings.*, a failed download, or
+  the helper not working. The recording is kept until you press **Try again**, **Discard** it, or record another. Try again stays on this
+  computer, also if you have picked ElevenLabs meanwhile.
+- **Your yes is kept**: after **Download**, on the card or in Settings, it stays On this computer until you change it,
+  also if you add an ElevenLabs key later.
+- **Nothing leaves the machine.** The recorder opens no socket, no key is read, and the helper has no network code.
+  `test/test_dictation_files.py` and `service/dictation-local.test.ts` run both with every way out watched, and
+  `asr/check.py` runs the real helper with macOS refusing all network.
 
 ## The command
 
@@ -25,7 +49,7 @@ skepr dictation remove
 `--json` gives `status` and `download` as JSON lines. `download` also keeps how far it is in `progress.json` in the
 files' folder (`{"state": "running"|"done"|"failed", "done", "total", "why", "beat"}`), for a window that can't read a
 command's output as it comes. The files live in Skepr's data folder, `dictation/` (`~/.local/share/skepr/dictation`).
-Nothing is downloaded by an install or an update. `skepr doctor` lists and checks what is there; uninstall removes it.
+Nothing is downloaded by an install or an update. `recognise` takes a WAV file too. `skepr doctor` lists and checks what is there; uninstall removes it.
 
 `recognise` answers with one of:
 
@@ -52,8 +76,9 @@ in together once all are right. A wrong hash deletes the file and says so. A new
 (`--lang en=…/en-ru-uk.tzf`), and detects only among them, only when there are two or more. The phrases (the person's
 space and project names and task id prefixes, then the word list, at most 600) bias the recogniser; the spoken forms of
 the list are then rewritten. `bin/skepr_dictation.py` gathers the names on this machine only: the window's spaces
-(`herdr-app ls`), the task lists and projects.json. The list's words and names of several words get their own casing
-back; a single word of yours only biases, or a task prefix such as NOTE would take over the word "note".
+(`herdr-app ls`), the task lists and projects.json. The list's words get their own casing back, and so do names of
+several words written unlike ordinary ones ("macOS app"). Any other name or word of yours only biases, or a space called
+"Review Round" or a task prefix such as NOTE would capitalise the same words in normal speech.
 
 A short recording that starts right on its first word often came out empty. When speech was heard and nothing written,
 the helper tries once more with 0.3 s of silence around it. Silence is not added the first time, because it changes some

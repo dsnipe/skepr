@@ -141,11 +141,18 @@ fn recase(text: &str, written: &[&String]) -> String {
     })
 }
 
+/// A name written unlike ordinary words: a capital inside one of its words ("macOS", "API"). Only such a name gets its
+/// casing back; "Review Round" or "Shop Site" would otherwise capitalise the same words in normal speech.
+fn unusual(phrase: &str) -> bool {
+    phrase.split([' ', '-']).any(|w| w.chars().skip(1).any(char::is_uppercase))
+}
+
 /// What is done to the text of a recognition that had the list: spoken forms, then the casing of the list's words
-/// (`listed`) and of the phrases of several words (the person's own names). A single word of the person's own (a task
-/// prefix "NOTE", a folder "tests") only biases the recogniser: its casing would take over the ordinary word.
+/// (`listed`) and of the person's own names of several words that are written unlike ordinary ones. Every other word
+/// or name of theirs (a task prefix "NOTE", a space "Review Round") only biases the recogniser: its casing would take
+/// over the ordinary words.
 pub fn finish(text: &str, table: &HashMap<String, String>, listed: &[String], phrases: &[String]) -> String {
-    let several = phrases.iter().filter(|p| p.contains([' ', '-']));
+    let several = phrases.iter().filter(|p| p.contains([' ', '-']) && unusual(p));
     let forms: Vec<&String> = several.chain(listed).collect();
     recase(&rewrite(text, table), &forms)
 }
@@ -170,11 +177,18 @@ mod tests {
     fn the_lists_casing_but_a_sentence_start_stays() {
         let listed = written("pull request = пулл реквест\nREADME  # a file\n");
         assert_eq!(listed, ["pull request", "README"]);
-        let phrases = phrases("Shop Site\npull request\nREADME\n");
+        let phrases = phrases("macOS app\npull request\nREADME\n");
         assert_eq!(
-            finish("Pull Request is here. Open the Pull Request and readme in shop site.", &HashMap::new(), &listed, &phrases),
-            "Pull request is here. Open the pull request and README in Shop Site."
+            finish("Pull Request is here. Open the Pull Request and readme in macos app.", &HashMap::new(), &listed, &phrases),
+            "Pull request is here. Open the pull request and README in macOS app."
         );
+    }
+
+    #[test]
+    fn a_name_of_ordinary_words_never_forces_its_capitals() {
+        let own = phrases("Review Round\nShop Site\nProject A\nreview-round\n");
+        let said = "After this review round, open the shop site for project a.";
+        assert_eq!(finish(said, &HashMap::new(), &[], &own), said);
     }
 
     #[test]

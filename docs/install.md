@@ -16,7 +16,8 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
   [Linux without systemd](#linux-without-systemd).
 - Optional, per add-on: `gh` (pull requests), node (the task browser in the window),
   `pw-record` and `pw-play` for dictation in the window on Linux (on macOS, Apple's command line
-  tools: `xcode-select --install`), an ElevenLabs key for dictation (and [voice calls](experiments.md#voice-calls), an experiment). A restricted key needs
+  tools: `xcode-select --install`), an ElevenLabs key for dictation (without one, the window on a Mac can do it itself:
+  [dictation.md](dictation.md)) (and [voice calls](experiments.md#voice-calls), an experiment). A restricted key needs
   "User → Read" (elevenlabs.io › Developers › API Keys) for its credits to show under Plan usage in Settings › Machines.
 
 ## Install

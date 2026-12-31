@@ -13,6 +13,7 @@ the layer for every space is called `everywhere`.)
 | Agents | Who does the work (Assistant, Workers, Reviewer, Backup agent) and how they behave |
 | Tasks | Before a task is done (Review, Proof, Merge) and while tasks run. **Advanced**: the check after a clean rebase, branch names, archive, extra CLI flags |
 | Autopilot | Only while [its experiment](experiments.md) is on |
+| Dictation | Who writes dictation down, your languages, the download and your words ([below](#dictation)) |
 | Machines | Hold new tasks when a machine is busy, memory for one worker, other machines, then each machine: health, plans, its Home Assistant, its own limits. **Advanced**: what counts as busy, worker priority |
 | Phone & web | The web app: on or off, its link and QR code, the machine it is served from, how it is reached ([The web app](web.md)) |
 | Secrets | The kept secrets, Add a secret, and the machine that keeps them |
@@ -47,6 +48,12 @@ Set them once for everything, or differently for each space. A lead uses the set
 pi and opencode are not in the Settings menus yet: ask an Assistant to use one for a task. They have
 [limits of their own](pi-opencode.md): pi never asks for permission, opencode by default allows everything its own config
 doesn't forbid, and you can't set opencode's effort.
+
+## Dictation
+
+A page for every space (not a space's own): who writes dictation down (On this computer, in the window on a Mac, or
+ElevenLabs), your languages, the download and your own words. [What each does](dictation.md#in-the-window). It is kept
+in `everywhere.dictation`, so linked machines get it with the rest.
 
 ## Tab names
 

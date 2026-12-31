@@ -69,7 +69,7 @@ It needs Chat only: it works with Dictation switched off. Turned off during a ca
 turns it off, the call in the window ends and the service starts again on the new code once no web call is on.
 
 **Dictation is not part of it**: the mic in the chat box stays, under its own switch (Settings › General). The ElevenLabs
-credits under Plan usage show while either is on. A linked machine with an older Skepr, where Voice still holds the call,
+credits under Plan usage show while either is on. Dictation on this computer needs no key ([dictation.md](dictation.md)). A linked machine with an older Skepr, where Voice still holds the call,
 keeps it until it is updated.
 
 ## Insights

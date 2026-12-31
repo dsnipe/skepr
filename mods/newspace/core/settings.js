@@ -17,6 +17,7 @@ export const SECTIONS = [
   // Assistant's header. An experiment: no page until it is turned on (pagesOf)
   { id: "autopilot", title: "Autopilot", icon: "plane", space: true },
   { id: "notify", title: "Notifications", icon: "bell", space: "only" },
+  { id: "dictation", title: "Dictation", icon: "mic" },
   { id: "machines", title: "Machines", icon: "network" },
   { id: "web", title: "Phone & web", icon: "globe" },
   { id: "secrets", title: "Secrets", icon: "key", space: true },

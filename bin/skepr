@@ -28,7 +28,7 @@
   skepr secrets where               which machine keeps them
   skepr dictation status|download|remove|recognise [--langs en,ru]
                                         dictation on this machine: its files, downloaded only when asked, and one
-                                        recording (16 kHz PCM on stdin) as one line of JSON (docs/dictation.md)
+                                        recording (16 kHz PCM or WAV on stdin) as one line of JSON (docs/dictation.md)
   skepr uninstall  [--root DIR] [--dry-run]
   skepr doctor     [--root DIR]: checks the install; once it's whole, lets the sync to other machines go
   skepr version
@@ -4708,7 +4708,8 @@ def cmd_dictation(a):
         if a.what == "status":
             state = store.status(man, langs, a.verify) if langs else {"files": store.installed(man, a.verify)}
             if a.json:
-                out({**state, "folder": store.folder})
+                out({**state, "folder": store.folder, "on_disk": store.size() if os.path.isdir(store.folder) else 0,
+                     "languages": sorted(D.languages(man))})
                 return 0
             for f in state["files"]:
                 say(f"  {f['name']}: {f['state']}, {f['bytes'] / 1e6:.1f} MB")
@@ -4741,8 +4742,9 @@ def cmd_dictation(a):
         w = where_for(root)
         # the window is asked only for your own home: a scratch --root is never shown your spaces
         spaces = D.space_names() if root == os.path.realpath(real_home()) else []
-        own = D.own_words(w.path("tasks"), os.path.join(root, ".config", "herdr-projects", "projects.json"), spaces)
-        audio = sys.stdin.buffer.read(D.MOST_AUDIO + 1)
+        names = D.own_words(w.path("tasks"), os.path.join(root, ".config", "herdr-projects", "projects.json"), spaces)
+        own = D.settings_words(w.path("settings")) + names
+        audio = D.pcm_of(sys.stdin.buffer.read(D.MOST_AUDIO + 4096))
         answer = D.recognise(store, man, langs, audio, own, dictation_lib("dictation-words.txt"))
         out(answer)
         return 1 if "error" in answer else 0

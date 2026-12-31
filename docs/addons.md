@@ -16,7 +16,7 @@ machines on Machines and Web on Phone & web (`off` under `everywhere` in `~/.con
 | Secrets | always on | `herdr-secret`, the masked card, Settings → Secrets | — |
 | Keyboard | always on | Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux), the keys list (Ctrl+Shift+?) | — |
 | Artifacts | yes | Agents' reports and draft screens beside the chat, `herdr-artifact` | No Artifacts button in the tab bar |
-| Dictation (its id is still `voice`) | yes | Speak instead of typing: the mic in a chat's box, Ctrl+Shift+D (ElevenLabs speech to text). Needs Chat | No mic button; its key does nothing |
+| Dictation (its id is still `voice`) | yes | Speak instead of typing: the mic in a chat's box, Ctrl+Shift+D. ElevenLabs speech to text, or on this computer in the window on a Mac ([dictation.md](dictation.md)). Needs Chat | No mic button; its key does nothing |
 | Reactions | yes | React to a message with an emoji. Needs Chat | No smiley on messages. Its switch, **Emoji reactions**, turns the agents' own off with it |
 | Task browser | yes | Each task's agent has its own browser (`herdr-browser`). You see it when the agent asks you in ("Open browser" under its question: a sign-in, a captcha), or from the task's menu while it runs ("Watch its browser"). Needs Tasks | Workers aren't given a browser |
 | Other machines | yes | Keeps herdr-task, its helpers and the role instructions the same on every connected machine, and maps their Assistants. Needs Tasks | Nothing is sent to other machines; the reach map stays on this machine and Find machines is off ([what Skepr contacts](install.md#what-skepr-contacts)) |

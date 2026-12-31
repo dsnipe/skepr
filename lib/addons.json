@@ -53,7 +53,7 @@
       "about": "Reports and pictures from agents, beside the chat.",
       "mods": ["artifacts", "task-artifacts"], "blocks": ["artifacts", "artifacts-list", "artifacts-view", "tasks-thread-artifacts"], "helpers": ["herdr-artifact"], "web": ["artifacts"] },
     { "id": "voice", "title": "Dictation", "switch": true, "needs": ["chat"],
-      "about": "Speak instead of typing. Needs an ElevenLabs key.",
+      "about": "Speak instead of typing: with an ElevenLabs key, or on this computer in the window on a Mac (the web app and a phone use ElevenLabs).",
       "keys": ["mod:chat ctrl-shift-d"], "web": ["dictation"] },
     { "id": "reactions", "title": "Reactions", "switch": true, "needs": ["chat"],
       "about": "React to an agent's message with an emoji. Off: no smiley button (agents' own reactions still show).",

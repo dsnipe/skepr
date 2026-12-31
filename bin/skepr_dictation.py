@@ -273,7 +273,9 @@ class Store:
             shutil.rmtree(self.folder, ignore_errors=True)
 
     def size(self):
-        return sum(os.path.getsize(p) for p in glob.glob(os.path.join(glob.escape(self.folder), "*")) if os.path.isfile(p))
+        """Bytes of what was downloaded (the record's files): not the progress file, not half a download."""
+        paths = [self.path(name) for name in self.record()]
+        return sum(os.path.getsize(p) for p in paths if os.path.isfile(p))
 
 
 CURL_WHY = {6: "the server's name wasn't found", 7: "the server couldn't be reached", 18: "the download broke off",
@@ -315,10 +317,24 @@ def _json(path):
     return data if isinstance(data, dict) else {}
 
 
+def herdr_app():
+    """herdr-app: on PATH, else where it is installed. A window opened from the Dock has only the system's folders."""
+    found = shutil.which("herdr-app")
+    if found:
+        return found
+    home = os.path.expanduser("~")
+    data = os.environ.get("XDG_DATA_HOME") or f"{home}/.local/share"
+    for folder in (f"{home}/.local/bin", f"{data}/herdr-app", f"{home}/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin"):
+        path = os.path.join(folder, "herdr-app")
+        if os.access(path, os.X_OK):
+            return path
+    return "herdr-app"
+
+
 def space_names():
     """The names of the spaces in this computer's window; [] with no window that can say."""
     try:
-        r = subprocess.run(["herdr-app", "ls"], stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
+        r = subprocess.run([herdr_app(), "ls"], stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
         spaces = json.loads(r.stdout.decode("utf-8")).get("spaces")
         return [x.get("name") for x in spaces or [] if isinstance(x, dict)]
     except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
@@ -358,7 +374,27 @@ def list_words(path):
         return [w for w in lines if w]
 
 
+def settings_words(path):
+    """The person's own words, from Settings > Dictation ("everywhere" > "dictation" > "words" in settings.json)."""
+    everywhere = _json(path).get("everywhere")
+    dictation = everywhere.get("dictation") if isinstance(everywhere, dict) else None
+    words = dictation.get("words") if isinstance(dictation, dict) else None
+    return [" ".join(w.split())[:40] for w in words if isinstance(w, str) and w.strip()][:100] if isinstance(words, list) else []
+
+
 # ---- one recording ------------------------------------------------------------------------------
+
+def pcm_of(audio):
+    """The samples of a WAV file (the window keeps its recording as one); anything else is the samples already."""
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return audio
+    at = 12
+    while at + 8 <= len(audio):
+        size = int.from_bytes(audio[at + 4:at + 8], "little")
+        if audio[at:at + 4] == b"data":
+            return audio[at + 8:at + 8 + size]
+        at += 8 + size + size % 2
+    return b""
 
 def time_limit(pcm):
     """Seconds the helper gets: far more than it needs (three minutes of speech take under 3 s on an M1)."""
