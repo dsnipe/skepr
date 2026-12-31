@@ -4,7 +4,7 @@
 > (how to make each picture again: [the last section](#how-the-pictures-are-made)).
 
 Skepr, developed from upstream 3.1.46, with the Projects add-on. You write what
-you want to a space's Assistant; it turns that into tasks; a separate agent does each task, in a git repository in its own copy of the code.
+you want to a space's Assistant; it turns that into tasks; a separate agent does each task, usually in its own copy of the code.
 By default **you only decide**: you answer questions, accept finished work and say when to install it.
 
 ![The web app: spaces on the left, an Assistant's chat in the middle, Tasks on the right with what waits on you](overview/main.png)

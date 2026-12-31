@@ -96,7 +96,7 @@ background service, shares the web app on your tailnet if Tailscale runs, and do
 ## Good to know
 
 - **The rules are guidance, not a sandbox.** Roles, reviews and project borders are instructions and hooks. An agent with a
-  shell can do what you can do, as far as its own CLI's permissions let it. pi never asks, and opencode by default allows
+  shell can do what you can do, as far as its own CLI's permissions let it. pi never asks for permission, and opencode by default allows
   [what its own config doesn't forbid](docs/pi-opencode.md).
 - **You accept every merge by default.** A setting can let Skepr merge on its own. Automations work with nobody watching,
   so turn them on with care.
