@@ -39,7 +39,8 @@ test("the web's keys are the window's: each one bound the same in Skepr's keys.j
   for (const [section, map] of Object.entries(WEB_KEYS))
     for (const [k, action] of Object.entries(map)) {
       // the call's key is in no keys.json: the chat binds it itself, only while Voice calls are on
-      if (action === "chat.call") { expect([k, chatSource.includes(`keystroke: "${k}", action: "chat_call"`), repoKeys[section]?.[k]]).toEqual([k, true, undefined]); continue; }
+      // (with its other keys, at init: the app refuses bind_keys while drawing)
+      if (action === "chat.call") { expect([k, chatSource.includes(`keys.push({ keystroke: "${k}", action: "chat_call", context: "chat_call" });\n      try { cx.bind_keys(keys); }`), repoKeys[section]?.[k]]).toEqual([k, true, undefined]); continue; }
       expect(repoKeys[section]?.[k] ?? (section === "global" ? herdr[k] : undefined)).toBe(action);
       if (!action.startsWith("tab.select:")) expect(NAMES[action.split(":")[0]]).toBeDefined();
     }

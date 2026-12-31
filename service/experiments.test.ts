@@ -21,7 +21,8 @@ mock.module("herdr", () => fakeHerdr({
   readTextFile: async (p: string) => files[p] ?? null, run: (...a: any[]) => { ran.push(a); }, props: () => given, theme: () => ({}), settings: () => ({}),
   writeTextFile: async (p: string, text: string, was?: string) => {
     if (p === refuse) throw new Error("read-only");
-    if (was !== undefined && was !== files[p]) throw new Error("changed since it was read");
+    // as the app's: the old text has to be named, and none (or null) means a new file
+    if ((was ?? null) !== (files[p] ?? null)) throw new Error("The file changed outside Herdr.");
     files[p] = text;
   },
 }));

@@ -98,10 +98,11 @@ export default class ModelMenu extends View {
   // The star: pinned to the top of its agent's list, or not any more, in the file the web reads too.
   pin(r, cx) {
     cx.spawn(async (cx) => {
-      const now = parsePicks(await readTextFile(picksPath()).catch(() => ""));
-      this.picks = withPin(now, pickKey(r.agent, r.id));
+      const had = await readTextFile(picksPath()).catch(() => null);
+      this.picks = withPin(parsePicks(had ?? ""), pickKey(r.agent, r.id));
       cx.notify();
-      await writeTextFile(picksPath(), JSON.stringify(this.picks, null, 2)).catch(() => null);
+      // "had": without it only a new file is written
+      await writeTextFile(picksPath(), JSON.stringify(this.picks, null, 2), had).catch(() => null);
     });
   }
 
@@ -147,8 +148,8 @@ export default class ModelMenu extends View {
     setShared("chat.restartreq", { pane: this.p.pane, at: Date.now(), pick: { agent: s.agent, model: s.model, effort: this.level(s), fast: s.fast, perm: s.perm } });
     // first among the recent ones, here and in the web's menu
     if (s.model) cx.spawn(async () => {
-      const now = parsePicks(await readTextFile(picksPath()).catch(() => ""));
-      await writeTextFile(picksPath(), JSON.stringify(withRecent(now, pickKey(s.agent, s.model)), null, 2)).catch(() => null);
+      const had = await readTextFile(picksPath()).catch(() => null);
+      await writeTextFile(picksPath(), JSON.stringify(withRecent(parsePicks(had ?? ""), pickKey(s.agent, s.model)), null, 2), had).catch(() => null);
     });
     closeOverlay(this.p.overlay);
   }

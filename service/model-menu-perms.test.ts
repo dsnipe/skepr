@@ -6,10 +6,16 @@ import { fakeHerdr } from "./fake-herdr";
 import { built, byId, dispatch, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
 let p: any;
+let picks: string | null = null; // the model picks' file
 const none = async () => ({ code: 1, stdout: "", stderr: "" });
 mock.module("herdr", () => fakeHerdr({
   props: () => p, theme: () => new Proxy({}, { get: () => "#000000" }), home: () => "/nonexistent-home", exec: none, hc: none,
-  readTextFile: async () => null, writeTextFile: async () => {}, setShared: () => {}, closeOverlay: () => {},
+  setShared: () => {}, closeOverlay: () => {},
+  // as the app's: the old text has to be named, and none (or null) means a new file
+  readTextFile: async () => picks, writeTextFile: async (_p: string, text: string, was?: string | null) => {
+    if ((was ?? null) !== picks) throw new Error("The file changed outside Herdr.");
+    picks = text;
+  },
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
@@ -60,4 +66,17 @@ test("a press on Permissions while it's open closes it (the click doesn't open i
   dispatch(byId("perms"), "on_mouse_down", cx);
   dispatch(byId("perms"), "on_click", cx);
   expect(m.permOpen).toBe(false);
+});
+
+test("a second pinned model is saved over the file that is there", async () => {
+  picks = null;
+  const m = opened(), jobs: Promise<unknown>[] = [];
+  const run: any = { ...cx, notify: () => {}, spawn: (f: any) => { jobs.push(f(run)); } };
+  m.pin({ agent: "claude", id: "opus" }, run);
+  await Promise.all(jobs);
+  const first = picks;
+  m.pin({ agent: "claude", id: "sonnet" }, run);
+  await Promise.all(jobs);
+  expect(picks).not.toBe(first);
+  expect(picks).toContain("sonnet");
 });

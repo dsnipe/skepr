@@ -250,12 +250,6 @@ function parts(text) {
 }
 
 let bound = false;
-let callKeyBound = false;
-function bindCallKey(cx) {
-  if (callKeyBound) return;
-  callKeyBound = true;
-  try { cx.bind_keys([{ keystroke: "ctrl-shift-space", action: "chat_call", context: "chat_call" }]); } catch {}
-}
 
 // What the voice opened, in a few words for its "Opened by voice" toast.
 function voiceOpened(nav) {
@@ -425,6 +419,9 @@ export default class Chat extends View {
           { keystroke: "up", action: "chat_recall_up", context: `chat_recall > ${ctx}` },
           { keystroke: "down", action: "chat_recall_down", context: `chat_recall > ${ctx}` });
       }
+      // Ctrl+Shift+Space, the call's key: the chat's own, not in keys.json. Its context "chat_call" is on the chat only
+      // while Voice calls are on (draw()), so off, the key stays Herdr's or another mod's. Bound here: not allowed in draw().
+      keys.push({ keystroke: "ctrl-shift-space", action: "chat_call", context: "chat_call" });
       try { cx.bind_keys(keys); } catch {}
     }
     // Asks from Claude's PermissionRequest hook (ask-hook.sh), oldest first: { id, req, words }.
@@ -4869,6 +4866,7 @@ export default class Chat extends View {
   // Why a call can't start (no key yet).
   callBar(t) {
     const wrap = (el) => div().flex_none().w_full().max_w(COLUMN + 28).mx_auto().px(14).pt(6).child(el);
+    if (!addonOn("calls")) this.callHelp = false; // switched off while its help showed
     if (this.callHelp) {
       return wrap(v_flex().px(12).py(10).gap(8).rounded(8).bg(t.surface).border_1().border_color(t.border)
         .child(h_flex().gap(8).items_center()
@@ -6061,12 +6059,8 @@ export default class Chat extends View {
       .on_mouse_up("left", () => { this.pressing = false; })
       // Files dropped anywhere on the chat go with the next message.
       .on_drop((e, cx) => { this.attachFiles(attach.paths(e.paths ?? []), cx); this.saveSoon(cx); this.box.focus(); cx.notify(); });
-    // Ctrl+Shift+Space, the call's key: the chat's own, bound only while Voice calls are on (not in keys.json, so
-    // that off, the key stays Herdr's or another mod's).
-    if (addonOn("calls")) {
-      bindCallKey(cx);
-      root.key_context("chat_call").on_action("chat_call", (_e, cx) => { this.toggleCall(cx); cx.stop_propagation(); cx.notify(); });
-    }
+    // The context Ctrl+Shift+Space is bound to (init()).
+    if (addonOn("calls")) root.key_context("chat_call").on_action("chat_call", (_e, cx) => { this.toggleCall(cx); cx.stop_propagation(); cx.notify(); });
 
     // Starting (or the new agent's log not there yet): the person's message shows at once.
     const starting = (this.phase === "starting" || (this.phase === "finding" && this.role && !this.path)) && this.pending.length > 0;

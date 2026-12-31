@@ -79,10 +79,11 @@ async function change(x, want) {
     const tree = JSON.parse(text ?? "null");
     if (!tree) return;
     let all = {};
-    try { all = JSON.parse((await readTextFile(kept)) ?? "{}") ?? {}; } catch {}
+    const had = await readTextFile(kept);
+    try { all = JSON.parse(had ?? "{}") ?? {}; } catch {}
     const was = all[block] ?? {}, now = follow(tree, x, want, was);
     const note = async () => {
-      if (JSON.stringify(now.seen) !== JSON.stringify(was)) await writeTextFile(kept, JSON.stringify({ ...all, [block]: now.seen }, null, 2));
+      if (JSON.stringify(now.seen) !== JSON.stringify(was)) await writeTextFile(kept, JSON.stringify({ ...all, [block]: now.seen }, null, 2), had); // (without "had" only a new file is written)
     };
     // where it was is written before it goes, and that it is in only once it is
     if (!want) await note();
