@@ -29,7 +29,7 @@ let value = input.value ?? "";
 const self = Object.assign(obj, {
   box: { value: () => value, set_value: (v) => { value = v; }, focus: () => {} },
   conv: { items: input.items }, asks: [], pending: [], files: [], queue: [], picked: [], pickedTasks: [], pickedSessions: [],
-  quote: null, recall: -1, suggestions: () => [], status: () => input.status,
+  quote: null, recall: -1, dict: { state: "idle" }, suggestions: () => [], status: () => input.status,
   deliver: (m) => out.delivered.push(m.text), hold: (m) => out.queued.push(m.text), saveSoon: () => {}, modelCommand: () => {},
 }, input.self ?? {});
 const cx = { timer: { after: () => {} }, notify: () => {} };
