@@ -479,6 +479,8 @@ function follow(chat: string, on: boolean) {
 /** the subagent whose own chat shows in its sheet (client.tsx SubagentSheet) */
 let sub: Job | null = null
 const subOpeners = new Set<() => void>()
+/** the chat of the subagent sheet that is open, if any */
+export const sheetChat = () => sub?.chat ?? null
 export function openSubagent(j: Job | null) {
   if (sub?.chat) follow(sub.chat, false)
   sub = j

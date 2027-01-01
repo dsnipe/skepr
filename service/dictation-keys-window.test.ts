@@ -173,7 +173,8 @@ describe("Enter while recording", () => {
     expect([talk.now.text, talk.saves]).toEqual(["typed and merge it.", 1]);
   });
 
-  test("closed after the chat followed a new lead, nothing heard: the old lead's draft, and no recording left", async () => {
+  test.each([["heard", "and merge it.", "typed and merge it."], ["nothing heard", "", "typed"]])("closed after the chat followed a new lead, %s: the old lead's draft, and no recording left", async (_n, words, draft) => {
+    said = words;
     const c = chat("typed");
     const talk: any = { key: "old", now: { text: "typed", files: [], quote: null }, copies: new Set(), put(d: any) { this.now = d; }, async save() {} };
     let dropped = 0;
@@ -185,7 +186,7 @@ describe("Enter while recording", () => {
     c.addr = null;
     await c.close(cx);
     await finish();
-    expect(talk.now.text).toBe("typed and merge it.");
+    expect(talk.now.text).toBe(draft);
     expect(dropped).toBe(1);
   });
 

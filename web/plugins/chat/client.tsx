@@ -7,7 +7,7 @@ import * as TW from '@core/chat-twin.js'
 const { typing: slashTyping, match: slashMatch } = SL as any
 import { openAccept } from '@client/screens/Accept.tsx'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentType, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openBrowser, openItem, openNeeds, openTask, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
+import { act, chatName, definePlugin, getDraft, getState, goChat, has, holdReload, openArtifact, openBrowser, openItem, openNeeds, onState, openTask, registry, setDraft, setOutbox, setUI, taskOf, useDraft, useSnap, useStore, useUI, type UI } from '@client/kernel.ts'
 import { anchorOf, keyOf, partsOf, placesOf, priorOf, reasonOf, SEND_TIMEOUT, type Outgoing } from '@client/outbox.ts'
 import { dropFiles, keepFile, keptFile, postFile, retrying, sweepFiles } from '@client/uploads.ts'
 import { AlertIcon, BackIcon, CameraIcon, CheckIcon, CopyIcon, Count, DeleteIcon, dimmed, Dot, DownIcon, DownloadIcon, Empty, field, FileIcon, ic, IconButton, KeyIcon, LinkButton, LiveWave, MachineIcon, Menu, MenuItem, MenuSeparator, MenuSetting, MicIcon, ModeIcon, MoreIcon, NextIcon, PageIcon, PlanIcon, PlusIcon, Primary, QuestionIcon, ReplyIcon, RestartIcon, roundBtn, SearchIcon, SecretField, Sent, SmileIcon, Tab, Tabs, TextBox, UpIcon, useElapsed, XIcon } from '@client/ui.tsx'
@@ -29,7 +29,7 @@ import { Markdown, MarkdownWords } from './markdown.tsx'
 import { answeredBy, cancelReply, canReply, isArtifact, jumpTo, startReply } from './reply.ts'
 import { typing, working } from './typing.ts'
 import { enterPlan, ghostOf, suggestionOf, suggestionsOn } from './suggest.ts'
-import { JobsSheet, JobsTag, NeedsYou, openSubagent, TurnLine, useSubagent, WorkingLine } from './activity.tsx'
+import { JobsSheet, JobsTag, NeedsYou, openSubagent, sheetChat, TurnLine, useSubagent, WorkingLine } from './activity.tsx'
 import { ClockIcon } from '@heroicons/react/16/solid'
 import { AskedRow, Band, BriefRow, Chips, EndedRow, ErrorRow, NoteRow, Notice, HeadRow, ImagesLine, NewsRow, onTerminal, PilotRow, PublishingRow, questionsBelow, ReplyLine, Thumbs, WORDS } from './rows.tsx'
 import { AgentLine, openModelMenu, openRestart, RestartSheet } from '@client/restart.tsx'
@@ -2629,10 +2629,16 @@ let dictation: Dictation | null = null
 /** a chat's own send, while its box is on screen: dictation's Enter sends by it */
 const senders = new Map<string, (words: string, hold: boolean) => void>()
 /** Enter's wish while recording or writing: what went with the box and where the person was, then */
-let dictSend: { hold: boolean; text: string; files: unknown; reply: unknown; at: string } | null = null
+type DictSend = { hold: boolean; text: string; files: unknown; reply: unknown; at: string; left: boolean; off: () => void }
+let dictSend: DictSend | null = null
+const dropSend = () => {
+  dictSend?.off()
+  dictSend = null
+}
 const screenOf = () => {
   const u = getState().ui
-  return JSON.stringify([u.place, u.term, u.task, u.plan, u.split, u.subs, u.peek])
+  // only what moves the person: not the split's widths, nor which helpers' chats are followed
+  return JSON.stringify([u.place, u.term, u.task, u.plan, u.split?.panes, u.split?.pane, sheetChat(), u.peek])
 }
 /** the screen as the recording began: its chat has the keyboard until the person goes elsewhere on it */
 let dictFrom = ''
@@ -2646,7 +2652,12 @@ const dictAt = (chatKey: string) => {
 export function sendDictation(hold: boolean) {
   const chatKey = getState().ui.dict
   if (!dictation || !chatKey || !dictHasKeys(chatKey)) return
-  dictSend ??= { hold, ...dictAt(chatKey) }
+  if (!dictSend) {
+    const want: DictSend = { hold, ...dictAt(chatKey), left: false, off: () => {} }
+    dictSend = want
+    // gone elsewhere meanwhile, even if back by the time the words land: not sent
+    want.off = onState(() => { if (screenOf() !== want.at || (getState().ui.focus ?? chatKey) !== chatKey) want.left = true })
+  }
   finishDictation()
 }
 
@@ -2673,17 +2684,16 @@ export function toggleDictation(chatKey: string) {
   // the box records instead of taking typing, so the keyboard goes down
   ;(document.activeElement as HTMLElement | null)?.blur?.()
   setUI({ dict: chatKey, dictStarted: Date.now(), dictDone: false, dictDoneAt: 0, dictError: null, focus: null, plus: null })
-  dictSend = null
+  dropSend()
   dictFrom = screenOf()
   dictation = dictate((said) => {
     dictation = null
     const want = dictSend
-    dictSend = null
+    dropSend()
     if (getState().ui.dict !== chatKey) return
     // sent only if the person neither went elsewhere nor changed what goes with it meanwhile
     const here = dictAt(chatKey)
-    const untouched = !!want && want.text === here.text && want.files === here.files && want.reply === here.reply && want.at === here.at
-      && (getState().ui.focus ?? chatKey) === chatKey
+    const untouched = !!want && !want.left && want.text === here.text && want.files === here.files && want.reply === here.reply
     let filled: string | null = null
     const now = getDraft(chatKey) ?? ''
     const [from, to] = at && at[1] <= now.length ? at : [now.length, now.length]
@@ -2738,7 +2748,7 @@ export function finishDictation() {
 export function cancelDictation() {
   const d = dictation
   dictation = null
-  dictSend = null
+  dropSend()
   setUI({ dict: null, dictDone: false })
   d?.cancel()
 }
