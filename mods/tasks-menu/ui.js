@@ -217,10 +217,9 @@ export function toast(n) {
   const words = (x) => x.key ?? JSON.stringify([x.title, x.body ?? "", x.level, x.action ?? null]);
   const mine = words({ ...n, level });
   const list = shared(TOASTS) ?? [];
-  const same = list.find((x) => words(x) === mine);
-  const kept = list.filter((x) => x !== same && at - x.at < 120000).slice(-4);
-  setShared(TOASTS, [...kept, { ...n, level, id: same?.id ?? id, at }]);
-  return same?.id ?? id;
+  const kept = list.filter((x) => words(x) !== mine && at - x.at < 120000).slice(-4);
+  setShared(TOASTS, [...kept, { ...n, level, id, at }]);
+  return id;
 }
 
 // A toast about how things are (not about something that happened) goes once that is no longer so.

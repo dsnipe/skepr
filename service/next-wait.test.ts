@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, mock, setSystemTime, test } from "bun:te
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
-let kept: Record<string, any> = {}, ran: any[] = [], reads = 0, digest = 0, groups: any[] = [], now = Date.parse("2027-01-01T10:00:00Z");
+let kept: Record<string, any> = {}, ran: any[] = [], reads = 0, digest = 0, hung = false, groups: any[] = [], now = Date.parse("2027-01-01T10:00:00Z");
 mock.module("herdr", () => fakeHerdr({
   agents: () => [], panes: () => [], terminals: () => [], spaces: () => [], machines: () => [],
   appHome: () => "/nonexistent-app", home: () => "/nonexistent-home", settings: () => ({}), focused: () => ({ pane: "p1" }),
@@ -15,6 +15,7 @@ mock.module("herdr", () => fakeHerdr({
   exec: async (cmd: string, args: string[] = []) => {
     if (cmd === "python3" && args[1]?.startsWith("# herdr-list-all")) {
       reads++;
+      if (hung) return new Promise<never>(() => {});
       return { code: 0, stdout: `${Date.now()} ${Date.now()} d${++digest}\n${JSON.stringify(groups)}`, stderr: "" };
     }
     return { code: 0, stdout: args.includes("auto") ? "[]" : "", stderr: "" };
@@ -41,7 +42,7 @@ const ready = [{ folder: "/shop-site", name: "shop-site", tasks: [{ id: 1, ref: 
 beforeEach(() => {
   // past the last look, so each test reads for itself
   setSystemTime(new Date(now += 60000));
-  kept = {}; ran = []; reads = 0; groups = []; turns = [];
+  kept = {}; ran = []; reads = 0; hung = false; groups = []; turns = [];
 });
 afterEach(() => setSystemTime());
 
@@ -82,4 +83,25 @@ test("a wait already listed opens at once, with no read, and takes an old toast 
   expect(ran).toEqual(["layout.select", "layout.show"]);
   expect(titles()).toEqual([]);
   expect(reads).toBe(0);
+});
+
+test("a press while it still looks starts no second read and no second toast", async () => {
+  nextWait(cx);
+  nextWait(cx);
+  await settle();
+  expect(titles()).toEqual(["Nothing waits on you"]);
+  expect(reads).toBe(1);
+});
+
+test("a read that doesn't end is not what a later press goes by", async () => {
+  hung = true;
+  await press();
+  for (let i = 0; i < 30; i++) await settle(); // the 3 s it waits for the read
+  expect(titles()).toEqual(["Nothing waits on you"]);
+  setSystemTime(new Date(now += 30000));
+  hung = false;
+  groups = ready;
+  await press();
+  expect(ran).toEqual(["layout.select", "layout.show"]);
+  expect(titles()).toEqual([]);
 });

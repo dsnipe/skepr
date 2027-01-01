@@ -265,11 +265,12 @@ function readTasks(after = 0) {
 // A read of the lists that starts now, for the next-wait key before it says nothing waits: one under way may have
 // started before what is looked for. Asked again while it runs, or just after, it is the same one: presses in a row
 // start no program each.
-const LOOK_KEPT = 2000;
+// One still out after LOOK_YOUNG (a slow machine's) began too long ago to answer for what waits now.
+const LOOK_KEPT = 2000, LOOK_YOUNG = 3000;
 let look = null, lookAt = 0, lookEnded = 0;
 export function lookAgain() {
   const now = Date.now();
-  if (look && (lookEnded ? now - lookEnded < LOOK_KEPT : now - lookAt < READ_LIMIT)) return look;
+  if (look && (lookEnded ? now - lookEnded < LOOK_KEPT : now - lookAt < LOOK_YOUNG)) return look;
   lookAt = now;
   lookEnded = 0;
   tasksOnce.drop();
