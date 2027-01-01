@@ -53,7 +53,7 @@ With either engine, while a recording runs in the chat that has the keyboard (th
   the box; Enter sends what is typed meanwhile, as ever.
 - A chat closed while it writes (another task picked in its dialog) gets the words in its box when you open it again.
 - Nothing is sent when nothing was recognised, something failed or you cancelled, and what you typed stays. Nor when you
-  went to another chat or changed the box meanwhile: the words then go into that box for you to send.
+  are in another chat as the words arrive, or changed the box meanwhile: the words then go into that box for you to send.
 - Shift+Enter, an open `/` or `@` list and an input method that is composing keep their keys.
 - The web app has the same keys on a keyboard; on a phone nothing changes.
 
