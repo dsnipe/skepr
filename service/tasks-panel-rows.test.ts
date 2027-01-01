@@ -1,6 +1,6 @@
 // SF-294: the Tasks panel draws a bounded number of rows in every view, so a render with hundreds of tasks ends before
 // Herdr stops it. Rows built are counted, never milliseconds. No window runs here.
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 import { unhurried } from "../test/limit";
@@ -39,6 +39,9 @@ const cx: any = new Proxy({ spawn: () => {}, notify: () => { redraws++; }, timer
 // five spaces of 60 tasks: 2 working, 2 ready, 1 waiting on the person, 8 queued, 3 To do, 44 done (a third archived)
 const automations = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, title: `Automation ${i + 1}`, space: "sp0" }));
 const SPACES = 5, PER = 60;
+// a fixed noon: after midnight, "done an hour ago" would not be done today
+setSystemTime(new Date(2026, 5, 17, 12));
+afterAll(() => { setSystemTime(); });
 const now = Date.now(), ago = (m: number) => now - m * 60000;
 const stateOf = (n: number) => n <= 2 || n === 5 ? "running" : n <= 4 ? "ready" : n <= 13 ? "queued" : n <= 16 ? "todo" : "done";
 function world(withAutomations = false) {
