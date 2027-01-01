@@ -207,6 +207,39 @@ read it answers), reads linked issues when the board counter moves (and every 5 
 project's issue list says it changed), answers what waits on a send-back's comment, and sends the outbox.
 Another machine's repo is read and written over `herdr-task --on`. No webhooks: they cannot reach a laptop.
 
+**A board that can't be read.** A server answers "not found" for a deleted card and also for a project this sign-in
+may no longer read. So a "not found" is checked by reading the project itself. It reads: the card is gone, and a write
+to it is dropped. It doesn't: nothing of that project is dropped, moved or concluded, its goals and links stay, the
+writes wait, and the footer and `planner status` say so in one note. They go out when the board is back. For a
+project removed for good, `planner project remove` stops mirroring it (its waiting writes go with it).
+
 `herdr-task planner status [--json]` shows health, last sync, the outbox, each project and a delegation that could
 not be added; `herdr-task show` a
 task's issue key and URL, as the web app does. State: `.planner.json` in the task store.
+
+## For adapter authors
+
+An adapter is a `Planner` subclass (`planner/__init__.py` has the plain dicts it speaks), listed in `config.SERVICES`.
+It must read a project's columns, its change marks and its cards (`project`, `marks`, `fetch`, `find`, `find_created`,
+`issues`, `changed`), create and move a card, and give a card's and a board's address. Errors are `PlannerError` with
+a kind: `offline`, `auth`, `missing` or `refused`. Answer `missing` for "not found" from any call, `project` included:
+the link tells a lost board from a deleted card by it, so never turn one into an empty list.
+
+Everything else it declares, and the link asks before it uses it. itsaplan has all but `one_list`.
+
+| Declare | It means | Without it |
+|---|---|---|
+| `needs_url` | a server address (`planner connect --url`) | `connect` needs none |
+| `secrets`, `secrets_note` | keys kept in the Keychain as `<planner>-<name>`, required or not | none is asked for |
+| `split_key`, `key_example` | how a card's key is typed (`MKT-4` by default; `#12`) | |
+| `"queue"` in `can` | `claim`, `acknowledge`, `delegator`: work handed to Skepr | no delegations |
+| `"history"` | `history` says who moved a card | every step from the board is a question, a start and a send-back too |
+| `"member"` | a member of its own, by which Skepr knows its own moves | the same |
+| `"comments"` | `comment`, and the people's comments in `history` | nothing is written on cards; a send-back asks what to change |
+| `"goals"` | `groups`, `set_group`, `group_url` | goals stay on the tasks |
+| `"make_goals"` | `create_group` | only goals already there are set; the task says when one is not |
+| `"one_list"` | `cards`: a project's cards, each whole, in one request | one request per linked card |
+
+The question for a start is answered like the others: on the card in Waits on you, or `herdr-task plan SF-41
+--confirm` / `--keep`. A move that is no step is moved back either way. The tests' `test/fake_poor_planner.py` is the
+smallest one: it declares only `one_list`.

@@ -97,7 +97,7 @@ def secret(service, what):
 
 
 def how_to_store(service):
-    return "\n".join(f"security add-generic-password -U -s {KEYCHAIN} -a {service}-{what} -w" for what in ("api-key", "basic-auth"))
+    return "\n".join(f"security add-generic-password -U -s {KEYCHAIN} -a {service}-{what} -w" for what, _ in SERVICES[service].secrets)
 
 
 SERVICES = {"itsaplan": Itsaplan}
@@ -113,13 +113,15 @@ def open_planner(service, c) -> Planner:
     if not make:
         raise PlannerError(f"No planner adapter for {service!r} (there is: {names()}).", "refused")
     url = (c.get(service) or {}).get("url")
-    if not url:
+    if make.needs_url and not url:
         raise PlannerError(f"{service} has no URL: herdr-task planner connect {service} --url https://host", "refused")
-    key = secret(service, "api-key")
-    if not key:
-        raise PlannerError(f"No {service}-api-key in the Keychain on this machine. Store it (the value is typed at its prompt):\n"
-                           + how_to_store(service), "auth")
-    return make(url, key, secret(service, "basic-auth"))
+    values = []
+    for what, required in make.secrets:
+        values.append(secret(service, what))
+        if required and not values[-1]:
+            raise PlannerError(f"No {service}-{what} in the Keychain on this machine. Store it (the value is typed at its prompt):\n"
+                               + how_to_store(service), "auth")
+    return make(*([url] if make.needs_url else []), *values)
 
 
 def write(change):

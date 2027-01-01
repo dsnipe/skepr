@@ -8,7 +8,7 @@ import functools
 import json
 import socket
 
-from . import Planner, PlannerError
+from . import ABILITIES, Planner, PlannerError
 
 PRIORITIES = ("urgent", "high", "medium", "low")
 TIMEOUT = 10
@@ -52,6 +52,10 @@ def shaped(fn):
 
 class Itsaplan(Planner):
     name = "itsaplan"
+    can = ABILITIES - {"one_list"}  # its lists are light: a linked issue is read on its own
+    needs_url = True
+    secrets = (("api-key", True), ("basic-auth", False))
+    secrets_note = "basic-auth is user:password. "
 
     def __init__(self, url, api_key, basic="", timeout=TIMEOUT):
         self.root = check_url(url)

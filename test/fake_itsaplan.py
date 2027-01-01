@@ -60,6 +60,7 @@ class Fake:
         self.labels = []       # the project's labels, as GET projects/{key} lists them
         self.no_feed = False   # the history can't be read
         self.down = False      # every request fails with a 503
+        self.gone = set()      # project keys this key may not read now (or removed): all of theirs answers 404
         self.lose = []         # (method, route): done, but answered with a 500, once each
         self.refuse = []       # (method, route): answered with a 409, each time
         self.redirect = None
@@ -217,7 +218,17 @@ class Fake:
             return send(500)
         send(code, data)
 
+    def unseen(self, route, parts):
+        if route.startswith("projects/"):
+            return parts[1] in self.gone
+        if route.startswith("issues/{id}"):
+            i = self.issues.get(int(parts[1]))
+            return bool(i) and any(self.projects[k]["id"] == i["projectId"] for k in self.gone)
+        return False
+
     def route(self, method, route, parts, query, body):
+        if self.unseen(route, parts):
+            return 404, {"error": "Not found"}
         if route == "projects/{key}":
             p = self.projects.get(parts[1])
             if not p:

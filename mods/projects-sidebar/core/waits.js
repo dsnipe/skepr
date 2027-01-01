@@ -75,7 +75,7 @@ const CHIP_MAX = 60;
 const CHIP_WHOLE = 30;      // what a chip in the side column shows uncut
 // What a board row's card offers, by what the move asked (task.planner.ask.kind): the yes (null: a send-back's words go
 // in its box instead) and the no, which puts the card back.
-const BOARD = { accept: ["Accept", "Keep in review"], cancel: ["Cancel task", "Keep"], reopen: ["Reopen", "Keep done"],
+const BOARD = { start: ["Start", "Keep"], accept: ["Accept", "Keep in review"], cancel: ["Cancel task", "Keep"], reopen: ["Reopen", "Keep done"],
   stop: ["Stop and move to To do", "Keep working"], sendback: [null, "Keep in review"] };
 export function boardSays(ask) {
   const [yes, no] = BOARD[ask?.kind] ?? [];
