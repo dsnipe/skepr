@@ -30,6 +30,8 @@ type Evidence = {
   /** its new and changed Markdown files, to read right in the card (SHEP-273); only: it changed nothing else */
   docs?: { count: number; only: boolean; list: { path: string; new: boolean; text: string; cut: boolean }[] } | null
   checks?: { state: 'passed' | 'failed' | 'running' | 'none' | 'unknown'; text: string }
+  /** comments on its pull request by people not known to be able to push there: who and where, never the words (SF-320) */
+  outside?: { count: number; more: boolean; who: string[]; writers: number; url: string } | null
   /** Accept merges its branch first (it has work to merge): the button says "Accept and merge" */
   merges?: boolean
 }
@@ -161,6 +163,25 @@ function ArtifactRow({ a }: { a: { id: string; title: string } }) {
   )
 }
 
+// Comments by people not known to be able to push there: who, the newest on GitHub, and that the agent wasn't given them
+function Outside({ o }: { o: NonNullable<Evidence['outside']> }) {
+  const url = A.outsideUrl(o)
+  const row = 'flex min-h-9 w-full items-center gap-2 rounded-[var(--row-radius)] bg-well px-2.5 py-1.5 text-left shadow-soft phone:min-h-11'
+  const line = <span className="min-w-0 flex-1 break-words">{A.outsideLine(o)}</span>
+  return (
+    <>
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" className={clsx(row, 'press-dim hover:bg-hover')}>
+          {line}
+          <span className="shrink-0 text-xs text-fg3">{A.ACCEPT.open}</span>
+          <OpenIcon className="size-3.5 shrink-0 text-fg3" />
+        </a>
+      ) : <p className={row}>{line}</p>}
+      <p className="text-xs text-fg3">{A.ACCEPT.outsideNote}</p>
+    </>
+  )
+}
+
 export function AcceptCard() {
   const task = useOpen()
   const named = useStore((s) => (task && s.snap ? taskOf(s.snap, task)?.name : undefined))
@@ -222,6 +243,7 @@ export function AcceptCard() {
           <span className={clsx(!e.checks || e.checks.state === 'none' ? 'text-fg3' : '')}>{e.checks?.text ?? A.ACCEPT.noChecks}</span>
         </p>
       </Section>
+      {e.outside ? <Section label={A.ACCEPT.outside}><Outside o={e.outside} /></Section> : null}
       {proofArt ? null : (
         <Section label={A.ACCEPT.proof}>
           {e.proof ? <ArtifactRow a={e.proof} /> : <p className="text-fg3">{A.ACCEPT.noProof}</p>}

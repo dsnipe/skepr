@@ -9,6 +9,7 @@ import re
 from .base import Fail, git, WHERE
 from .github import BAD, CANT_READ_CHECKS, PENDING, pr_view
 from . import nomachine
+from .ghwriters import outside
 from .store import left, lists_of, project_id, read_list, slot_names, slug_of
 
 ARTIFACTS = WHERE.path("artifacts")
@@ -165,10 +166,12 @@ def checks_of(t):
 def evidence(s, t):
     """What an Accept card shows: {summary, details, commits: {count, list}, diff: {files, added, removed,
     list} or None, docs (its Markdown files to read: docs_of) or None, git (False: not a git folder), scope, checks,
-    proof, artifacts (its others), merges (Accept merges its branch first: an open pull request or commits past its
+    proof, outside (comments on its pull request by people not known to be able to push: who and where, never the words) or
+    None, artifacts (its others), merges (Accept merges its branch first: an open pull request or commits past its
     base; the button says so)}."""
     main, out = s.loc["folder"], {"summary": t.get("summary"), "details": t.get("details"), "proof": t.get("proof") or find_proof(s, t)}
     out["artifacts"] = task_artifacts(s, t, out["proof"])
+    out["outside"] = outside(t)
     commits, files, changed, rev = [], {}, {}, None
     fmt = "--format=%h%x09%s"
     if s.loc["kind"] != "repo":

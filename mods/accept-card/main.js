@@ -2,7 +2,8 @@
 // panel's row, the task chat's header, the Assistant chat's live row) opens this dialog first.
 // Props { ref, folder, machine?, title? }. It reads `herdr-task show --evidence` (from Git,
 // GitHub and the task's artifacts, never the agent's own words but its summary and details): the
-// short summary first, then small sections: Changes (commits, files), Checks, Proof (opens its
+// short summary first, then small sections: Changes (commits, files), Checks, Comments
+// (only when people not known to be able to push wrote on its pull request), Proof (opens its
 // proof artifact in a modal of a fitting size over this card: the artifact viewer's toolbar,
 // mods/chat-image's bar, over the artifact's mod) and a folded Details with the agent's long
 // text, as short markdown bullets. Above Changes, Documents (SHEP-273, #1150): its new and changed
@@ -21,7 +22,7 @@ import { appHome, closeOverlay, exec, notify, openOverlay, props, shared, setSha
 import { note } from "./usage.js";
 import { dialogFooter, green, red, amber, H, RADIUS, TEXT } from "./ui.js";
 // The card's words, the summary cut and the details as bullets: core/accept.js, shared with the web app's card.
-import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, commitsLine, filesLine, moreLine, proofTitle, whereNow } from "./core/accept.js";
+import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, commitsLine, filesLine, moreLine, outsideLine, outsideUrl, proofTitle, whereNow } from "./core/accept.js";
 import { detach, settle } from "./core/pending.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
@@ -286,6 +287,21 @@ export default class AcceptCard extends View {
       .child(div().text_color(c.state === "none" ? t.muted : t.foreground).child(c.text));
   }
 
+  // Comments on its pull request by people not known to be able to push (SF-320): who, and a row that opens the newest on GitHub.
+  outside(t, o) {
+    const url = outsideUrl(o);
+    return v_flex().w_full().gap(6)
+      .child(h_flex().id("open-outside").w_full().h(32).px(10).gap(8).items_center().rounded(RADIUS.card)
+        .border_1().border_color(t.border).bg(t.surface)
+        .when(Boolean(url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(url); }))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(outsideLine(o)))
+        .when(Boolean(url), (el) => el
+          .child(div().flex_none().text_size(TEXT.label).text_color(t.muted).child(ACCEPT.open))
+          .child(svg("mods/chat-image/external-link.svg").size(13).flex_none().text_color(t.muted))))
+      .child(div().text_size(12).text_color(t.dim).child(ACCEPT.outsideNote));
+  }
+
   // Proof: a row that looks pressable, opening the artifact in a modal.
   proof(t, e) {
     if (!e.proof) return div().text_color(t.muted).child(ACCEPT.noProof);
@@ -354,6 +370,7 @@ export default class AcceptCard extends View {
         .when(Boolean(e.docs?.list?.length), (el) => el.child(this.section(t, ACCEPT.documents, this.documents(t, e))))
         .child(this.section(t, ACCEPT.changes, this.changes(t, e)))
         .child(this.section(t, ACCEPT.checks, this.checks(t, e)))
+        .when(Boolean(e.outside), (el) => el.child(this.section(t, ACCEPT.outside, this.outside(t, e.outside))))
         .child(this.section(t, ACCEPT.proof, this.proof(t, e)))
         .when(Boolean(e.artifacts?.length), (el) => el.child(this.section(t, ACCEPT.artifacts, this.artifacts(t, e))))
         .when(Boolean(w.details), (el) => el.child(this.detailsSection(t, w.details)));

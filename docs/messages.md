@@ -165,6 +165,32 @@ looks like you. In a Codex chat you opened, so can a text that an agent gave it 
 A `reply` without `--persons-words`, from anyone else, or to a task on another machine, arrives as that session's message and is
 not your answer. Details: [answering from the command line](waits.md#answering-from-the-command-line).
 
+## Words from GitHub
+
+While a task is Ready, its agent hears what GitHub says about its pull request, once and only while it rests: a failed check with
+the end of its log, a conflict, a review or comment with words. In a public repository anybody can write a comment, so what a comment is worth
+depends on who wrote it:
+
+| Who wrote it | What the agent gets |
+|---|---|
+| Someone who may push to the repository (you, and the account your agents use) | the words; a clear wish that fits the brief it does |
+| An app the repository installed (a check or review bot) | the words, marked as an app's: findings to check against the code, never orders |
+| Anybody else, a collaborator who can only read too, or when GitHub can't say | no words and no wake-up. When other news goes to it, one line says that there were such comments, with a link |
+
+- **You see the last kind** on the Accept card, under **Comments**: how many, who wrote, and the newest on GitHub, also those written
+  while the agent worked or after it ended (then looked for every 10 minutes while the task is Ready). `herdr-task show` says
+  the same. If one is right, tell the agent in its chat. A task that merges by itself doesn't wait for you to look.
+- **Who may push** is GitHub's own permission on the repository (write, maintain or admin), not the word beside a name. Skepr asks once for each writer
+  and keeps the answer for an hour. When GitHub doesn't answer, it asks twice more; until then the comment counts as the last kind.
+- **An app** is told by the kind of account GitHub gives it, which nobody can sign up for. A bot that runs on an ordinary account
+  counts as a person: it needs write access to be heard. An app that answers or quotes strangers can carry their words, and a comment of
+  its own wakes the agent; that is why an app's words are only findings.
+- Names, titles and log lines are passed on as output that asks for nothing. Every line of a longer text is marked as quoted, and `<` and `>` are
+  replaced, so nothing in it can end Skepr's message or pass for one. The same holds for a red base branch's news to the Assistant, and for
+  the titles of open issues it is shown before it files [feedback](settings.md).
+
+This decides what Skepr hands over. An agent can still open a web page or run `gh` itself; it is told not to read such comments there.
+
 ## What is refused, and what to do
 
 **By `herdr-task`, always:**

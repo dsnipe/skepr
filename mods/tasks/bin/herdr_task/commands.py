@@ -27,6 +27,7 @@ from .sessions import refresh_sessions
 from .github import (checks_stuck, already_merged, checks_missing, github_unreachable, pr_for_branch, checks_since, drop_branch, expected_checks, finish, gh, github, merged_here, needs_approval, note_checks, own_work, pr_adopt, pr_open,
                      merge_checks, pr_pending, pr_problem, pr_view, queue_refusal, remote_of, update_main, watch_main)
 from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
+from .ghwriters import outside
 from . import nomachine
 from .launch import (
     attempt, base_ref, brief, caller_labels, caller_space, caller_who, changed, current_base, default_space, folder_for, handoff, launch, name_tabs,
@@ -488,6 +489,10 @@ def cmd_show(args):
         text.append(f"for AGENTS.md: {v['agents_md']}")
     if v.get("pr"):
         text.append(f"pull request: #{v['pr']['number']} {v['pr']['url']}")
+        left = outside(t)
+        if left:
+            text.append(f"comments left out: {left['count']}{' or more' if left['more'] else ''} by people not known to be able to push "
+                        f"({', '.join(left['who'])}{' and others' if left['writers'] > 3 else ''}; the newest: {left['url']}). Only the person decides on them.")
     if v.get("why") and v["status"] == "needs":
         text.append(f"needs the person: {v['why']}")
     open_waits = [w for w in v.get("waits") or [] if w["kind"] != "ready"]
