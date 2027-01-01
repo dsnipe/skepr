@@ -35,6 +35,7 @@ export class Dictation {
     this.error = null;
     this.run = null;
     this.n = 0; // this recording's number: a cancelled one's late answer is dropped
+    this.retrying = false; // the writing is Try again's
     this.took = null; // the last Done to words: { how: "live" | "upload" | "local", ms }
     this.local = null; // this recording's languages when this computer writes it down, else null
     this.kept = null; // a recording this computer couldn't write down: { file, langs, kind, why }
@@ -51,6 +52,7 @@ export class Dictation {
     this.local = langs;
     this.error = null;
     this.state = "recording";
+    this.retrying = false;
     this.n = Date.now();
     this.started = Date.now();
     this.doneAt = 0;
@@ -134,6 +136,7 @@ export class Dictation {
     const { file } = this.kept;
     this.kept = null;
     this.state = "writing";
+    this.retrying = true;
     this.doneAt = Date.now();
     this.n = Date.now();
     const n = this.n, mine = () => this.n === n && this.state === "writing";

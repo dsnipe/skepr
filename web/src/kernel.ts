@@ -531,6 +531,9 @@ function lastPlace(): string | null {
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
+/** hear every change of the state until the returned function is called */
+export const onState = (l: () => void) => subscribe(l)
+
 export function getState() {
   return state
 }

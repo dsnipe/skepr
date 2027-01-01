@@ -234,7 +234,7 @@ class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):
         # from another mod, dictation ending, files picked
         for line in ('if (c === "focus") { this.takeBox(cx);', "this.takeBox(cx, () =>"):
             self.assertIn(line, SRC)
-        self.assertEqual(SRC.count("this.takeBox(cx);"), 4)  # the file's words, "focus", another mod's words, a card that went
+        self.assertEqual(SRC.count("this.takeBox(cx);"), 5)  # the file's words, "focus", another mod's words, a card that went, a recording begun
         self.assertEqual(SRC.count("this.takeBox(cx, undefined, moved);"), 2)  # dictation, files picked: from the press
         for target in ("this.callFocus", "this.secretCards"):
             self.assertIn("takeKeys(cx, %s," % target, SRC)

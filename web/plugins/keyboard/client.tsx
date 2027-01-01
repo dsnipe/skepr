@@ -12,14 +12,16 @@ import { ic, SearchIcon } from '@client/ui.tsx'
 import { Sheet, SheetClose } from '@client/Stack.tsx'
 import * as K from '@core/keys.js'
 
-const { grouped, flatKeys, keyFound, KEYBINDS, WEB_KEYS } = K as any
+const { grouped, flatKeys, keyFound, panelKeys, KEYBINDS, WEB_KEYS, DICTATING } = K as any
 const apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 
 /** the Keybinds list, as the window's dialog groups and names it: [{ group, rows: [{ name, keys }] }] */
 export function webKeys(off: string[] = [], calls = has('voice')): { group: string; rows: { name: string; keys: string[] }[] }[] {
   // the call's key only while Voice calls are on (its plugin is 'voice'), dictation's while Dictation is
   const list = flatKeys(WEB_KEYS).filter((k: { action: string }) => (k.action !== 'chat.call' || calls) && (k.action !== 'chat.dictate' || !off.includes('dictation')))
-  return grouped(list, { layout: 'skepr', mac: apple })
+  // and dictation's keys while it records, as the window's list has them
+  const recording = off.includes('dictation') ? [] : panelKeys((id: string) => id === 'voice', apple).filter((g: { group: string }) => g.group === DICTATING)
+  return [...grouped(list, { layout: 'skepr', mac: apple }), ...recording]
 }
 
 /* the Keybinds dialog (the window's mods/keybinds): open or not, on this page */

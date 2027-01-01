@@ -28,6 +28,7 @@ linked machines with the rest of Settings.
   waits for **Download**. When no helper is published for this computer it says so instead (see
   [Publishing](#publishing-the-helper)).
 - **Recording** looks as before: Cancel and Done. The words land at Done, not while you speak.
+  [Its keys](#finishing-a-recording).
 - **When it fails**, the card says which: *Nothing recognised. Check your languages in Settings.*, a failed download, or
   the helper not working. The recording is kept until you press **Try again**, **Discard** it, or record another. Try again stays on this
   computer, also if you have picked ElevenLabs meanwhile.
@@ -36,6 +37,25 @@ linked machines with the rest of Settings.
 - **Nothing leaves the machine.** The recorder opens no socket, no key is read, and the helper has no network code.
   `test/test_dictation_files.py` and `service/dictation-local.test.ts` run both with every way out watched, and
   `asr/check.py` runs the real helper with macOS refusing all network.
+
+## Finishing a recording
+
+With either engine, while a recording runs in the chat that has the keyboard (the row says so when it has room):
+
+| Key | What it does |
+|---|---|
+| Enter | Finishes it, writes it down and sends it at once, with what was already typed, as one message. Ctrl+Enter holds it until the agent is free, as when typed. |
+| Ctrl+Shift+D, the check mark | Finishes it and leaves the words in the box, to edit. |
+| Esc, the red X | Drops the recording. The box stays as it was. |
+
+- What is sent goes as anything Enter sends: with attachments and a quoted message, to an agent that works or asks.
+- While it says *Writing…*, Enter sends it once written, also after Ctrl+Shift+D. **Try again**'s words only go into
+  the box; Enter sends what is typed meanwhile, as ever.
+- A chat closed while it writes (another task picked in its dialog) gets the words in its box when you open it again.
+- Nothing is sent when nothing was recognised, something failed or you cancelled, and what you typed stays. Nor when you
+  are in another chat as the words arrive, or changed the box meanwhile: the words then go into that box for you to send.
+- Shift+Enter, an open `/` or `@` list and an input method that is composing keep their keys.
+- The web app has the same keys on a keyboard; on a phone nothing changes.
 
 ## The command
 
