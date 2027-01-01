@@ -233,9 +233,10 @@ describe('the Plan screen', () => {
     const at = ['Settings v2', 'Login fails', 'Chat', 'Keyboard map', 'No goal', 'Clean the cache'].map((w) => all.lastIndexOf(w))
     expect(at).toEqual([...at].sort((a, b) => a - b))
     // opened: every task of the goal, and its page in the planner
-    const withPage = data({ view: { ...view, goals: [{ ...view.goals[0], url: 'https://p/acme/MKT/initiatives/8' }] } })
+    const withPage = data({ view: { ...view, goals: [{ ...view.goals[0], url: 'https://p/acme/MKT/initiatives/8', service: 'itsaplan' }] } })
     const open = draw({ s, d: withPage, goal: 'settings v2' })
     expect(open).toContain('href="https://p/acme/MKT/initiatives/8"')
+    expect(text(open)).toContain('Open in itsaplan')
     expect(text(draw({ s, goal: 'chat' }))).toContain('1 done ›')
     expect(text(draw({ s, goal: 'chat', more: { 'd:chat': true } }))).toContain('Done before')
   })

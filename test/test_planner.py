@@ -506,6 +506,119 @@ class Link(unittest.TestCase):
         r = self.run_cli("planner", "connect", "itsaplan", "--url", "http://example.com", ok=False)
         self.assertIn("https://", r.stderr)
 
+    # ---- no planner by default (SF-322) --------------------------------------------------------
+    def read(self, path=None):
+        with open(path or self.settings) as f:
+            return json.load(f)
+
+    def save(self, d):
+        with open(self.settings, "w") as f:
+            json.dump(d, f)
+
+    def before_names(self, keep_names):
+        """The settings as saved before a link had to name its planner: no "named", and (unless keep_names) no
+        "service"."""
+        d = self.read()
+        d["planner"].pop("named", None)
+        if not keep_names:
+            for p in d["planner"]["projects"]:
+                p.pop("service")
+        self.save(d)
+        return d
+
+    def test_an_update_keeps_every_link_and_queued_write(self):
+        for keep_names in (True, False):
+            with self.subTest(keep_names=keep_names):
+                moved, ref = self.delegated(title=f"Cart {keep_names}")
+                asked, other = self.delegated(title=f"Coupon {keep_names}")
+                local = self.add(f"Local {keep_names}")
+                self.server.down = True  # writes wait in the outbox, and one task waits to be added
+                self.set(ref, state="ready", summary="Totals add up")
+                self.set(other, state="queued")
+                self.run_cli("plan", local, folder=self.repo)
+                self.sync()
+                waiting = self.json("planner", "status")["outbox"]
+                self.assertEqual(waiting, 4)  # two moves, a comment, a create
+                links = {r: t.get("planner") for r, t in self.tasks().items()}
+                issues, patched = len(self.server.issues), [c for c in self.server.calls if c[0] == "PATCH"]
+                self.before_names(keep_names)
+                self.server.down = False
+                self.sync()
+                after = self.read()["planner"]
+                self.assertEqual((after["named"], [p["service"] for p in after["projects"]]), (True, ["itsaplan"]))
+                self.assertEqual((self.server.column(moved), self.server.column(asked)), ("In review", "In Progress"))
+                self.assertEqual(len(self.server.said(moved)), 1)
+                self.assertEqual(len(self.server.issues), issues + 1, "the waiting task was added once")
+                for r in (ref, other):
+                    t = self.task(r)
+                    self.assertEqual((t["planner"], t.get("plan_note")), (links[r], None))
+                self.assertTrue(self.task(local)["planner"]["issue"])
+                self.assertEqual(len([c for c in self.server.calls if c[0] == "PATCH"]) - len(patched), 2, "no card moved otherwise")
+                self.assertEqual(self.json("planner", "status")["outbox"], 0)
+                with open(self.settings, "rb") as f:
+                    written = f.read()
+                self.sync()
+                with open(self.settings, "rb") as f:
+                    self.assertEqual(f.read(), written, "written once")
+
+    def test_a_copy_from_a_machine_not_updated_is_read_and_left_alone(self):
+        i, ref = self.delegated()
+        d = self.before_names(keep_names=False)
+        d.update(pushed_from="herdr-app", here="vm")
+        d["planner"]["machine"] = "vm"
+        d["planner"]["projects"][0]["machine"] = "vm"
+        self.save(d)
+        self.set(ref, state="ready")
+        self.sync()
+        self.assertEqual(self.server.column(i), "In review")
+        self.assertEqual(self.read(), d)
+
+    def test_a_link_that_names_no_planner_after_that_is_never_filled_in(self):
+        d = self.read()
+        del d["planner"]["projects"][0]["service"]
+        self.save(d)
+        self.server.delegate(self.server.issue())
+        self.sync()
+        self.assertEqual((self.tasks(), self.server.calls, self.read()), ({}, [], d))
+        out = self.run_cli("planner", "status").stdout
+        self.assertIn(f"MKT in {self.repo} names no planner", out)
+        self.assertIn("planners: itsaplan", out)
+        self.run_cli("planner", "project", "add", "itsaplan", "MKT", "--folder", self.repo)
+        self.assertEqual([p["service"] for p in self.read()["planner"]["projects"]], ["itsaplan"])
+
+    def test_linking_without_naming_a_planner_is_refused_with_the_choices(self):
+        before = self.read()
+        for argv in (("connect", "--url", self.server.url), ("project", "add", "OPS", "--folder", self.repo),
+                     ("project", "remove", "MKT"), ("project", "add"), ("connect", "trello", "--url", self.server.url)):
+            with self.subTest(argv=argv):
+                r = self.run_cli("planner", *argv, ok=False)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("Name the planner (itsaplan): herdr-task planner", r.stderr)
+        self.assertEqual(self.read(), before)
+        # an option between the planner and the key, as before
+        self.run_cli("planner", "project", "add", "itsaplan", "--folder", self.repo, "OPS")
+        self.assertEqual([p["project"] for p in self.read()["planner"]["projects"]], ["MKT", "OPS"])
+
+    def test_a_link_added_by_hand_after_connect_alone_is_not_filled_in(self):
+        os.remove(self.settings)
+        self.run_cli("planner", "connect", "itsaplan", "--url", self.server.url)
+        d = self.read()
+        d["planner"]["projects"] = [{"project": "MKT", "folder": self.repo}]
+        self.save(d)
+        self.sync()
+        self.assertEqual((self.server.calls, self.read()), ([], d))
+
+    def test_a_new_install_has_no_planner_and_names_none(self):
+        os.remove(self.settings)
+        ref = self.add("Fix the cart")
+        said = [self.run_cli("planner", "status").stdout, self.run_cli("list", folder=self.repo).stdout,
+                self.run_cli("show", ref, folder=self.repo).stdout]
+        self.assertEqual(self.view(), {"configured": False})
+        self.run_cli("tick")
+        self.assertFalse(os.path.exists(self.settings) and "planner" in self.read())
+        self.assertIn("No planner is linked.", said[0])
+        self.assertNotIn("planner", said[1] + said[2])
+
     # ---- what the Plan window shows ------------------------------------------------------------
     def view(self):
         return self.json("planner", "view")
@@ -524,7 +637,7 @@ class Link(unittest.TestCase):
         ref, = self.tasks()
         d = self.view()
         self.assertEqual((d["configured"], d["runs_here"], d["health"]["ok"], d["outbox"]), (True, True, True, 0))
-        self.assertEqual(d["projects"], [{"project": "MKT", "name": "Project MKT", "folder": self.repo, "machine": "",
+        self.assertEqual(d["projects"], [{"service": "itsaplan", "project": "MKT", "name": "Project MKT", "folder": self.repo, "machine": "",
                                           "board": f"{self.server.url}/acme/MKT"}])
         # every goal, a completed one too (its tasks still show their goal's numbers), each with its page
         self.assertEqual([(g["title"], g["status"], g["target"], g["done"], g["total"], g["project"], g["folder"], g["machine"]) for g in d["goals"]],

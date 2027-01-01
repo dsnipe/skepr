@@ -16,7 +16,7 @@ export type Row = {
 }
 /** a goal's heading in Later (core/plan-view.js groups); key "": No goal. rows: its To do; all: every task of it */
 export type Counts = { done: number; working: number; ready: number; queued: number; later: number }
-export type Group = { key: string; name: string; done: number; total: number; url: string | null; target: string | null; counts: Counts
+export type Group = { key: string; name: string; done: number; total: number; url: string | null; service: string | null; target: string | null; counts: Counts
   /** nothing open: folded into "N finished goals" */
   finished: boolean
   /** the stacked bar's parts, of size (done is "N of M"'s): null for No goal */

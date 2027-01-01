@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { goalsShow, goalWords } from "./tasks.js";
-import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, boardUrl, linkHealth, dayWords, mappingOf, STALE_MS } from "./plan-view.js";
+import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, STALE_MS } from "./plan-view.js";
 
 const task = (id, more = {}) => ({ id, title: `task ${id}`, state: "todo", ...more });
 const linked = (key, more = {}) => ({ planner: { issue: 1, key, url: `https://p/x/issue/${key}`, ...more } });
@@ -161,6 +161,16 @@ describe("goals (SF-62)", () => {
     target: null, done: 0, total: 0, url: `https://p/x/MKT/initiatives/${title.length}`, ...more });
   const groups = (lists, v = view(), scope = "") => planRows({ lists, view: v, bucket, scope }).groups;
   const said = (gs) => gs?.map((g) => [g.name, goalWords(g), labels(g.rows)]);
+
+  test("a goal's page is named after the planner of the link it came from (SF-322)", () => {
+    const lists = [shop([task(1, { goal: "Chat" }), task(2)])];
+    const v = view({ goals: [initiative("Chat", { service: "itsaplan" })] });
+    const [chat, none] = groups(lists, v);
+    expect([openWords(chat), none.url]).toEqual(["Open in itsaplan", null]);
+    expect(openWords(goalsOf({ lists, view: v, bucket })[0])).toBe("Open in itsaplan");
+    // a link machine not updated yet sends no name
+    expect(openWords(groups(lists, view({ goals: [initiative("Chat")] }))[0])).toBe("Open in the planner");
+  });
 
   test("no goal anywhere: no grouping, so it looks as before", () => {
     expect(groups([shop([task(1), task(2)])])).toBeNull();

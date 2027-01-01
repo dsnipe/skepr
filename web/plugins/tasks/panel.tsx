@@ -67,7 +67,7 @@ export const entryOf = (t: Task): Entry => ({
 })
 
 /** a goal of a project (core/plan-view.js goalsOf) */
-export type Goal = { key: string; name: string; bucket: string; open: number; done: number; total: number; live: boolean; url: string | null }
+export type Goal = { key: string; name: string; bucket: string; open: number; done: number; total: number; live: boolean; url: string | null; service: string | null }
 const goalName = TK.goalName as (v: unknown) => string
 const goalKey = TK.goalKey as (v: unknown) => string
 export const goalWords = TK.goalWords as (g: Goal) => string
@@ -300,7 +300,7 @@ export function GoalEnd({ goal, empty }: { goal: Goal; empty: boolean }) {
   return (
     <div data-goal-end className="flex flex-col items-center gap-2 px-4 py-3 text-[0.875rem] text-fg3">
       {empty && !goal.total ? <span>No tasks yet</span> : null}
-      {goal.url ? <a className="press-dim rounded-full bg-bubble px-3 py-1 text-[0.75rem] font-medium text-fg hover:bg-sel coarse:min-h-11" href={goal.url} target="_blank" rel="noreferrer">Open in itsaplan</a> : null}
+      {goal.url ? <a className="press-dim rounded-full bg-bubble px-3 py-1 text-[0.75rem] font-medium text-fg hover:bg-sel coarse:min-h-11" href={goal.url} target="_blank" rel="noreferrer">{PL.openWords(goal)}</a> : null}
     </div>
   )
 }

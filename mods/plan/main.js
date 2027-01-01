@@ -15,7 +15,7 @@ import { spaces, terminals, agents, inRender } from "./live.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { readAll } from "./list-all.js";
 import { autoPrefix, machineName, machineOf, RANK, spaceColour, goalWords, spaceOfTask } from "./core/tasks.js";
-import { planRows, startEnd, progressWords, doneWords, goalCountWords, boardUrl, linkHealth, dayWords, FIRST, GOAL_FIRST } from "./core/plan-view.js";
+import { planRows, startEnd, progressWords, doneWords, goalCountWords, openWords, boardUrl, linkHealth, dayWords, FIRST, GOAL_FIRST } from "./core/plan-view.js";
 import { bucketOf, buckets, currentScope, menuOrder, scopeOf } from "./panel-summary.js";
 import { colourHex } from "./project-colour.js";
 import { on as addonOn } from "./addons.js";
@@ -485,7 +485,7 @@ export default class Plan extends View {
       .when(open && g.doneRows.length > 0, (el) => el.child(this.moreLine(`d:${g.key}`, doneOpen, g.doneRows.length, t, `${g.doneRows.length} done ›`, "Hide done")))
       .when(open && doneOpen, (el) => el.children(g.doneRows.map((r) => this.row(part, r, t))))
       .when(open && Boolean(g.url), (el) => el.child(h_flex().px(8).py(4)
-        .child(button(`plan-initiative-${g.key}`, "Open in itsaplan", { onClick: (_e, cx) => cx.open_url(g.url) }))));
+        .child(button(`plan-initiative-${g.key}`, openWords(g), { onClick: (_e, cx) => cx.open_url(g.url) }))));
   }
 
   openGoal(key) {

@@ -62,6 +62,7 @@ def pass_lock(wait):
 
 def planner_pass(report, force=False):
     """force: now, waiting for a pass under way (plan, planner sync)."""
+    config.name_links()  # before anything reads a link saved without its planner's name
     c = config.load()
     if not c["projects"] or not config.is_link_machine(c):
         return

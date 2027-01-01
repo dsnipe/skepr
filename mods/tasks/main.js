@@ -53,7 +53,7 @@ import { RANK, STATUS, RANK_OF, ORDER, GROUP_BY, groupBy, groupNow, machineOf, m
   queueReason, reportOf as report, secondLine, leftOf, order, matches, day, startsAt, ago, capital, short, autoWhere, fromLine, inSpace, spaceOfTask, holdingItems, afterIds, tasksById, priorityOf, priorityBars, spaceColour, readyIn,
   goalKey, goalsShow, goalWords, goalScope, splitScope, quietWords } from "./core/tasks.js";
 // A project's goals (SF-62), with the planner's numbers.
-import { goalsOf, byGoal } from "./core/plan-view.js";
+import { goalsOf, byGoal, openWords } from "./core/plan-view.js";
 import { colourHex } from "./project-colour.js";
 import { READ_PANEL, panelArgs, panelLists, onMachine } from "./core/tasklists.js";
 import { SH } from "./core/paths.js";
@@ -1812,7 +1812,7 @@ export default class Tasks extends View {
     if (shelved.length) out.push(this.archivedLink(shelved.length, t));
     // a goal that is a planner's: its page
     if (goal?.url) out.push(h_flex().flex_none().justify_center().py(4)
-      .child(button("task-goal-open", "Open in itsaplan", { onClick: (_e, cx) => cx.open_url(goal.url) })));
+      .child(button("task-goal-open", openWords(goal), { onClick: (_e, cx) => cx.open_url(goal.url) })));
     return out;
   }
 

@@ -3,8 +3,13 @@ secrets, which live only in the macOS Keychain.
 
   "planner": {"machine": "",                       the machine that runs the link ("": the hub)
               "itsaplan": {"url": "https://host"},
+              "named": true,                       every link names its planner: none is filled in again
               "projects": [{"service": "itsaplan", "project": "MKT", "folder": "~/dev/shop", "machine": "",
                             "new_tasks": false, "review_column": "In review", "board": ""}]}     board: "" (a move is a request) or "readonly"
+
+No planner is chosen by default. Links saved without a "service" (before there was a choice) get "itsaplan" written
+into them once (name_links, which sets "named"); a link without one after that names none and is not mirrored. An
+older herdr-task reads the result as before: it finds the name it would have filled in, and keeps "named" as it is.
 """
 
 import json
@@ -24,8 +29,32 @@ def load(d=None):
     d = read_settings() if d is None else d
     c = d.get("planner") if isinstance(d.get("planner"), dict) else {}
     projects = [p for p in c.get("projects") or [] if isinstance(p, dict) and p.get("project") and p.get("folder")]
-    return {**c, "projects": [{"service": "itsaplan", "machine": "", "new_tasks": False, "review_column": "", "board": "", **p} for p in projects],
+    if not c.get("named"):  # a copy pushed here by a machine not updated yet can't be written: read as it will be
+        projects = [p if p.get("service") else {**p, "service": BEFORE_NAMES} for p in projects]
+    full = [{"machine": "", "new_tasks": False, "review_column": "", "board": "", **p} for p in projects]
+    return {**c, "projects": [p for p in full if p.get("service")], "unnamed": [p for p in full if not p.get("service")],
             "here": d.get("here") or "", "pushed": bool(d.get("pushed_from"))}
+
+
+def name_in(c):
+    """Writes the planner's name into the links of a "planner" settings block saved without one, once."""
+    if c.get("named") or not c.get("projects"):
+        return
+    c["projects"] = [{**p, "service": BEFORE_NAMES} if isinstance(p, dict) and not p.get("service") else p
+                     for p in c["projects"]]
+    c["named"] = True
+
+
+def name_links():
+    """name_in on this machine's own settings; a copy is left to the machine that wrote it."""
+    d = read_settings()
+    c = d.get("planner")
+    if not isinstance(c, dict) or c.get("named") or not c.get("projects") or d.get("pushed_from"):
+        return
+    try:
+        write(name_in)
+    except (Fail, OSError):
+        pass  # the links are read the same either way; the next look tries again
 
 
 def is_link_machine(c):
@@ -72,12 +101,17 @@ def how_to_store(service):
 
 
 SERVICES = {"itsaplan": Itsaplan}
+BEFORE_NAMES = "itsaplan"  # the only planner there was when a link could be saved without naming one
+
+
+def names():
+    return ", ".join(SERVICES)
 
 
 def open_planner(service, c) -> Planner:
     make = SERVICES.get(service)
     if not make:
-        raise PlannerError(f"No planner adapter for {service!r} (there is: {', '.join(SERVICES)}).", "refused")
+        raise PlannerError(f"No planner adapter for {service!r} (there is: {names()}).", "refused")
     url = (c.get(service) or {}).get("url")
     if not url:
         raise PlannerError(f"{service} has no URL: herdr-task planner connect {service} --url https://host", "refused")
@@ -100,7 +134,9 @@ def write(change):
     if d.get("pushed_from"):
         raise Fail("This machine's Skepr settings are a copy from the machine whose window sets them: change the planner there.")
     c = dict(d.get("planner") or {})
+    name_in(c)
     change(c)
+    c["named"] = True  # also with no link yet: one added by hand later is not filled in
     d["planner"] = c
     d.setdefault("version", 1)
     os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)

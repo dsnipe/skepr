@@ -1,10 +1,37 @@
 # The planner link
 
-Skepr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). The
-link mirrors chosen repos with a planner project. itsaplan (croffasia/itsaplan, checked against v1.15.0) is the one
-adapter today; `mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
+Skepr needs no planner, and none is chosen for you. The Plan and Tasks work in full on the task lists alone, and
+nothing asks you to link one. A folder has the planner you linked for it, or none.
 
-## Set it up
+## With no planner
+
+A new install has no planner. Every task is local: add it, start it, queue it, accept it, give it a goal. The
+[Plan window](#the-plan-window) shows every To do and each project's progress, and its footer says "No planner linked:
+the plan is this list."
+
+## Linking a planner
+
+If your team keeps a shared one, Skepr can be the fast layer (the work) under that slow one (backlog, priorities, who
+does what): the link mirrors chosen repos with a planner project. Every command that links names the planner, and one
+that doesn't is refused with the names you can choose. There is one today, [itsaplan](#itsaplan);
+`mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
+
+```bash
+herdr-task planner connect <planner> --url <its address>
+herdr-task planner project add <planner> <project key> --folder <repo>
+herdr-task planner check      # reads only: reached, and which column each state goes to
+```
+
+Options of `project add`: `--machine <name>` (the repo is on another machine), `--new-tasks` (tasks added in that
+repo go to the plan too; off by default), `--review-column "In review"`. `planner project remove <planner> <key>` stops
+mirroring it. `planner machine <name>` moves the link to another machine (`""`: the hub).
+
+With `--me "<your name in the planner>"` on `planner connect`, a delegation made by anyone else is marked
+"from your colleague" in the Plan window. Without it nobody is marked.
+
+## itsaplan
+
+[itsaplan](https://github.com/croffasia/itsaplan), checked against v1.15.0.
 
 1. In itsaplan, add one external **agent member** (say "Skepr") to the team, attach to it each project you will
    mirror, and copy its API key: the one key serves them all. Leave its runner scope at "team", so that a colleague's
@@ -22,21 +49,21 @@ adapter today; `mods/tasks/bin/herdr_task/planner/` holds one interface, so anot
    ```bash
    herdr-task planner connect itsaplan --url https://plan.example.com
    herdr-task planner project add itsaplan MKT --folder ~/dev/shop
-   herdr-task planner check      # reads only: reached, and which column each state goes to
+   herdr-task planner check
    ```
 
-   With `--me "<your name in the planner>"` on `planner connect`, a delegation made by anyone else is marked
-   "from your colleague" in the Plan window. Without it nobody is marked.
+Particular to it: a delegation is held back before it can be claimed (the agent's delay, 2 minutes by default), and a
+task's goal is an **initiative** of the mirrored project.
 
-Options of `project add`: `--machine <name>` (the repo is on another machine), `--new-tasks` (tasks added in that
-repo go to the plan too; off by default), `--review-column "In review"`. `planner project remove itsaplan MKT` stops
-mirroring it. `planner machine <name>` moves the link to another machine (`""`: the hub).
+A link saved before planners had to be named is an itsaplan link: the name is written into the settings once, and
+nothing else changes (links, waiting writes and cards stay). A machine not updated yet reads the result as before. A
+link without a name after that is not mirrored, and `planner status` says how to name it.
 
 ## What moves
 
 - **In.** Delegating an issue to the agent member queues a run. Skepr claims it, adds a **To do** task in the
   mapped repo (title, description and the issue URL as its brief, the issue's priority) and answers "Queued as
-  SF-41". itsaplan holds a delegation back before it can be claimed (the agent's delay, 2 minutes by default). It is never started: you start it (`list` and `show` tell the Assistant so). The same issue delegated again makes no second task. Other triggers
+  SF-41". It is never started: you start it (`list` and `show` tell the Assistant so). The same issue delegated again makes no second task. Other triggers
   (mention, schedule, ...) get a short "seen".
 - **Out.** A task queued or working moves the issue to the first *started* column, ready to "In review", accepted to
   the first *completed* column; sent back returns to the started column with a comment (not when only its agent's own
@@ -44,9 +71,10 @@ mirroring it. `planner machine <name>` moves the link to another machine (`""`: 
   and at accept, redacted (no paths, secrets, e-mail addresses or names), with the pull request's link. Only changes
   are sent. Writes wait in an outbox while the server is away.
 - **Goals.** A task may have a **goal**, a short name for the theme of work it serves (`herdr-task add --goal "Chat
-  improvements"`, `edit --goal ""` clears it). In itsaplan it is an **initiative** of the mirrored project. A delegated
-  issue with an initiative brings its title as the goal. A goal set here goes to the linked issue (`plan` too); an
-  initiative of that title is created (status active) when the project has none, said once in the task's log. A change on
+  improvements"`, `edit --goal ""` clears it). In the planner it is a group of the mirrored project
+  (an initiative in itsaplan). A delegated
+  issue in one brings its title as the goal. A goal set here goes to the linked issue (`plan` too); a
+  group of that title is created (status active) when the project has none, said once in the task's log. A change on
   either side follows to the other, before and after the start: a goal is not part of the brief. The latest change wins.
 - **Add to plan.** Tasks made in Skepr stay local. `herdr-task plan SF-41` creates the issue, linked;
   `herdr-task plan SF-41 --unlink` drops the link and keeps both.
@@ -133,8 +161,8 @@ is not committed: nothing starts it.
   (done green, working amber, queued grey, later empty), the counts of the parts there are ("1 working · 1 ready · 2
   later"), the target date and a chevron. Closed, its To do by priority sit under it, the first 5 and "N more"; a goal
   with no To do is only its row. A click on the row (or the chevron) opens it: **At work** (running, ready, queued: read-only,
-  a click opens the row and "Show in Tasks" goes there), **Later** (Start, Queue) and "N done ›" folded last, with "Open in
-  itsaplan" for an initiative. Goals go by the initiative's priority and target date, then name; goals with nothing
+  a click opens the row and "Show in Tasks" goes there), **Later** (Start, Queue) and "N done ›" folded last. A goal that is
+  the planner's also has "Open in itsaplan", named after the planner that folder is linked to. Goals go by the initiative's priority and target date, then name; goals with nothing
   open fold into one line "N finished goals ›" that opens the list of them; "No goal" is last, only with To do tasks.
   A planner goal with no task here, and a goal whose tasks are all archived, have no row. From the plan and Only here
   are not split then.

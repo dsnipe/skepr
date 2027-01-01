@@ -390,5 +390,5 @@ scheduled task keeps its time (it joins the queue then). A `start` with a free s
 The Tasks panel and the web app show a small mark before the task's id: one to three bars for low, medium and high, a filled red
 square for urgent, nothing for none. `hp portfolio --json` gives each project the highest priority of its tasks that are not done.
 
-The set is the planner's (itsaplan), so a link maps one to one. It is written once in herdr-task (`PRIORITIES`, store.py); the rows'
+The set is the one a shared planner has (itsaplan's), so a link maps one to one. It is written once in herdr-task (`PRIORITIES`, store.py); the rows'
 copy in `core/tasks.js` and hp's in `portfolio.py` are held to it by `test/test_task_priority.py`.

@@ -2,7 +2,7 @@
 // progress this week, what is later; the only writes are Start (or Queue) and Add to plan. A phone shows a row on two
 // lines, with the buttons at the first one's end.
 import clsx from 'clsx'
-import { dayWords, doneWords, goalCountWords, progressWords, startEnd, FIRST, GOAL_FIRST } from '@core/plan-view.js'
+import { dayWords, doneWords, goalCountWords, progressWords, startEnd, openWords, FIRST, GOAL_FIRST } from '@core/plan-view.js'
 import { goalWords } from '@core/tasks.js'
 import { BackIcon, ic, IconButton, NextIcon, OpenIcon, PlusIcon, PriorityMark, RoundButton, XIcon } from '@client/ui.tsx'
 import type { Counts, Group, Part, PlanModel, Progress, Row } from './model.ts'
@@ -243,7 +243,7 @@ function GoalSection({ group, ...p }: Props & { group: Group }) {
         </>
       )}
       {open && group.url ? (
-        <a data-initiative href={group.url} target="_blank" rel="noreferrer" className={clsx(pill, 'mx-2 mt-1')}>Open in itsaplan</a>
+        <a data-initiative href={group.url} target="_blank" rel="noreferrer" className={clsx(pill, 'mx-2 mt-1')}>{openWords(group)}</a>
       ) : null}
     </section>
   )

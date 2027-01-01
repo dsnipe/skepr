@@ -138,6 +138,7 @@ def cmd_plan(args):
     --confirm and --keep answer what the board asks."""
     if args.confirm or args.keep:
         return answer(args)
+    config.name_links()
     c = config.load()
     with open_store(args) as s:
         t = s.find(args.id)
@@ -160,7 +161,8 @@ def cmd_plan(args):
             raise Fail(f"{ref} is already {p['key']} in the plan: {p['url']}")
         m = config.mirrored(folder, c)
         if not m:
-            raise Fail(f"{folder} isn't mirrored with a planner: herdr-task planner project add <service> <key> --folder {folder}")
+            raise Fail(f"{folder} isn't mirrored with a planner: herdr-task planner project add <planner> <key> --folder {folder} "
+                       f"(planners: {config.names()})")
         t["planner"] = {"service": m["service"], "project": m["project"], "pending": True}
         t.pop("plan_note", None)
         s.dirty = True
@@ -188,10 +190,28 @@ def cmd_plan_apply(args):
 
 # ---- planner ----------------------------------------------------------------------------------
 
+def how_to_add(key="<key>"):
+    return f"herdr-task planner project add <planner> {key} --folder <repo> (planners: {config.names()})"
+
+
+def unnamed_words(m):
+    return f"{m['project']} in {m['folder']} names no planner, so it isn't mirrored: {how_to_add(m['project'])}"
+
+
+def none_mirrored(c):
+    return "\n".join([f"No project is mirrored yet: {how_to_add()}", *map(unnamed_words, c["unnamed"])])
+
+
+def named_planner(service, how):
+    """The planner a command names; none and one there isn't are refused, never guessed."""
+    if service not in config.SERVICES:
+        raise Fail(f"There is no planner {service!r}. Name the planner ({config.names()}): {how}")
+
+
 def link_machine():
     c = config.load()
     if not c["projects"]:
-        raise Fail("No project is mirrored yet: herdr-task planner project add itsaplan <key> --folder <repo>")
+        raise Fail(none_mirrored(c))
     if not config.is_link_machine(c):
         raise Fail(f"The link runs on {c.get('machine') or 'the hub'}, not here: run this there.")
     return c
@@ -200,7 +220,7 @@ def link_machine():
 def mapping(c, key):
     at = next(((m["service"], m["project"]) for m in c["projects"] if m["project"].lower() == key.lower()), None)
     if not at:
-        raise Fail(f"{key} isn't mirrored: herdr-task planner project add itsaplan {key} --folder <repo>")
+        raise Fail(f"{key} isn't mirrored: {how_to_add(key)}")
     return at
 
 
@@ -318,7 +338,8 @@ def status_of():
                          "error": next((o["error"] for o in ops if o.get("error")), None)})
     services = {s: st["health"].get(s) or {"ok": None} for s in sorted({m["service"] for m in c["projects"]})}
     return {"runs_here": config.is_link_machine(c), "machine": c.get("machine") or "", "services": services,
-            "outbox": len(st["outbox"]), "projects": projects}
+            "outbox": len(st["outbox"]), "projects": projects,
+            "unnamed": [{"project": m["project"], "folder": m["folder"]} for m in c["unnamed"]]}
 
 
 def ago(ms):
@@ -349,11 +370,12 @@ def view_of():
         if info:
             url = (c.get(m["service"]) or {}).get("url")
             board = url and config.SERVICES[m["service"]](url, "").board(info)
-        projects.append({"project": m["project"], "name": name, "folder": folder, "machine": machine, "board": board})
+        projects.append({"service": m["service"], "project": m["project"], "name": name, "folder": folder, "machine": machine,
+                         "board": board})
         url = (c.get(m["service"]) or {}).get("url")
         for g in (st["goals"].get(key) or {}).get("list") or []:
             page = config.SERVICES[m["service"]](url, "").group_url(info, g["id"]) if info and url and g.get("id") else None
-            goals.append({**g, "url": page, "project": m["project"], "folder": folder, "machine": machine})
+            goals.append({**g, "url": page, "service": m["service"], "project": m["project"], "folder": folder, "machine": machine})
     for e in st["issues"].values():
         issues[f"{e['machine']}:{shown_folder(e['folder'], e['machine'])}:{e['ref']}"] = {**(e.get("info") or {}), "goal": e.get("snap_goal") or None}
     services = sorted({p["service"] for p in c["projects"]})
@@ -366,9 +388,11 @@ def view_of():
 
 
 def status_text(d):
+    unnamed = [unnamed_words(m) for m in d["unnamed"]]
     if not d["projects"]:
-        return ("No project is mirrored. Set one up:\n  herdr-task planner connect itsaplan --url https://host\n"
-                "  herdr-task planner project add itsaplan <key> --folder <repo>")
+        return "\n".join(unnamed or [f"No planner is linked. To link one (planners: {config.names()}):\n"
+                                     "  herdr-task planner connect <planner> --url https://host\n"
+                                     "  herdr-task planner project add <planner> <key> --folder <repo>"])
     lines = [] if d["runs_here"] else [f"The link runs on {d['machine'] or 'the hub'}, not here: what is below is what this machine knows."]
     for name, h in d["services"].items():
         state = "not run yet" if h.get("ok") is None else "ok" if h["ok"] else f"failing: {h.get('error')}"
@@ -384,10 +408,11 @@ def status_text(d):
                          ", board read-only" if p["board"] == "readonly" else "",
                          ", new tasks go to the plan" if p["new_tasks"] else ""])
         lines.append(f"{p['service']} {p['project']} → {where}: {p['linked']} linked{extra}" + (f" ({p['error']})" if p["error"] else ""))
-    return "\n".join(lines)
+    return "\n".join(lines + unnamed)
 
 
 def cmd_planner(args):
+    config.name_links()
     what = args.what or "status"
     if what == "status":
         d = status_of()
@@ -396,6 +421,7 @@ def cmd_planner(args):
         d = view_of()
         say(args, d, f"{len(d.get('projects') or [])} mirrored projects, {len(d.get('goals') or [])} goals.")
     elif what == "connect":
+        named_planner(args.service, "herdr-task planner connect <planner> --url https://host")
         root = config.check_url(args.url)
         me = {} if args.me is None else {"me": args.me}
         config.write(lambda c: c.update({args.service: {**(c.get(args.service) or {}), "url": root, **me}}))
@@ -423,10 +449,13 @@ def cmd_planner(args):
 
 
 def project(args):
+    how = f"herdr-task planner project {args.do} <planner> <key>" + (" --folder <repo>" if args.do == "add" else "")
+    named_planner(args.service, how)
     here = config.load()
 
     def change(c):
-        keep = [p for p in c.get("projects") or [] if not (p.get("service", "itsaplan") == args.service and p.get("project") == args.key)]
+        # a link that names no planner is replaced, or removed, by its key
+        keep = [p for p in c.get("projects") or [] if not (p.get("service") in (args.service, None, "") and p.get("project") == args.key)]
         if args.do == "remove":
             if len(keep) == len(c.get("projects") or []):
                 raise Fail(f"{args.key} isn't mirrored.")
@@ -460,7 +489,7 @@ def check(args):
     """Asks the server for each mapped project, its marks and its columns: nothing is written or claimed."""
     c = config.load()
     if not c["projects"]:
-        raise Fail("No project is mirrored yet: herdr-task planner project add itsaplan <key> --folder <repo>")
+        raise Fail(none_mirrored(c))
     out, lines = [], []
     for m in c["projects"]:
         row = {"service": m["service"], "project": m["project"]}

@@ -64,7 +64,7 @@ export function goalsOf({ lists, view, via = null, bucket }) {
   const out = new Map();
   const at = (b, name) => {
     const key = goalKey(name), id = `${b}\n${key}`;
-    if (!out.has(id)) out.set(id, { key, name, bucket: b, open: 0, done: 0, total: 0, live: false, waiting: 0, url: null, priority: "none", target: null, local: { done: 0, total: 0, mine: 0, mineDone: 0 }, plans: new Map() });
+    if (!out.has(id)) out.set(id, { key, name, bucket: b, open: 0, done: 0, total: 0, live: false, waiting: 0, url: null, service: null, priority: "none", target: null, local: { done: 0, total: 0, mine: 0, mineDone: 0 }, plans: new Map() });
     return out.get(id);
   };
   // Each lookup below is made once (SF-127), not once per task or per planner goal: the bucket of a folder and space, the
@@ -114,9 +114,9 @@ export function goalsOf({ lists, view, via = null, bucket }) {
     const g = at(bucketOfEntry(list.machine, list.folder, (sample ? sample.space : list.space) ?? null, list.name), name);
     // one initiative per mirrored project counts (two of one name there: the active one); a goal spanning repos adds up
     if (g.plans.has(p.project)) continue;
-    if (!g.plans.size) Object.assign(g, { name, url: p.url ?? null, priority: p.priority ?? "none", target: p.target ?? null });
+    if (!g.plans.size) Object.assign(g, { name, url: p.url ?? null, service: p.url ? p.service ?? null : null, priority: p.priority ?? "none", target: p.target ?? null });
     else {
-      g.url ??= p.url ?? null;
+      if (!g.url && p.url) Object.assign(g, { url: p.url, service: p.service ?? null });
       if (rank(p.priority ?? "none") < rank(g.priority)) g.priority = p.priority;
       if ((p.target ?? "9999") < (g.target ?? "9999")) g.target = p.target;
     }
@@ -141,7 +141,7 @@ export function mergedGoals(goals) {
     if (!have) { out.set(g.key, { ...g }); continue; }
     for (const k of ["open", "done", "total", "waiting"]) have[k] += g[k];
     have.live ||= g.live;
-    have.url ??= g.url;
+    if (!have.url && g.url) Object.assign(have, { url: g.url, service: g.service });
     if (rank(g.priority) < rank(have.priority)) have.priority = g.priority;
     if ((g.target ?? "9999") < (have.target ?? "9999")) have.target = g.target;
   }
@@ -217,7 +217,7 @@ function groupsOf({ lists, view, via, bucket, scope, rows, every }) {
     const n = (s) => mine.filter((r) => r.section === s).length;
     const counts = { done: doneRows.length, working: n("running") + atWork.filter((r) => !(r.section in WORK_ORDER)).length, ready: n("ready"),
       queued: n("queued"), later: later.length };
-    out.push({ key: g.key, name: g.name, done: g.done, total: g.total, url: g.url, target: g.target, counts,
+    out.push({ key: g.key, name: g.name, done: g.done, total: g.total, url: g.url, service: g.service, target: g.target, counts,
       open: g.open, finished: g.open === 0 && !g.waiting && !later.length && !atWork.length,
       // the stacked bar, as parts of size: done is the number "N of M" says
       bar: { done: g.done, working: counts.working + counts.ready, queued: counts.queued,
@@ -225,7 +225,7 @@ function groupsOf({ lists, view, via, bucket, scope, rows, every }) {
       rows: later, atWork, doneRows, all: [...atWork, ...later, ...doneRows] });
   }
   const none = todo.filter((r) => !r.goal);
-  if (none.length) out.push({ key: "", name: "No goal", done: 0, total: none.length, url: null, target: null,
+  if (none.length) out.push({ key: "", name: "No goal", done: 0, total: none.length, url: null, service: null, target: null,
     counts: { done: 0, working: 0, ready: 0, queued: 0, later: none.length }, bar: null, open: none.length, finished: false, rows: none, atWork: [], doneRows: [], all: none });
   return out.length ? out : null;
 }
@@ -258,6 +258,9 @@ export function startEnd(row) {
   const queues = row.wait || (row.own && !row.known);
   return queues ? { words: waitWords(row), button: "Queue" } : { words: after, button: "Start" };
 }
+
+// The button to a goal's page, by the planner of the link it came from. Unnamed: a view from an older link machine.
+export const openWords = (goal) => `Open in ${goal?.service || "the planner"}`;
 
 // "Open the board": the scope's one mirrored project's board, else the planner's front page (all projects).
 export function boardUrl(view, scope, lists, bucket, via = null) {

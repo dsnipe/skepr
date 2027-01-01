@@ -123,8 +123,9 @@ as **Checks not starting**, with **Open checks**. A check GitHub found no machin
 
 ## The planner link
 
-Skepr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). Today the
-one adapter is itsaplan. Delegating an issue to the Skepr member there makes a **To do** task, never a started one;
+Skepr needs no planner and chooses none: the Plan and Tasks work on the task lists alone. If your team keeps a shared
+one, you can link chosen repos to it: Skepr is then the fast layer (the work), the planner the slow one (backlog,
+priorities, who does what). Today the one you can link is itsaplan. Delegating an issue to the Skepr member there makes a **To do** task, never a started one;
 the task's state and short, redacted comments go back to the issue through an outbox. Title, description and priority
 belong to the planner; the state of an open task to Skepr; a goal is an initiative there, and a change on either
 side follows. The link syncs beside the scheduler's tick

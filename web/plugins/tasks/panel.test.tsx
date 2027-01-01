@@ -302,7 +302,7 @@ describe('the summary', () => {
 describe('goals', () => {
   const task = (n: number, over: object = {}) => ({ id: `SF-${n}`, name: `task ${n}`, on: 'h', taskFolder: '/w/shop', listName: 'shop', space: 'sp1', status: 'queued', state: 'queued', ...over })
   const view = { projects: [{ project: 'MKT', folder: '/w/shop', machine: '' }], here: '',
-    goals: [{ project: 'MKT', folder: '/w/shop', machine: '', title: 'Plan section', url: 'https://p/initiatives/10', status: 'active', done: 0, total: 0 }] }
+    goals: [{ project: 'MKT', folder: '/w/shop', machine: '', title: 'Plan section', url: 'https://p/initiatives/10', service: 'itsaplan', status: 'active', done: 0, total: 0 }] }
   const snap = (over: object = {}) => ({ host: 'h', machines: [], places: [], planGoals: { view, via: null },
     tasks: [task(1, { goal: 'Chat improvements' }), task(2, { goal: 'A very long goal name for the tag' }), task(3)], ...over }) as never
   test('a row is tagged while goals show; the tag is cut at 18 characters', () => {
@@ -334,5 +334,6 @@ describe('goals', () => {
     const out = renderToStaticMarkup(<GoalEnd goal={g} empty />)
     expect(out).toContain('No tasks yet')
     expect(out).toContain('href="https://p/initiatives/10"')
+    expect(out).toContain('Open in itsaplan')
   })
 })
