@@ -11,6 +11,12 @@ const on = (system) => {
 };
 const repoKeys = on("linux");
 
+test("the chat's Ctrl+C is in the window's key list, on a Mac too", () => {
+  const keys = (mac) => panelKeys(() => true, mac).find((g) => g.group === "In a chat").rows[0].keys;
+  expect(keys(false)).toEqual(["Ctrl+C"]);
+  expect(keys(true)).toEqual(["⌃C"]);
+});
+
 test("keys as people read them, as the window's Keybinds shows them", () => {
   expect(keyText("ctrl-shift-k")).toBe("Ctrl+Shift+K");
   expect(keyText("alt-left")).toBe("Alt+Left");
