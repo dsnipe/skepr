@@ -594,8 +594,19 @@ class Link(unittest.TestCase):
                 r = self.run_cli("planner", *argv, ok=False)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("Name the planner (itsaplan): herdr-task planner", r.stderr)
-        self.assertIn("Which project?", self.run_cli("planner", "project", "add", "itsaplan", ok=False).stderr)
         self.assertEqual(self.read(), before)
+        # an option between the planner and the key, as before
+        self.run_cli("planner", "project", "add", "itsaplan", "--folder", self.repo, "OPS")
+        self.assertEqual([p["project"] for p in self.read()["planner"]["projects"]], ["MKT", "OPS"])
+
+    def test_a_link_added_by_hand_after_connect_alone_is_not_filled_in(self):
+        os.remove(self.settings)
+        self.run_cli("planner", "connect", "itsaplan", "--url", self.server.url)
+        d = self.read()
+        d["planner"]["projects"] = [{"project": "MKT", "folder": self.repo}]
+        self.save(d)
+        self.sync()
+        self.assertEqual((self.server.calls, self.read()), ([], d))
 
     def test_a_new_install_has_no_planner_and_names_none(self):
         os.remove(self.settings)

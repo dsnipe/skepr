@@ -204,10 +204,8 @@ def none_mirrored(c):
 
 def named_planner(service, how):
     """The planner a command names; none and one there isn't are refused, never guessed."""
-    if service in config.SERVICES:
-        return service
-    said = f"There is no planner {service!r}. " if service else ""
-    raise Fail(f"{said}Name the planner ({config.names()}): {how}")
+    if service not in config.SERVICES:
+        raise Fail(f"There is no planner {service!r}. Name the planner ({config.names()}): {how}")
 
 
 def link_machine():
@@ -452,12 +450,7 @@ def cmd_planner(args):
 
 def project(args):
     how = f"herdr-task planner project {args.do} <planner> <key>" + (" --folder <repo>" if args.do == "add" else "")
-    # with one word only it is the key: `project add MKT` names no planner
-    if args.key is None and args.service not in config.SERVICES:
-        named_planner(None, how)
     named_planner(args.service, how)
-    if not args.key:
-        raise Fail(f"Which project? {how}")
     here = config.load()
 
     def change(c):

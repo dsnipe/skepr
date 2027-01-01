@@ -57,7 +57,7 @@ const list = (goals: boolean) => ({ machine: null, folder: "/w/shop", slug: "sho
   { id: 4, title: "Old chat work", state: "done", done_at: Date.now(), agents: [], ...(goals ? { goal: "Chat improvements" } : {}) },
 ] });
 const planned = { configured: true, runs_here: true, machine: "", here: "", root: "https://p", projects: [{ project: "MKT", folder: "/w/shop", machine: "" }], issues: {},
-  goals: [{ project: "MKT", folder: "/w/shop", machine: "", title: "Plan section", url: "https://p/initiatives/10", status: "active", done: 0, total: 0 }] };
+  goals: [{ project: "MKT", folder: "/w/shop", machine: "", title: "Plan section", url: "https://p/initiatives/10", service: "itsaplan", status: "active", done: 0, total: 0 }] };
 
 async function panel(goals: boolean, scope = "") {
   shown["tasks.scope"] = scope;
@@ -89,6 +89,7 @@ describe("Tasks with goals", () => {
   test("a goal with no tasks says so and opens its page", async () => {
     const t = await panel(true, "s:shop::goal::plan section");
     expect(texts()).toContain("No tasks yet");
+    expect(texts()).toContain("Open in itsaplan");
     await click(t, "task-goal-open");
     expect(urls).toEqual(["https://p/initiatives/10"]);
   });

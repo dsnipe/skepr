@@ -37,6 +37,7 @@ from .assistant_settings import cmd_session_note
 from .far import cmd_undelivered
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
+from .planner.config import names as planner_names
 from .planner.commands import cmd_plan, cmd_plan_apply, cmd_plan_tasks, cmd_planner
 from .answers import cmd_answer, cmd_reply, refuse_workers
 
@@ -499,16 +500,22 @@ def main():
     pl_cmd("check", "ask the server for each mirrored project; writes and claims nothing")
     pl_cmd("sync", "one round of the link now")
     pl_cmd("view", "what the Plan window shows beyond the task lists (--json): goals, due dates, blockers, the link's health")
+    def says_planners(c, how):
+        # a left-out name is argparse's "arguments are required": it says what can be named too
+        c.error = lambda words: argparse.ArgumentParser.error(c, f"{words}\nName the planner ({planner_names()}): herdr-task planner {how}")
+
     c = pl_cmd("connect", "the planner server's URL (its secrets are kept in the Keychain)")
-    c.add_argument("service", nargs="?", help="the planner, named: itsaplan")
+    says_planners(c, "connect <planner> --url https://host")
+    c.add_argument("service", help=f"the planner, named: {planner_names()}")
     c.add_argument("--url", required=True, help="https://host[/path]; the API is at <url>/api")
     c.add_argument("--me", help="your name in the planner: a delegation by anyone else is marked \"from your colleague\"")
     c = pl_cmd("machine", "which machine runs the link (\"\": the hub)")
     c.add_argument("name")
     c = pl_cmd("project", "mirror a project: project add <planner> <key> --folder <repo> | project remove <planner> <key>")
+    says_planners(c, "project add|remove <planner> <key> [--folder <repo>]")
     c.add_argument("do", choices=["add", "remove"])
-    c.add_argument("service", nargs="?", help="the planner, named: itsaplan")
-    c.add_argument("key", nargs="?", help="the project's key in the planner")
+    c.add_argument("service", help=f"the planner, named: {planner_names()}")
+    c.add_argument("key", help="the project's key in the planner")
     c.add_argument("--folder", help="the repo that takes its tasks")
     c.add_argument("--machine", help="the machine that folder is on (default: the one that runs the link)")
     c.add_argument("--new-tasks", action=argparse.BooleanOptionalAction, default=None,

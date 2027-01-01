@@ -136,8 +136,7 @@ def write(change):
     c = dict(d.get("planner") or {})
     name_in(c)
     change(c)
-    if c.get("projects"):
-        c["named"] = True
+    c["named"] = True  # also with no link yet: one added by hand later is not filled in
     d["planner"] = c
     d.setdefault("version", 1)
     os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
