@@ -205,13 +205,31 @@ export function toast(n) {
     if (!shared(HOST_FULL)?.closed) return "";
     n = { ...n, body: full };
   }
-  if (!hasToasts(layout())) return notify({ ...n, level: n.level === "alert" ? "error" : n.level === "success" ? "info" : n.level ?? "info" });
+  if (!hasToasts(layout())) {
+    const { key: _key, waited: _waited, ...plain } = n; // ours: Herdr's own can't replace or take back a toast
+    return notify({ ...plain, level: n.level === "alert" ? "error" : n.level === "success" ? "info" : n.level ?? "info" });
+  }
   const at = Date.now();
   const id = `${at.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const kept = (shared(TOASTS) ?? []).filter((x) => at - x.at < 120000).slice(-4);
-  setShared(TOASTS, [...kept, { ...n, level: n.level ?? "info", id, at }]);
-  return id;
+  // The same words again (a key pressed once more) take the old one's place, so a toast never stacks on itself. With a
+  // key, the same key does, whatever the words.
+  const level = n.level ?? "info";
+  const words = (x) => x.key ?? JSON.stringify([x.title, x.body ?? "", x.level, x.action ?? null]);
+  const mine = words({ ...n, level });
+  const list = shared(TOASTS) ?? [];
+  const same = list.find((x) => words(x) === mine);
+  const kept = list.filter((x) => x !== same && at - x.at < 120000).slice(-4);
+  setShared(TOASTS, [...kept, { ...n, level, id: same?.id ?? id, at }]);
+  return same?.id ?? id;
 }
+
+// A toast about how things are (not about something that happened) goes once that is no longer so.
+export function dropToast(key) {
+  const list = shared(TOASTS) ?? [];
+  if (list.some((x) => x.key === key)) setShared(TOASTS, list.filter((x) => x.key !== key));
+}
+// The next-wait key's "Nothing waits on you": it goes as soon as something does (inbox.js, the Tasks panel).
+export const NOTHING_TOAST = "nothing-waits";
 
 // Who a toast is from, its title's first half ("HERD-4 · what", "~ Assistant · what"): a task's
 // agent by its task (herdr-task names it "herd-4-fix-login"; on another machine "HERD-4 on vm", as

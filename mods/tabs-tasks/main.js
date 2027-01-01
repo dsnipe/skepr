@@ -162,7 +162,7 @@ export default class Tabs extends View {
         // A toast's "needs you": the Tasks panel, on its Active tab.
         if (c === "inbox") showInbox();
         // Cmd+Y: the next thing that waits on the person, whatever is on screen.
-        if (c === "next-wait") nextWait();
+        if (c === "next-wait") nextWait(cx);
         // An agent's alert (herdr-task alert), clicked: "alert-<terminal>" ("~" for "/"), to that agent (inbox.js).
         if (c.startsWith("alert-")) toAlert({ terminal: c.slice(6).replace(/~/g, "/") });
       }
