@@ -3,7 +3,7 @@
 // Props { ref, folder, machine?, title? }. It reads `herdr-task show --evidence` (from Git,
 // GitHub and the task's artifacts, never the agent's own words but its summary and details): the
 // short summary first, then small sections: Changes (commits, files), Checks, Comments
-// (only when people outside the team wrote on its pull request), Proof (opens its
+// (only when people not known to be able to push wrote on its pull request), Proof (opens its
 // proof artifact in a modal of a fitting size over this card: the artifact viewer's toolbar,
 // mods/chat-image's bar, over the artifact's mod) and a folded Details with the agent's long
 // text, as short markdown bullets. Above Changes, Documents (SHEP-273, #1150): its new and changed
@@ -287,7 +287,7 @@ export default class AcceptCard extends View {
       .child(div().text_color(c.state === "none" ? t.muted : t.foreground).child(c.text));
   }
 
-  // Comments on its pull request by people outside the team (SF-320): who, and a row that opens the newest on GitHub.
+  // Comments on its pull request by people not known to be able to push (SF-320): who, and a row that opens the newest on GitHub.
   outside(t, o) {
     const url = outsideUrl(o);
     return v_flex().w_full().gap(6)

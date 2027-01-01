@@ -12,7 +12,7 @@ export const ACCEPT = {
   changes: "Changes",
   checks: "Checks",
   outside: "Comments",
-  outsideNote: "Your agent wasn't given the words. If one is right, tell it yourself.",
+  outsideNote: "They aren't known to have write access, so your agent wasn't given the words. If one is right, tell it yourself.",
   proof: "Proof",
   artifacts: "Artifacts",
   documents: "Documents",
@@ -46,11 +46,11 @@ export const commitsLine = (n) => plural(n, "commit");
 export const filesLine = (n) => `${plural(n, "file")} changed`;
 export const moreLine = (n) => `And ${n} more`;
 // Comments on its pull request by people not known to be able to push there (SF-320), o = evidence.outside:
-// "3 from outside the team: alice and bob"
+// "3 by others: alice and bob"
 export const outsideLine = (o) => {
   const rest = o.writers - o.who.length, all = rest > 0 ? [...o.who, `${rest} more`] : o.who;
   const names = all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
-  return `${o.count}${o.more ? "+" : ""} from outside the team: ${names}`;
+  return `${o.count}${o.more ? "+" : ""} by others: ${names}`;
 };
 // The newest one's page; only ever a web address.
 export const outsideUrl = (o) => (/^https:\/\//.test(o?.url ?? "") ? o.url : null);

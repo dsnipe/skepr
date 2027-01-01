@@ -29,12 +29,12 @@ test("the card's words", () => {
 });
 
 // SF-320: comments on its pull request by people who can't push there
-test("comments from outside the team: how many, who, and a link only to a web page", () => {
+test("comments by others: how many, who, and a link only to a web page", () => {
   const o = (count, who, more = {}) => ({ count, who, writers: who.length, more: false, url: "https://github.com/o/r/pull/41#issuecomment-1", ...more });
-  expect(outsideLine(o(1, ["ann"]))).toBe("1 from outside the team: ann");
-  expect(outsideLine(o(3, ["ann"]))).toBe("3 from outside the team: ann");
-  expect(outsideLine(o(2, ["ann", "ben"]))).toBe("2 from outside the team: ann and ben");
-  expect(outsideLine(o(50, ["ann", "ben", "cleo"], { writers: 9, more: true }))).toBe("50+ from outside the team: ann, ben, cleo and 6 more");
+  expect(outsideLine(o(1, ["ann"]))).toBe("1 by others: ann");
+  expect(outsideLine(o(3, ["ann"]))).toBe("3 by others: ann");
+  expect(outsideLine(o(2, ["ann", "ben"]))).toBe("2 by others: ann and ben");
+  expect(outsideLine(o(50, ["ann", "ben", "cleo"], { writers: 9, more: true }))).toBe("50+ by others: ann, ben, cleo and 6 more");
   expect(outsideUrl(o(1, ["ann"]))).toBe("https://github.com/o/r/pull/41#issuecomment-1");
   expect(outsideUrl(o(1, ["ann"], { url: "javascript:alert(1)" }))).toBeNull();
   for (const p of ["mods/accept-card/main.js", "web/src/screens/Accept.tsx"]) expect(read(p)).toContain("outsideLine(o)");

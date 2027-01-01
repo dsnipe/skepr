@@ -60,30 +60,39 @@ def standing(s, repo, c, looks):
     return "push" if known["can"] else "outside"
 
 
-def sort_out(s, pr, w, rows, every):
-    """The comments for the agent among these new ones (rows), each marked "app" when an app wrote it. The others' words go
-    nowhere: who wrote, when and the link are kept in the pull request's "outside" for the person. One whose writer GitHub
-    couldn't tell counts there too, and is looked at again (w["held"]), TRIES times. every: all comments there are now."""
-    looks, met, told, out, held = [LOOKS], {}, [], [], {}
+def sort_out(s, pr, rows):
+    """Who wrote each of a pull request's comments (rows: all there are now): pr["sorted"] {id: "push" | "app" | "outside"},
+    each settled once, whenever it was written. The outsiders' words go nowhere: who wrote, when and the link are kept in
+    pr["outside"] for the person. One whose writer GitHub couldn't tell counts there too, and is looked at again
+    (pr["held"]), TRIES times. {id: standing or None} of them all."""
+    looks, met, held = [LOOKS], {}, {}
+    there = {c["id"] for c in rows}
+    known = {i: k for i, k in (pr.get("sorted") or {}).items() if i in there}
+    left_out = {x["id"]: x for x in pr.get("outside") or [] if x["id"] in there}
     for c in rows:
+        if c["id"] in known:
+            continue
         key = (c.get("by"), c.get("login"))
         if key not in met:
             left = looks[0]
             met[key] = standing(s, pr["repo"], c, looks), looks[0] < left
         is_, tried = met[key]
-        if is_ in ("push", "app"):
-            told.append({**c, "app": is_ == "app"})
-            continue
-        out.append({"id": c["id"], "who": c["who"], "url": c["url"], "at": c["at"]})
         if is_ is None:
-            n = (w.get("held") or {}).get(c["id"], 0) + tried
+            n = (pr.get("held") or {}).get(c["id"], 0) + tried
             if n < TRIES:
                 held[c["id"]] = n
-    w["held"] = held
-    there, new = {c["id"] for c in every}, {c["id"] for c in rows}
-    kept = [x for x in pr.get("outside") or [] if x["id"] in there and x["id"] not in new] + out
-    pr["outside"] = sorted(kept, key=lambda x: x["at"])[-OUTSIDE_KEPT:]
-    return told
+            else:
+                is_ = "outside"
+        if is_:
+            known[c["id"]] = is_
+        if is_ in ("push", "app"):
+            left_out.pop(c["id"], None)
+        else:
+            left_out[c["id"]] = {"id": c["id"], "who": c["who"], "url": c["url"], "at": c["at"]}
+    pr["sorted"], pr["held"] = known, held
+    pr["outside"] = sorted(left_out.values(), key=lambda x: x["at"])[-OUTSIDE_KEPT:]
+    s.dirty = True
+    return {c["id"]: known.get(c["id"]) for c in rows}
 
 
 def outside(t):

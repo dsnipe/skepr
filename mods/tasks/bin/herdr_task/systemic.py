@@ -9,7 +9,7 @@ import re
 
 from .base import keep, now, title_line
 from .github import BAD, check_rows, gh, pr_problem, queue_entry, queue_merge
-from .ghnews import attr, base_history, esc, NOTICE_KEEP_MS, RED, run_ids, verdict, when
+from .ghnews import attr, base_history, esc, NOTICE_KEEP_MS, one_line, RED, run_ids, verdict, when
 from .launch import coordinator_in
 from . import nomachine
 from .news import news_send
@@ -298,7 +298,7 @@ def systemic_pass(s, report):
 
 
 def notice(s, base, ep, held):
-    checks = ", ".join(f'"{c}"' for c in ep["checks"][:5])
+    checks = ", ".join(f'"{one_line(c)}"' for c in ep["checks"][:5])
     why = (f"{base} itself is red at {ep['red'][:7]}" + (f" ({ep['url']})" if ep.get("url") else "") if ep.get("red")
            else f"it failed GitHub merge-queue groups for pull requests " + ", ".join(f"#{n}" for n in (ep.get("prs") or [])[:10]))
     lines = [f"One failure behind several tasks: check {checks} fails, and not because of their changes: {why}.",

@@ -163,11 +163,11 @@ function ArtifactRow({ a }: { a: { id: string; title: string } }) {
   )
 }
 
-// Comments by people outside the team: who, the newest on GitHub, and that the agent wasn't given them
+// Comments by people not known to be able to push there: who, the newest on GitHub, and that the agent wasn't given them
 function Outside({ o }: { o: NonNullable<Evidence['outside']> }) {
   const url = A.outsideUrl(o)
-  const row = 'flex h-9 w-full items-center gap-2 rounded-[var(--row-radius)] bg-well px-2.5 text-left shadow-soft phone:h-11'
-  const line = <span className="min-w-0 flex-1 truncate">{A.outsideLine(o)}</span>
+  const row = 'flex min-h-9 w-full items-center gap-2 rounded-[var(--row-radius)] bg-well px-2.5 py-1.5 text-left shadow-soft phone:min-h-11'
+  const line = <span className="min-w-0 flex-1 break-words">{A.outsideLine(o)}</span>
   return (
     <>
       {url ? (
