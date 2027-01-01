@@ -36,7 +36,7 @@
 <text x="395" y="435" text-anchor="middle" class="s">merge, automations</text>
 <rect x="560" y="372" width="180" height="76" rx="12" fill="#f1f4f7" stroke="#c9d1da" stroke-width="2"/>
 <text x="650" y="399" text-anchor="middle" class="h">Planner</text>
-<text x="650" y="418" text-anchor="middle" class="s">itsaplan: backlog,</text>
+<text x="650" y="418" text-anchor="middle" class="s">optional: backlog,</text>
 <text x="650" y="435" text-anchor="middle" class="s">priorities, goals</text>
 <path d="M395 318V370" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
 <path d="M512 396H558" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>

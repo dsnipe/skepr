@@ -147,11 +147,12 @@ describe("the Plan window", () => {
 
   test("a goal opens in place: every task of it, done last, and 'Open in itsaplan'; remembered", async () => {
     files = [goaled()];
-    view = { ...planned, goals: [{ ...planned.goals[0], url: "https://p/initiatives/8", status: "active" }] };
+    view = { ...planned, goals: [{ ...planned.goals[0], url: "https://p/initiatives/8", service: "itsaplan", status: "active" }] };
     const p = await open();
     await click(p, "plan-goal-settings v2");
     expect(texts()).toContain("Settings store");
     expect(texts()).toContain("Working");
+    expect(texts()).toContain("Open in itsaplan");
     await click(p, "plan-initiative-settings v2");
     expect(urls).toEqual(["https://p/initiatives/8"]);
     expect(p.goal).toBe("settings v2");
