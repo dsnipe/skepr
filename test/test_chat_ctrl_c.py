@@ -47,7 +47,7 @@ const chat = Object.assign(Object.create(methods), {
     set_value: () => calls.push(["box cleared"]) },
   dict: { state: o.dict ?? "idle" }, suggestions: () => o.list ?? [], myPane: () => o.myPane,
   stop: () => calls.push(["stop the agent"]),
-  cards: { typing: o.typing ?? null }, workerCards: {}, codexCards: {}, secretCards: {},
+  cards: { typing: o.typing ?? null, holdsKeys: () => !o.cardGone }, workerCards: {}, codexCards: {}, secretCards: {},
 });
 let clock = 1000;
 Date.now = () => clock;
@@ -132,6 +132,10 @@ class CopyingAndOtherKeys(unittest.TestCase):
         self.assertNotOurs(dict="recording")
         self.assertNotOurs(dict="writing")
         self.assertNotOurs(typing={"box": 1})
+
+    def test_a_card_box_that_went_without_a_blur_holds_nothing_back(self):
+        # a secret saved, a question answered: `typing` still names the box that was released
+        self.assertEqual(press(typing={"box": 1}, cardGone=True)["calls"], [["tabs-tasks.close"]])
 
     def test_the_find_bar_open_but_left_is_not_in_the_way(self):
         self.assertEqual(press(finding=True)["calls"], [["tabs-tasks.close"]])

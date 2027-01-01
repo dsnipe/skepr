@@ -201,6 +201,8 @@ const shownLines = (text, h, width) => {
 const ICONS = { copy: "copy", reply: "reply", rewind: "rewind", fork: "git-fork", react: "smile-plus" };
 // Reaction pills: this wide and tall (inside the ACT row, so they sit on the icons' center line
 // without towering over them), this far apart; and the gap between them and the smiley.
+// The conversation's scrollbar, at its right edge: a drag on it selects nothing.
+const SCROLLBAR = 16;
 const PILL = 46, PILL_H = 20, PILL_GAP = 4, PILL_EDGE = 6;
 // A task's id as shown and typed: herdr-task's PREFIX-n (`ref`, e.g. HAT-1), else #n.
 const taskRef = (x) => (x?.ref ? String(x.ref) : `#${x?.id}`);
@@ -3001,7 +3003,8 @@ export default class Chat extends View {
       find: this.finding && this.findFocused,
       slash: this.focused && this.suggestions().length > 0,
       dictating: this.dict.state !== "idle",
-      card: [this.cards, this.workerCards, this.codexCards, this.secretCards].some((c) => c?.typing),
+      // (typing alone can outlive its box, which goes with no blur: holdsKeys() asks whether it is still there)
+      card: [this.cards, this.workerCards, this.codexCards, this.secretCards].some((c) => c?.typing && c.holdsKeys()),
       boxSelected: Boolean(sel) && sel.start !== sel.end,
       textSelected: this.textSelected })) {
       this.twice.clear();
@@ -6327,7 +6330,7 @@ export default class Chat extends View {
           if (was && Math.abs(was - h) > 0.5 && this.pinned) { this.stick = true; cx.notify(); }
         })
         // How far down the list a press was, for the action bands (rows take no handlers).
-        .on_mouse_down("left", (e) => { this.bodyPress = unzoom(e.local_position?.y); this.bodyDown = { at: Date.now(), clicks: e.click_count }; })
+        .on_mouse_down("left", (e) => { this.bodyPress = unzoom(e.local_position?.y); this.bodyDown = unzoom(e.local_position?.x) < this.width - SCROLLBAR ? { at: Date.now(), clicks: e.click_count } : null; })
         // Rows' hover styles show on a redraw: one per 6 px the pointer moves down or up.
         .on_mouse_move((e, cx) => {
           const b = Math.floor(unzoom(e.local_position?.y ?? 0) / 6);

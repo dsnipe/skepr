@@ -127,8 +127,8 @@ const PANEL_KEYS = [
   { group: "In the Artifacts list", addon: "artifacts", rows: [["Filter", "F"]] },
   { group: "In the + menu", rows: [["Assistant", "C"], ["Start an agent", "1–9"]] },
   { group: "In the Switch agent menu", rows: [["Pick an agent", "1–9"]] },
-  // (its own key on each system: core/turn.js)
   { group: "In a chat", rows: [["Close it (press twice)", CLOSE]] },
+  // (its own key on each system: core/turn.js)
   { group: "On a card or a dialog", rows: [["Press its main button", MAIN]] },
   { group: "On a question card", rows: [["Pick an answer", "1–9"]] },
   { group: "On an opened picture", rows: [["Previous or next", "Left", "Right"], ["Zoom in or out", "+", "-"], ["Fit to the window", "0"], ["Actual size", "1"]] },

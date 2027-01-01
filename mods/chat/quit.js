@@ -8,7 +8,7 @@ const REPEAT = 50;
 
 // Whether Ctrl+C is not the chat's to count. It then goes on to whoever copies or handles it.
 // mac: Cmd+C copies there, so a selection doesn't hold Ctrl+C back. find: the find field has the keyboard. slash: the
-// "/" (@, #) list shows. dictating: recording, writing it down, or its card is open. card: typing in a card's own box.
+// "/" (@, #) list shows. dictating: recording, or writing it down. card: typing in a card's own box.
 // boxSelected, textSelected: words selected in the message box, in the conversation.
 export const notOurs = ({ mac, find, slash, dictating, card, boxSelected, textSelected }) =>
   Boolean(find || slash || dictating || card || (!mac && (boxSelected || textSelected)));
