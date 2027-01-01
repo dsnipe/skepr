@@ -202,6 +202,18 @@ test("a window open over the panel keeps the keyboard", async () => {
   expect(keys).toBe("dialog");
 });
 
+test("a wait that arrives takes \"Nothing waits on you\" away", async () => {
+  const [list] = panel.lists;
+  panel.lists = [{ ...list, tasks: [] }];
+  due = true;
+  await pass(100);
+  shown.toasts = [{ key: "nothing-waits", title: "Nothing waits on you" }];
+  panel.lists = [list];
+  due = true;
+  await pass(100);
+  expect(shown.toasts).toEqual([]);
+});
+
 test("nothing waits: one line says so, and the keyboard stays", async () => {
   panel.lists[0].tasks = [];
   next(); await pass(3000);

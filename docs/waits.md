@@ -180,7 +180,8 @@ In the window (not in the web app):
 in: a question, permission or plan opens in its row, a ready task opens its Accept card. What opened has the keyboard and a lit
 border. The key again closes it, answering nothing, and opens the next one; after the last, or a minute
 later, comes the first. With nothing waiting a toast
-says so. After an answer or Esc the keyboard goes back to the pane it came from.
+says so, once however often the key is pressed, and goes when something does; before saying it, the key reads the lists again
+when the ones it has show nothing. After an answer or Esc the keyboard goes back to the pane it came from.
 
 **The main button** is Accept, Allow, Approve or Send, and the button shows the key. It works only in the card or dialog that has the
 keyboard: a card that comes up by itself never takes it, so click it or go to it with the first key. In the message box

@@ -60,7 +60,7 @@ import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
-import { TEXT, H, RADIUS, red, workAmber, button, countBadge, toast } from "./ui.js";
+import { TEXT, H, RADIUS, red, workAmber, button, countBadge, toast, dropToast, NOTHING_TOAST } from "./ui.js";
 // SF-185: whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { every, go, within } from "./repeat.js";
@@ -810,6 +810,9 @@ export default class Tasks extends View {
     const wkey = goalFilter ? goalScope(scope, goalFilter) : scope;
     const expanded = waits.items.length > 0 && (open || !this.waitsClosed.has(wkey));
     const requests = expanded ? this.requestsBox(waits.parts(), t) : null;
+    // Something new waits: the next-wait key's "Nothing waits on you" is no longer so (this panel knows before the tab bar).
+    const had = this.lastWaits && new Set(this.lastWaits.map((x) => this.turnKey(x)));
+    if (had && waits.items.some((x) => !had.has(this.turnKey(x)))) cx.timer.after(0, () => dropToast(NOTHING_TOAST));
     this.lastWaits = waits.items;
     if (this.turnWant) this.takeTurn(waits.items, cx);
     if (!expanded) { this.answerable = []; this.reqH = 0; this.askSeen = null; this.pruneOpen(cx); }
@@ -2277,7 +2280,8 @@ export default class Tasks extends View {
     const held = Boolean(was.back && was.row && was.row === this.openKey);
     if (this.openKey) { this.keepOpen(null); this.openKey = null; this.cards.keyed = null; }
     if (held) { dropKeys("tasks"); run("pane.focus", { pane: was.back }); }
-    if (!x) { toast({ title: NOTHING_WAITS, level: "info" }); return; }
+    if (!x) { toast({ key: NOTHING_TOAST, title: NOTHING_WAITS, level: "info" }); return; }
+    dropToast(NOTHING_TOAST);
     const u = this.turn;
     cx.timer.after(held ? 60 : 0, (cx) => {
       if (this.turn !== u) return;

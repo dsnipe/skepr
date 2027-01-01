@@ -38,7 +38,7 @@ import { SH, remoteMachines } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
 import { readAll } from "./list-all.js";
 import { notifies, spaceOfTerminal } from "./notify.js";
-import { toast, toastWho as whoOf } from "./ui.js";
+import { TOASTS, NOTHING_TOAST, dropToast, toast, toastWho as whoOf } from "./ui.js";
 import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run } from "herdr";
 import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
@@ -117,7 +117,7 @@ export function startInbox(cx) {
   });
   every(cx, 4000, (cx) => { if (!mine()) return; arm(cx); return asksNow(); }, { limit: ASKS_LIMIT });
   // Agents' alerts (herdr-task alert): labels, so no program to run; a look each second.
-  every(cx, 1000, () => { if (mine()) agentAlerts(); });
+  every(cx, 1000, () => { if (mine()) { agentAlerts(); dropNothing(); } });
   every(cx, 20000, async () => { if (mine()) await readTasks().catch(() => {}); });
   // A thread asked for (shared "chat.threadreq") that no coordinator chat took within 1.5 s
   // (none open in that space, or it shows its terminal): go to the worker itself instead.
@@ -262,6 +262,23 @@ function readTasks(after = 0) {
   if (n) reading = readTasksNow(n, after).finally(() => tasksOnce.done(n));
   return reading;
 }
+// A read of the lists that starts now, for the next-wait key before it says nothing waits: one under way may have
+// started before what is looked for. Asked again while it runs, or just after, it is the same one: presses in a row
+// start no program each.
+// One still out after LOOK_YOUNG (a slow machine's) began too long ago to answer for what waits now.
+const LOOK_KEPT = 2000, LOOK_YOUNG = 3000;
+let look = null, lookAt = 0, lookEnded = 0;
+export function lookAgain() {
+  const now = Date.now();
+  if (look && (lookEnded ? now - lookEnded < LOOK_KEPT : now - lookAt < LOOK_YOUNG)) return look;
+  lookAt = now;
+  lookEnded = 0;
+  tasksOnce.drop();
+  const mine = (look = readTasks(now));
+  const ended = () => { if (look === mine) lookEnded = Date.now(); };
+  mine.then(ended, ended);
+  return mine;
+}
 const answered = new Map(); // machine -> the number of the read that gave its answer
 
 const answers = new Map(); // machine (null: here) -> { tasks, autos }, its last answer
@@ -360,6 +377,19 @@ export function items() {
 }
 
 export const count = () => items().length;
+
+// What waits now, by name: the next-wait key's "nothing" toast keeps those of its moment (next-wait.js), and goes when
+// there is one it didn't have.
+export const waitKeys = () => [...items().map((x) => x.key),
+  ...(shared("inbox.tasks") ?? []).filter((x) => x.kind === "merge" || x.kind === "asks").map((x) => `${x.kind}:${x.machine ?? ""}:${x.folder}:${x.ref}`)];
+
+function dropNothing() {
+  const n = (shared(TOASTS) ?? []).find((x) => x.key === NOTHING_TOAST);
+  if (!n) return;
+  // the panel's own (its list was empty) brings none: those of the first look here
+  if (!n.waited) setShared(TOASTS, shared(TOASTS).map((x) => (x === n ? { ...x, waited: waitKeys() } : x)));
+  else if (waitKeys().some((k) => !n.waited.includes(k))) dropToast(NOTHING_TOAST);
+}
 
 // The tab an item is in, for the words on tabs and spaces: its agent's (where its chat
 // shows it, else its pane), or its task's. Task agents have no tab (herdr-task runs them with no
