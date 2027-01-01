@@ -1,11 +1,23 @@
 {
  "about": "The files of dictation on this machine (docs/dictation.md), read by bin/skepr_dictation.py. TinyASR's model files at its pinned commit, gzipped there; size and sha256 are of the download, unpacked_* of the file kept. A code is taken from the first pack that has it.",
  "helper": {
-   "version": "1",
+   "version": "0.1.0",
    "files": {
-     "darwin-arm64": null,
-     "darwin-x86_64": null,
-     "linux-x86_64": null
+     "darwin-arm64": {
+       "url": "https://github.com/dsnipe/skepr/releases/download/asr-0.1.0/skepr-asr-0.1.0-darwin-arm64",
+       "size": 1010160,
+       "sha256": "84e9fd407a5cbc8076b6075b503488274f76c9e74d096afc2c15969a18f3bb01"
+     },
+     "darwin-x86_64": {
+       "url": "https://github.com/dsnipe/skepr/releases/download/asr-0.1.0/skepr-asr-0.1.0-darwin-x86_64",
+       "size": 1318000,
+       "sha256": "7026153aa7bdf3ead32a25f442b95a64498deeb455755dc0e0ef15acd35be672"
+     },
+     "linux-x86_64": {
+       "url": "https://github.com/dsnipe/skepr/releases/download/asr-0.1.0/skepr-asr-0.1.0-linux-x86_64",
+       "size": 1532864,
+       "sha256": "b02cfc5d1150b7e21c0192b2e9121270aaea3cea4bd15585e99f5ab5b5954252"
+     }
    }
  },
  "vad": {"name":"silero_vad.onnx","url":"https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/silero_vad.onnx.gz","size":1936861,"sha256":"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13","unpacked_size":2204103,"unpacked_sha256":"f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"},
