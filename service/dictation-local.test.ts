@@ -260,7 +260,7 @@ describe("the recorder on this computer", () => {
     // stopped a recorder still starting on a busy machine
     const there = () => existsSync(level) && (mode === "local" || existsSync(log));
     for (let i = 0; i < 400 && !there() && p.exitCode === null; i++) await Bun.sleep(25);
-    await Bun.sleep(300);
+    await Bun.sleep(700); // and no shorter than before for a late network call to show
     p.kill("SIGINT");
     await p.exited;
     const result = { wav: existsSync(out) ? readFileSync(out).length : 0, net: existsSync(log) ? readFileSync(log, "utf8") : "" };
