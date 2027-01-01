@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, whereNow, commitsLine, filesLine, moreLine, proofTitle } from "./accept.js";
+import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, whereNow, commitsLine, filesLine, moreLine, outsideLine, outsideUrl, proofTitle } from "./accept.js";
 
 const root = join(import.meta.dir, "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -26,6 +26,18 @@ test("the card's words", () => {
   expect(whereNow({ state: "work", status_text: "Working" })).toBe("Not ready right now: it's in Working.");
   expect([commitsLine(1), filesLine(3), moreLine(2)]).toEqual(["1 commit", "3 files changed", "And 2 more"]);
   expect(proofTitle("HERD-4: Login works")).toBe("Login works");
+});
+
+// SF-320: comments on its pull request by people who can't push there
+test("comments from outside the team: how many, who, and a link only to a web page", () => {
+  const o = (count, who, more = {}) => ({ count, who, writers: who.length, more: false, url: "https://github.com/o/r/pull/41#issuecomment-1", ...more });
+  expect(outsideLine(o(1, ["ann"]))).toBe("1 from outside the team: ann");
+  expect(outsideLine(o(3, ["ann"]))).toBe("3 from outside the team: ann");
+  expect(outsideLine(o(2, ["ann", "ben"]))).toBe("2 from outside the team: ann and ben");
+  expect(outsideLine(o(50, ["ann", "ben", "cleo"], { writers: 9, more: true }))).toBe("50+ from outside the team: ann, ben, cleo and 6 more");
+  expect(outsideUrl(o(1, ["ann"]))).toBe("https://github.com/o/r/pull/41#issuecomment-1");
+  expect(outsideUrl(o(1, ["ann"], { url: "javascript:alert(1)" }))).toBeNull();
+  for (const p of ["mods/accept-card/main.js", "web/src/screens/Accept.tsx"]) expect(read(p)).toContain("outsideLine(o)");
 });
 
 // SHEP-225 (#1046): the button says what pressing it does

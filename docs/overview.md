@@ -66,6 +66,7 @@ settings → General ([which](addons.md)).
 - **Accept.** By default only you make a task done (the Merge setting can let Herdr merge on its own or after
   checks). Accept merges it: a squash-merged pull request on GitHub; without one, a
   fast-forward of the base branch, or the task's agent rebases, checks (a light check after a clean rebase) and merges. You can also send it back.
+  Comments on the pull request by people who can't push there show on the card and don't reach the agent ([words from GitHub](messages.md#words-from-github)).
 - **Install.** Merging changes the repository, not your running Skepr. That happens only when you say so:
 
 ```bash
