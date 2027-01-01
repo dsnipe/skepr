@@ -1,7 +1,7 @@
 // The Plan window (SF-44, mods/plan) drawn with stand-ins for gpui and herdr: it reads the task lists as the panels do
 // and `herdr-task planner view`, its buttons are clicked as gpui sends a click, and what it runs is checked. No window
 // runs here.
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, dispatch, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
@@ -60,6 +60,10 @@ const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: 
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 // the folder watch runs for the window's life: started, never awaited
 const flush = async () => { for (let i = 0; i < 5; i++) { while (spawned.length) spawned.shift()!(cx); await new Promise((r) => setTimeout(r, 1)); } };
+
+// a fixed clock: the fixtures' due and goal dates are of 2026, and the window adds the year to another year's
+setSystemTime(new Date(2026, 11, 14, 12));
+afterAll(() => { setSystemTime(); });
 
 const linked = (key: string, more = {}) => ({ planner: { issue: 1, key, url: `https://p/acme/issue/${key}`, ...more } });
 const list = { folder: "/r/shop", slug: "r-shop", prefix: "SF", name: "shop", tasks: [
