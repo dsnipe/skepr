@@ -118,6 +118,8 @@ const MAIN = "main";
 // The call's key is the chat's own (mods/chat binds it while Voice calls are on), so it is listed with the panels'.
 const CALL = "ctrl-shift-space";
 const DICTATE = "ctrl-shift-d";
+// Pressed twice it closes the chat (mods/chat quit.js): the chat's own too, and not the web app's.
+const CLOSE = "ctrl-c";
 // Dictation's three keys while a recording runs (docs/dictation.md): in the window's list and the web app's.
 export const DICTATING = "While dictating";
 const PANEL_KEYS = [
@@ -125,6 +127,7 @@ const PANEL_KEYS = [
   { group: "In the Artifacts list", addon: "artifacts", rows: [["Filter", "F"]] },
   { group: "In the + menu", rows: [["Assistant", "C"], ["Start an agent", "1–9"]] },
   { group: "In the Switch agent menu", rows: [["Pick an agent", "1–9"]] },
+  { group: "In a chat", rows: [["Close it (press twice)", CLOSE]] },
   // (its own key on each system: core/turn.js)
   { group: "On a card or a dialog", rows: [["Press its main button", MAIN]] },
   { group: "On a question card", rows: [["Pick an answer", "1–9"]] },
@@ -133,7 +136,7 @@ const PANEL_KEYS = [
   { group: "In a voice call", addon: "calls", rows: [["Start or end a call, from a chat", CALL], ["Mute or unmute", "M"]] },
 ];
 export const panelKeys = (on = () => true, mac = false) => PANEL_KEYS.filter((g) => !g.addon || on(g.addon))
-  .map((g) => ({ group: g.group, rows: g.rows.map(([name, ...keys]) => ({ name, keys: keys.map((k) => (k === MAIN ? keyText(mac ? "cmd-enter" : "ctrl-enter", mac) : k === CALL || k === DICTATE ? keyText(k, mac) : k)) })) }));
+  .map((g) => ({ group: g.group, rows: g.rows.map(([name, ...keys]) => ({ name, keys: keys.map((k) => (k === MAIN ? keyText(mac ? "cmd-enter" : "ctrl-enter", mac) : k === CALL || k === DICTATE || k === CLOSE ? keyText(k, mac) : k)) })) }));
 
 // The rows, grouped: [{ group, rows: [{ name, keys: [text] }] }]. list: [{ section, keys, action }] (Herdr's keys());
 // layout: the shown layout's name, whose own section's key replaces the global one (other layouts' are left out).

@@ -252,6 +252,7 @@ hp status
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
 | Share a plan | Put a task into the planner. | **Add to plan** in Plan |
 | Chat | Find in a chat, dictate (with an ElevenLabs key, or on this computer on a Mac). | Ctrl+F · Ctrl+Shift+D |
+| Close a chat | As in a terminal: the first press says so by the box, a second within 2 seconds closes the chat's tab (in a tab with other panes, only its pane; a task's thread closes the view, not the worker). It asks what closing the tab asks, so a plain working agent ends without a question. In the window only. Off a Mac, with text selected it copies instead. | Ctrl+C twice |
 | While dictating | Finish and send what you said, or drop the recording ([more](dictation.md#finishing-a-recording)). | Enter · Esc |
 | Reply in one key | Send the agent's suggested next message, the grey text in an empty box. | Ctrl+Enter (Tab to edit it first) |
 | See a drawing | An agent's `mermaid` and `figure` blocks show as pictures ([which kinds](web.md#pictures-in-a-reply)). | the chat; **Source** in the block's bar, or click a diagram to enlarge it in the window |

@@ -10,6 +10,7 @@ export const WORDS = {
   top: "Start of conversation",
   loading: "Loading earlier…",
   find: "Find in chat",
+  quitAgain: "Press Ctrl+C again to close the chat",
   noMatches: "No matches",
   searchEarlier: "Search earlier",
   needsYou: "Needs you",

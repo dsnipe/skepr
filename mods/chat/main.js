@@ -61,7 +61,7 @@ import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError
 import { openFileLinks, openFilePath, rowWords } from "./file-links.js";
 import { hasFileLinks } from "./core/file-links.js";
 import { openViewer, noteChatArea } from "./artview.js";
-import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
+import { openDialog, openTaskDialog, showTab, closeTaskDialog } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
@@ -74,6 +74,8 @@ import { settle } from "./core/pending.js";
 import { dirsReady } from "./dirs.js";
 import * as agent from "./agent.js";
 import * as LS from "./core/live-switch.js";
+import { Twice, TWICE, notOurs } from "./quit.js";
+import { pinnedLead } from "./lead-tab.js";
 import { cleanCommand } from "./core/clean-env.js";
 import * as choices from "./settings.js";
 import { CHOICE_KEY, choiceOf, contextFill, sameChoice, withChoice } from "./core/agents.js";
@@ -199,6 +201,8 @@ const shownLines = (text, h, width) => {
 const ICONS = { copy: "copy", reply: "reply", rewind: "rewind", fork: "git-fork", react: "smile-plus" };
 // Reaction pills: this wide and tall (inside the ACT row, so they sit on the icons' center line
 // without towering over them), this far apart; and the gap between them and the smiley.
+// The conversation's scrollbar, at its right edge: a drag on it selects nothing.
+const SCROLLBAR = 16;
 const PILL = 46, PILL_H = 20, PILL_GAP = 4, PILL_EDGE = 6;
 // A task's id as shown and typed: herdr-task's PREFIX-n (`ref`, e.g. HAT-1), else #n.
 const taskRef = (x) => (x?.ref ? String(x.ref) : `#${x?.id}`);
@@ -425,8 +429,11 @@ export default class Chat extends View {
           { keystroke: "enter", action: "chat_find_next", context: `chat_find > ${ctx}` },
           { keystroke: "shift-enter", action: "chat_find_prev", context: `chat_find > ${ctx}` },
           { keystroke: "up", action: "chat_recall_up", context: `chat_recall > ${ctx}` },
-          { keystroke: "down", action: "chat_recall_down", context: `chat_recall > ${ctx}` });
+          { keystroke: "down", action: "chat_recall_down", context: `chat_recall > ${ctx}` },
+          { keystroke: "ctrl-c", action: "chat_quit", context: `chat_view > ${ctx}` });
       }
+      // Ctrl+C twice closes the chat (quitKey()): here with the keyboard on the conversation, above with it in a box.
+      keys.push({ keystroke: "ctrl-c", action: "chat_quit", context: "chat_view" });
       // Ctrl+Shift+Space, the call's key: the chat's own, not in keys.json. Its context "chat_call" is on the chat only
       // while Voice calls are on (draw()), so off, the key stays Herdr's or another mod's. Bound here: not allowed in draw().
       keys.push({ keystroke: "ctrl-shift-space", action: "chat_call", context: "chat_call" });
@@ -513,6 +520,9 @@ export default class Chat extends View {
     this.finding = false;
     this.findIdx = 0;
     this.findBox = InputState.new({ placeholder: WORDS.find });
+    this.findBox.on("focus", () => { this.findFocused = true; });
+    this.findBox.on("blur", () => { this.findFocused = false; });
+    this.twice = new Twice();
     this.findBox.on("change", (_e, cx) => { this.findIdx = 0; this.findJump = true; cx.notify(); });
     // "Show thinking" is gone: so is its stored setting.
     if (shared("chat.showThinking") != null) cx.timer.after(0, () => setShared("chat.showThinking", null));
@@ -2984,6 +2994,55 @@ export default class Chat extends View {
     });
   }
 
+  // Ctrl+C in the chat's own view (quit.js): the first press shows a line by the box, a second one closes the chat. A key
+  // that is someone else's (copying, the find field, the "/" list, dictation, a card's box) goes on to them.
+  quitKey(cx) {
+    const mac = window()?.platform === "macos";
+    const sel = this.focused ? this.box.selected_range() : null;
+    if (this.quitBarred() || notOurs({ mac,
+      find: this.finding && this.findFocused,
+      slash: this.focused && this.suggestions().length > 0,
+      dictating: this.dict.state !== "idle",
+      // (typing alone can outlive its box, which goes with no blur: holdsKeys() asks whether it is still there)
+      card: [this.cards, this.workerCards, this.codexCards, this.secretCards].some((c) => c?.typing && c.holdsKeys()),
+      boxSelected: Boolean(sel) && sel.start !== sel.end,
+      textSelected: this.textSelected })) {
+      this.twice.clear();
+      cx.propagate();
+      cx.notify();
+      return;
+    }
+    cx.stop_propagation();
+    const now = Date.now(), press = this.twice.press(now);
+    if (press === "held") return;
+    if (press === "second") this.quitChat();
+    else cx.timer.after(TWICE, (cx) => { if (this.twice.armed === now) { this.twice.clear(); cx.notify(); } });
+    cx.notify();
+  }
+
+  // The project's lead isn't closed from its tab (lead-tab.js), so no key of its chat offers to.
+  quitBarred() {
+    if (this.thread) return false;
+    const tab = panes().find((p) => p.pane === this.myPane())?.tab;
+    return !tab || Boolean(pinnedLead(tab));
+  }
+
+  // A thread is a view only: it closes, the worker runs on. Else as the tab's own close (tabs-tasks.close: it asks when
+  // an Assistant has workers, or for a space's last tab); in a tab with other panes only this one, as Close pane does.
+  quitChat() {
+    if (this.inner) { if (openDialog()) closeTaskDialog(); else backToTasks(); return; }
+    if (this.thread) { const mine = props()?.overlay; if (mine) closeOverlay(mine); return; }
+    const pane = this.myPane(), tab = panes().find((p) => p.pane === pane)?.tab;
+    if (panes().some((p) => p.tab === tab && p.pane !== pane)) run("pane.close", { pane });
+    else if (focused()?.tab === tab) run("tabs-tasks.close");
+  }
+
+  quitLine(t) {
+    if (this.twice.armed === null) return null;
+    return div().id("chat-quit").flex_none().w_full().max_w(COLUMN + 28).mx_auto().px(18).pt(6).text_size(12).text_color(t.dim)
+      .child(WORDS.quitAgain);
+  }
+
   // The agent ended: its pane would have closed, so this one does.
   closeSelf() {
     // In the task's dialog the chat stays to read; in the Tasks panel, back to the list.
@@ -5321,6 +5380,10 @@ export default class Chat extends View {
     if (Math.hypot(at.x - this.pressWin.x, at.y - this.pressWin.y) > 3) this.pressMoved = true;
   }
 
+  // Words of the conversation are selected: the last press was on it, and dragged over it or clicked twice (a selection
+  // stays until the next press).
+  get textSelected() { return Boolean(this.textDown) && (this.pressMoved || this.textDown.clicks > 1); }
+
   // This chat pane in the window ({ x, y, width, height }), from the press that opens something
   // over it (the viewers: images, text, artifacts); null before any press.
   paneArea() {
@@ -6164,12 +6227,16 @@ export default class Chat extends View {
       })
       .on_mouse_move((e) => { if (e.bounds) this.noteArea(e.bounds); this.noteDrag(e.position); })
       // Where a press was, for the action buttons under messages (rows can't take handlers). A new press ends any selection.
-      .on_mouse_down("left", (e) => { this.notePress(e); holdKeys(this.areaKey()); this.pressWin = e.position; this.keepIcons = null; this.pressing = true; this.pressMoved = false; if (e.bounds) this.noteArea(e.bounds); })
+      .on_mouse_down("left", (e) => { this.notePress(e); holdKeys(this.areaKey()); this.pressWin = e.position; this.keepIcons = null; this.pressing = true; this.pressMoved = false; this.textDown = this.bodyDown && Date.now() - this.bodyDown.at < 100 ? this.bodyDown : null; if (e.bounds) this.noteArea(e.bounds); })
       .on_mouse_up("left", () => { this.pressing = false; })
       // Files dropped anywhere on the chat go with the next message.
       .on_drop((e, cx) => { this.attachFiles(attach.paths(e.paths ?? []), cx); this.saveSoon(cx); this.box.focus(); cx.notify(); });
-    // The context Ctrl+Shift+Space is bound to (init()).
-    if (addonOn("calls")) root.key_context("chat_call").on_action("chat_call", (_e, cx) => { this.toggleCall(cx); cx.stop_propagation(); cx.notify(); });
+    // The contexts Ctrl+Shift+Space and Ctrl+C are bound to (init()).
+    root.key_context(addonOn("calls") ? "chat_view chat_call" : "chat_view")
+      .on_action("chat_quit", (_e, cx) => this.quitKey(cx))
+      // The key let go: a held Ctrl+C is one press.
+      .on_key_up((e) => { if (e.key === "c") this.twice.up(); });
+    if (addonOn("calls")) root.on_action("chat_call", (_e, cx) => { this.toggleCall(cx); cx.stop_propagation(); cx.notify(); });
 
     // Starting (or the new agent's log not there yet): the person's message shows at once.
     const starting = (this.phase === "starting" || (this.phase === "finding" && this.role && !this.path)) && this.pending.length > 0;
@@ -6263,7 +6330,7 @@ export default class Chat extends View {
           if (was && Math.abs(was - h) > 0.5 && this.pinned) { this.stick = true; cx.notify(); }
         })
         // How far down the list a press was, for the action bands (rows take no handlers).
-        .on_mouse_down("left", (e) => { this.bodyPress = unzoom(e.local_position?.y); })
+        .on_mouse_down("left", (e) => { this.bodyPress = unzoom(e.local_position?.y); this.bodyDown = unzoom(e.local_position?.x) < this.width - SCROLLBAR ? { at: Date.now(), clicks: e.click_count } : null; })
         // Rows' hover styles show on a redraw: one per 6 px the pointer moves down or up.
         .on_mouse_move((e, cx) => {
           const b = Math.floor(unzoom(e.local_position?.y ?? 0) / 6);
@@ -6334,6 +6401,7 @@ export default class Chat extends View {
       .child(this.callBar(t) ?? div())
       .child(this.queued(t) ?? div())
       .child(this.background(t, st, cx) ?? div())
+      .child(this.quitLine(t) ?? div())
       .child(this.composer(t, st))
       .child(div().flex_none().h(12));
   }
