@@ -25,6 +25,7 @@ test("kinds from herdr-task's needs and words", () => {
   // a move on the planner board (SF-66): an Answer, with a yes and a no by what was asked
   expect([kindOfNeeds("board", "x"), sectionOf("board")]).toEqual(["board", "answer"]);
   expect(boardSays({ kind: "cancel", text: "Cancel?" })).toEqual({ text: "Cancel?", yes: "Cancel task", no: "Keep", note: false });
+  expect(boardSays({ kind: "start", text: "Start?" })).toEqual({ text: "Start?", yes: "Start", no: "Keep", note: false });
   expect(boardSays({ kind: "sendback", text: "Say" })).toEqual({ text: "Say", yes: null, no: "Keep in review", note: true });
 });
 

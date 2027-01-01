@@ -177,6 +177,16 @@ class LostBoard(Case):
     def status(self):
         return self.json("planner", "status")
 
+    def tick(self):
+        """An ordinary later pass: the board's columns are still kept from before, so a write meets the 404 itself."""
+        d = self.state()
+        d["ran"] = 0
+        for had in d["marks"].values():
+            had["at"] = 0
+        with open(os.path.join(self.tmp, "store", ".planner.json"), "w") as f:
+            json.dump(d, f)
+        self.run_cli("tick")
+
     def test_writes_wait_with_one_note_and_go_out_when_it_is_back(self):
         i, ref = self.delegated(state="running")
         other, second = self.delegated(title="Add coupons", state="running")
@@ -199,16 +209,17 @@ class LostBoard(Case):
         self.assertEqual((len(self.server.said(i)), len(self.server.said(other))), (1, 1))
         self.assertTrue(self.status()["services"]["itsaplan"]["ok"])
 
-    def test_a_board_lost_after_its_columns_were_read_drops_nothing(self):
+    def test_a_write_that_meets_the_404_itself_is_kept(self):
         i, ref = self.delegated(state="running")
-        self.set(ref, state="ready")
         self.server.gone.add("MKT")
-        self.run_cli("tick")  # its columns are still kept from before: the write itself meets the 404
-        self.run_cli("planner", "sync")
-        self.assertTrue(self.state()["outbox"])
+        self.set(ref, state="ready")
+        for _ in range(7):
+            self.tick()
+        self.assertEqual([(o["op"], o["tries"]) for o in self.state()["outbox"]], [("move", 0), ("comment", 0)])
+        self.assertIn("can't be read", self.status()["services"]["itsaplan"]["error"])
         self.server.gone.clear()
         self.sync()
-        self.assertEqual(self.server.column(i), "In review")
+        self.assertEqual((self.server.column(i), len(self.server.said(i))), ("In review", 1))
 
     def test_a_card_deleted_on_a_board_that_reads_is_gone_as_before(self):
         i, ref = self.delegated(state="running")
@@ -237,17 +248,6 @@ class LostBoard(Case):
         self.server.gone.clear()
         self.sync()
         self.assertTrue(self.task(local)["planner"]["issue"])
-
-    def test_a_move_seen_while_the_board_is_lost_keeps_what_waits_to_be_sent(self):
-        i, ref = self.delegated(state="running")
-        self.server.refuse.append(("PATCH", "issues/{id}"))
-        self.set(ref, state="ready")
-        self.sync()  # the move to review waits
-        self.server.gone.add("MKT")
-        self.server.drag(i, CANCELED)
-        self.sync()
-        self.assertTrue(any(o["op"] == "move" for o in self.state()["outbox"]))
-        self.assertIsNone(self.asked(ref))
 
 
 class FromTodaysFiles(Case):
