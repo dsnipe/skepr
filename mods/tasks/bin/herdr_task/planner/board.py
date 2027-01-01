@@ -193,7 +193,8 @@ def moved(l, info, key, entry, item, was, phases):
         start(l, key, entry, row, goes)
     elif verdict != "adopt":
         req = entry["request"] = {"kind": verdict, "back": goes, "to": types.get(column), "at": now(), "since": at, "by": name}
-        if verdict in CONFIRM or not knows:
+        # a send-back with no comments to wait for asks at once: nothing else would
+        if verdict in CONFIRM or not knows or (verdict == "sendback" and "comments" not in l.can):
             from .passes import enqueue
             ask(l, entry, req)
             enqueue(l, key, entry, "comment", text=WAITING)

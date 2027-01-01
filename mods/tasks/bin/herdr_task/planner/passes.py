@@ -394,8 +394,9 @@ def take(l, infos, offer):
         return
     at = next(((i, m) for i, m in enumerate(l.maps) if infos.get(m["project"], {}).get("id") == item["project"]), None)
     if not at:
-        if l.lost:
-            return  # its project may be the one that can't be read now
+        hidden = [(l.st["projects"].get(f"{l.service}:{p}") or {}).get("id") for p in l.lost]
+        if item["project"] in hidden or None in hidden:
+            return  # its project is, or may be, one that can't be read now
         l.client.acknowledge(offer["run"], True, "Seen by Skepr; this project is not set up there.")
         return
     i, m = at
@@ -705,10 +706,11 @@ def create(l, info, op):
     title = fit_to_leave(row["title"])
     goal = goal_name(row.get("goal")) if "goals" in l.can else ""
     found = l.client.find_created(op["project"], title, op["at"]) if op["tries"] else None
-    group = None
+    group, none_made = None, False
     if goal and not found:
         try:
             group = group_id(l, info, op["project"], fit_to_leave(goal), op)
+            none_made = group is None
         except PlannerError as e:
             if e.kind not in ("refused", "missing"):
                 raise  # else the issue is made without it, and the goal is tried on its own
@@ -723,8 +725,8 @@ def create(l, info, op):
     entry = l.st["issues"][key] = {**new_entry(l, {"project": op["project"], "folder": op["folder"], "machine": ""}, row, link),
                                    "machine": op["machine"], "column": item["column"], "snap": {f: item[f] for f in FIELDS},
                                    "phase": phase, "goal": goal, "snap_goal": goal_name(item.get("group"))}
-    # where no group can be made, the goal was looked for above and the task was told
-    if goal and goal_name(item.get("group")) != fit_to_leave(goal) and (group or "make_goals" in l.can):
+    # not where no group can be made: the goal was looked for above and the task was told
+    if goal and goal_name(item.get("group")) != fit_to_leave(goal) and not none_made:
         enqueue(l, key, entry, "goal", goal=goal)
     l.st["rows"].pop(f"{op['machine'] or 'local'}:{op['folder']}", None)
     text = phase and words(row, phase, None)

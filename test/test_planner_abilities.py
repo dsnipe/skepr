@@ -124,6 +124,12 @@ class PoorPlanner(Case):
         self.run_cli("plan", ref, "--keep", folder=self.repo)
         self.assertEqual(self.column(), REVIEW)
 
+    def test_who_moved_is_known_but_there_are_no_comments_so_a_send_back_asks_at_once(self):
+        self.env["POOR_CAN"] = "history,member"
+        ref = self.linked("ready")
+        self.move(PROGRESS)
+        self.assertEqual((self.task(ref)["state"], self.asked(ref)["kind"]), ("ready", "sendback"))
+
     def test_a_goal_stays_here_and_add_to_plan_makes_a_card(self):
         ref = self.add("Gift cards", None, "--goal", "Checkout")
         self.run_cli("plan", ref, folder=self.repo)

@@ -36,7 +36,8 @@ def new_card(d, title, description="", column=2, priority="none"):
 
 class Poor(Planner):
     name = "poor"
-    can = frozenset({"one_list"})
+    # POOR_CAN: abilities on top, for a planner that has some of the parts
+    can = frozenset({"one_list", *os.environ.get("POOR_CAN", "").split(",")} - {""})
     key_example = "#12"
 
     @classmethod
@@ -69,6 +70,9 @@ class Poor(Planner):
 
     def fetch(self, issue):
         return self.call("fetch", lambda d: self.card(d, issue))
+
+    def history(self, issue):
+        return []
 
     def cards(self, project):
         return self.call("cards", lambda d: list(d["cards"].values()))
