@@ -2,7 +2,9 @@
 
 The column is Skepr's to set. A move is read by the columns' stateType (never their names) against the task's
 state: a start and a send-back are done at once; accept, cancel, reopen and stop are only asked, on the task, for the
-person to confirm in Skepr; anything else is moved back. The agent member's own moves are never requests."""
+person to confirm in Skepr; anything else is moved back. The agent member's own moves are never requests. A planner
+that can't say who moved a card (no "history" or no "member" ability) has every step asked, a start and a send-back
+too."""
 
 from . import column_for, PlannerError, tasks
 from ..base import now
@@ -10,13 +12,13 @@ from ..base import now
 HANDS_OFF = "skepr: hands off"  # the label that stops the link for a card; taking it off resumes
 HANDS_OFF_TOO = (HANDS_OFF, "shepherdr: hands off")  # a board that has the label's name from before keeps it
 # the task states each question still fits; a task changed to another in Skepr drops it
-FITS = {"accept": ("ready",), "sendback": ("ready",), "stop": ("queued", "running"), "reopen": ("done",),
+FITS = {"start": ("todo", "scheduled"), "accept": ("ready",), "sendback": ("ready",), "stop": ("queued", "running"), "reopen": ("done",),
         "cancel": ("todo", "scheduled", "queued", "running", "ready")}
 SAY_MS = 120000   # a send-back waits this long for its comment before asking what to change
-CONFIRM = ("accept", "cancel", "reopen", "stop")
+CONFIRM = ("accept", "cancel", "reopen", "stop")   # asked even when the link knows who moved the card
 WAITING = "Waiting for confirmation in Skepr."
 NOT_A_STEP = "Skepr sets this column: use Accept in Skepr, or move it to In Progress to start."
-ASKS = {"accept": "Accept from the planner?", "cancel": "Cancel from the planner?", "reopen": "Reopen from the planner?",
+ASKS = {"start": "Start it from the planner?", "accept": "Accept from the planner?", "cancel": "Cancel from the planner?", "reopen": "Reopen from the planner?",
         "stop": "Stop it and put it back to To do?", "sendback": "Sent back from the planner: say what to change."}
 
 
@@ -47,6 +49,11 @@ def rule(state, to, review):
         if to == "completed":
             return "accept"
     return "back"
+
+
+def knows_who(l):
+    """Whether a move can be told to be a person's and not the link's own: else nothing is done by itself."""
+    return {"history", "member"} <= l.can
 
 
 def review_of(l, entry):
@@ -91,7 +98,7 @@ def who(l, entry, column):
     try:
         history = l.client.history(entry["issue"])
     except PlannerError as e:
-        if e.kind == "offline":
+        if e.kind == "offline" or lost(l, entry, e):
             raise
         history = []
     hit = next((h for h in history if h["type"] == "move" and h["to"] == column), None)
@@ -101,6 +108,12 @@ def who(l, entry, column):
     if hit["user"] and hit["user"] == l.st["agents"].get(l.service):
         return "agent", name, at
     return ("automation" if hit["automation"] or not hit["user"] else "person"), name, at
+
+
+def lost(l, entry, e):
+    """A 404 that means the whole board can't be read, not that this card is gone or that it keeps no history."""
+    from .passes import board_lost
+    return e.kind == "missing" and board_lost(l, entry["project"])
 
 
 def comment_since(l, entry, since):
@@ -151,12 +164,15 @@ def moved(l, info, key, entry, item, was, phases):
         raise PlannerError(f"{entry['ref']}: its task can't be read now.", "machine")
     m, state, column = review_of(l, entry), state_of(row), item["column"]
     req = entry.get("request")
-    drop(l, key, "move", "return")  # the person's wins over the link's own pending move
     goes = home(info, m, state, req["back"] if req else was, phases)
     if (req and column == req["back"]) or column == goes:
+        drop(l, key, "move", "return")
         clear_request(l, entry)
         return
-    by, name, at = who(l, entry, column)
+    knows = knows_who(l)
+    by, name, at = who(l, entry, column) if knows else ("person", "", now())
+    # only now: a read that failed above leaves what waits to be sent as it was
+    drop(l, key, "move", "return")  # the person's wins over the link's own pending move
     if by == "agent":
         clear_request(l, entry)
         return move_back(l, key, entry, goes)
@@ -173,11 +189,11 @@ def moved(l, info, key, entry, item, was, phases):
     clear_request(l, entry)
     if verdict == "back":
         move_back(l, key, entry, goes, NOT_A_STEP)
-    elif verdict == "start":
+    elif verdict == "start" and knows:
         start(l, key, entry, row, goes)
     elif verdict != "adopt":
         req = entry["request"] = {"kind": verdict, "back": goes, "to": types.get(column), "at": now(), "since": at, "by": name}
-        if verdict in CONFIRM:
+        if verdict in CONFIRM or not knows:
             from .passes import enqueue
             ask(l, entry, req)
             enqueue(l, key, entry, "comment", text=WAITING)
@@ -212,7 +228,7 @@ def settle(l, phases):
     """What became of the requests that wait: a send-back's comment arrived, or the person answered in Skepr."""
     for key, entry in list(l.st["issues"].items()):
         req = entry.get("request")
-        if not req or not l.mine(key) or entry.get("off"):
+        if not req or not l.mine(key) or entry.get("off") or entry["project"] in l.lost:
             continue
         try:
             row = row_of(l, entry)
@@ -232,11 +248,11 @@ def settle(l, phases):
                 entry.pop("request")
                 if req["kind"] in ("reopen", "stop") and state_of(row) == "todo":
                     back_to_new(l, key, entry)
-            elif req["kind"] == "sendback":
+            elif req["kind"] == "sendback" and knows_who(l) and "comments" in l.can:
                 try:
                     said = comment_since(l, entry, req["since"])
                 except PlannerError as e:
-                    if e.kind == "offline":
+                    if e.kind == "offline" or lost(l, entry, e):
                         raise
                     said = None  # its history can't be read: ask for the words here
                 if said:

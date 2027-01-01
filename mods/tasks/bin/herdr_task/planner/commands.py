@@ -100,6 +100,14 @@ def answer(args):
     if args.keep:
         tasks.apply(ref_folder(args), ref, {"ask": {**ask, "answer": "keep"}})
         words = f"{ref}: kept as it is; its card goes back."
+    elif kind == "start":
+        with open_store(args, write=False) as s:
+            space = s.find(args.id).get("space")
+        try:
+            said = tasks.act("", ref_folder(args), ["start", ref, *([f"--space={space}"] if space else [])])
+        except PlannerError as e:
+            raise Fail(str(e))
+        words = f"{ref} {'is queued' if said.get('queued') else 'started'}."
     elif kind == "accept":
         inner(args, cmd_accept)
         words = f"{ref} accepted."
@@ -224,6 +232,31 @@ def mapping(c, key):
     return at
 
 
+def card_of(c, text):
+    """(planner, project, number) of a card's key as typed, each planner reading its own form."""
+    makes = {m["service"]: config.SERVICES[m["service"]] for m in c["projects"] if m["service"] in config.SERVICES}
+    unknown = None
+    for service, make in makes.items():
+        at = make.split_key(text)
+        if not at:
+            continue
+        prefix, number = at
+        mine = [m["project"] for m in c["projects"] if m["service"] == service]
+        if prefix:
+            hit = next((p for p in mine if p.lower() == prefix.lower()), None)
+            if hit:
+                return service, hit, number
+            unknown = prefix
+        elif len(mine) > 1:
+            raise Fail(f"Which project is {text} in? Name it before the number ({', '.join(mine)}).")
+        else:
+            return service, mine[0], number
+    if unknown and unknown.lower() not in [m["project"].lower() for m in c["projects"]]:
+        mapping(c, unknown)  # says how to mirror it
+    examples = " or ".join(m.key_example for m in makes.values()) or "MKT-4"
+    raise Fail(f"{text!r} isn't an issue key, like {examples}.")
+
+
 def open_issues(l, info, column=""):
     """(the project's issues that are neither finished nor canceled, oldest first; the names of the columns whose
     list the planner cut); column: of that stateType only. Asked column by column, so that the finished ones never
@@ -244,7 +277,8 @@ def open_issues(l, info, column=""):
 def mapped(l, infos, project):
     i, m = next((i, m) for i, m in enumerate(l.maps) if m["project"] == project)
     if project not in infos:
-        raise Fail(f"The planner has no project {project}.")
+        raise Fail(f"The planner has no project {project}, or this sign-in lost access to it." if project in l.lost
+                   else f"The planner has no project {project}.")
     if i not in l.rows:
         raise Fail(f"{m['folder']}: its tasks can't be read now.")
     return i, m, infos[project]
@@ -253,14 +287,11 @@ def mapped(l, infos, project):
 def link(args):
     """planner link <ISSUE-KEY> [<ref>]: that task's card from now on, or a new To do made of the issue."""
     c = link_machine()
-    prefix, _, number = str(args.issue).rpartition("-")
-    if not prefix or not number.isdigit():
-        raise Fail(f"{args.issue!r} isn't an issue key, like MKT-4.")
-    service, project = mapping(c, prefix)
+    service, project, number = card_of(c, str(args.issue))
     try:
         with passes.session(c, service) as (l, infos):
             i, m, info = mapped(l, infos, project)
-            item = l.client.find(info["key"], int(number))
+            item = l.client.find(info["key"], number)
             if not item:
                 raise Fail(f"{args.issue} isn't an issue of {project}.")
             if item["project"] != info["id"]:
@@ -354,6 +385,14 @@ def shown_folder(folder, machine):
     return folder if machine else os.path.realpath(os.path.expanduser(folder))
 
 
+def page_of(c, service, which, *args):
+    """A planner's page for a project, or None where it has no address yet."""
+    make, url = config.SERVICES.get(service), (c.get(service) or {}).get("url")
+    if not make or (make.needs_url and not url):
+        return None
+    return getattr(make.pages(url), which)(*args)
+
+
 def view_of():
     """What the Plan window shows beyond the task lists: each mirrored project (its board's page), its goals, and
     what the link knows of each linked task's issue. Read off the settings and the pass's state: no network."""
@@ -368,13 +407,11 @@ def view_of():
         name = (info or {}).get("name") or m["project"]
         board = None
         if info:
-            url = (c.get(m["service"]) or {}).get("url")
-            board = url and config.SERVICES[m["service"]](url, "").board(info)
+            board = page_of(c, m["service"], "board", info)
         projects.append({"service": m["service"], "project": m["project"], "name": name, "folder": folder, "machine": machine,
                          "board": board})
-        url = (c.get(m["service"]) or {}).get("url")
         for g in (st["goals"].get(key) or {}).get("list") or []:
-            page = config.SERVICES[m["service"]](url, "").group_url(info, g["id"]) if info and url and g.get("id") else None
+            page = page_of(c, m["service"], "group_url", info, g["id"]) if info and g.get("id") else None
             goals.append({**g, "url": page, "service": m["service"], "project": m["project"], "folder": folder, "machine": machine})
     for e in st["issues"].values():
         issues[f"{e['machine']}:{shown_folder(e['folder'], e['machine'])}:{e['ref']}"] = {**(e.get("info") or {}), "goal": e.get("snap_goal") or None}
@@ -421,12 +458,7 @@ def cmd_planner(args):
         d = view_of()
         say(args, d, f"{len(d.get('projects') or [])} mirrored projects, {len(d.get('goals') or [])} goals.")
     elif what == "connect":
-        named_planner(args.service, "herdr-task planner connect <planner> --url https://host")
-        root = config.check_url(args.url)
-        me = {} if args.me is None else {"me": args.me}
-        config.write(lambda c: c.update({args.service: {**(c.get(args.service) or {}), "url": root, **me}}))
-        say(args, {"url": root}, f"{args.service}: {root}. Store its two secrets on the machine that runs the link (each is typed at its "
-                                 f"prompt):\n{config.how_to_store(args.service)}\nbasic-auth is user:password. Then: herdr-task planner check")
+        connect(args)
     elif what == "machine":
         config.write(lambda c: c.update(machine=args.name))
         say(args, {"machine": args.name}, f"The link runs on {args.name or 'the hub'}.")
@@ -446,6 +478,22 @@ def cmd_planner(args):
         did = [f"added: {', '.join(r['added'])}"] if r.get("added") else []
         did += [f"{where}: {why}" for where, why in (r.get("errors") or {}).items()]
         say(args, {**d, "report": r}, "\n".join([status_text(d), *did]))
+
+
+def connect(args):
+    named_planner(args.service, "herdr-task planner connect <planner> --url https://host")
+    make = config.SERVICES[args.service]
+    if make.needs_url and not args.url:
+        raise Fail(f"{args.service} needs its server's address: herdr-task planner connect {args.service} --url https://host")
+    root = config.check_url(args.url) if args.url else ""
+    new = {**({"url": root} if root else {}), **({} if args.me is None else {"me": args.me})}
+    config.write(lambda c: c.update({args.service: {**(c.get(args.service) or {}), **new}}))
+    words = [f"{args.service}: {root or 'connected'}."]
+    if make.secrets:
+        count = {1: "its secret", 2: "its two secrets"}.get(len(make.secrets), "its secrets")
+        words = [f"{words[0]} Store {count} on the machine that runs the link (each is typed at its prompt):",
+                 config.how_to_store(args.service), f"{make.secrets_note}Then: herdr-task planner check"]
+    say(args, {"url": root}, "\n".join(words))
 
 
 def project(args):
@@ -497,11 +545,13 @@ def check(args):
             client = config.open_planner(m["service"], c)
             info = client.project(m["project"])
             mark = client.marks([info["id"]])[info["id"]]
+            queue = "queue" in client.can
             row.update(ok=True, columns={p: column_for(info, p, m["review_column"]) is not None for p in ("working", "review", "done")})
             names = {col["id"]: col["name"] for col in info["columns"]}
             where = ", ".join(f"{p} → {names.get(column_for(info, p, m['review_column']), 'NO COLUMN')}" for p in ("working", "review", "done"))
-            lines.append(f"{m['project']}: reached. {where}. Offer mark: {mark[1]}"
-                         + (" (nothing yet, or this key may not read it: offers are then asked for every 60 s)" if mark[1] == "0" else ""))
+            offers = f" Offer mark: {mark[1]}" + (" (nothing yet, or this key may not read it: offers are then asked for every 60 s)"
+                                                  if mark[1] == "0" else "")
+            lines.append(f"{m['project']}: reached. {where}.{offers if queue else ''}")
         except PlannerError as e:
             row.update(ok=False, error=str(e))
             lines.append(f"{m['project']}: {e}")

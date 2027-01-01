@@ -507,7 +507,7 @@ def main():
     c = pl_cmd("connect", "the planner server's URL (its secrets are kept in the Keychain)")
     says_planners(c, "connect <planner> --url https://host")
     c.add_argument("service", help=f"the planner, named: {planner_names()}")
-    c.add_argument("--url", required=True, help="https://host[/path]; the API is at <url>/api")
+    c.add_argument("--url", help="https://host[/path]; the API is at <url>/api (a planner with a server needs it)")
     c.add_argument("--me", help="your name in the planner: a delegation by anyone else is marked \"from your colleague\"")
     c = pl_cmd("machine", "which machine runs the link (\"\": the hub)")
     c.add_argument("name")

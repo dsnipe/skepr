@@ -25,10 +25,12 @@ ENTER = ("import sys, runpy; sys.dont_write_bytecode = True; sys.path.insert(0, 
          "def fail(*a): raise p.PlannerError('the disk is full', 'refused')\n"
          "if os.environ.get('TEST_ADD_FAILS'): t.add = fail\n"
          "base.ENTRY = os.environ.get('TEST_ENTRY') or base.ENTRY\n"
+         "if os.environ.get('TEST_PLANNER'): sys.path.append(os.environ['TEST_PLANNER']); import fake_poor_planner\n"
          "sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name='__main__')")
 # the link runs other herdr-task commands (start, plan --confirm) in processes of their own: the same stand-ins
 WRAPPER = ("import os, sys, runpy; sys.dont_write_bytecode = True; sys.path.insert(0, {bin!r})\n"
            "import herdr_task.base as base; base.not_real = lambda: None; base.ENTRY = __file__\n"
+           "if os.environ.get('TEST_PLANNER'): sys.path.append(os.environ['TEST_PLANNER']); import fake_poor_planner\n"
            "sys.argv = [os.path.join({bin!r}, 'herdr-task'), *sys.argv[1:]]; runpy.run_path(sys.argv[0], run_name='__main__')\n")
 # terminals from $FAKE_HC/terminals.json (none until a test puts an agent there), every call logged; nothing launches
 FAKE_HC = """#!{python}

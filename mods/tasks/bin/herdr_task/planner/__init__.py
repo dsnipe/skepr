@@ -22,7 +22,21 @@ An adapter is a Planner subclass in its own module, listed in SERVICES. It speak
            planned | active | completed; priority as an item's or "none"; target: "YYYY-MM-DD" or None
   offer    {"run", "trigger", "issue", "key"}   work the planner hands this link: trigger "delegation" is the
            one that makes a task
+
+A planner says what it can do (can, secrets, needs_url, split_key), and the link asks before it uses a part:
+docs/planner.md, "For adapter authors". A kind "missing" (404) never means "gone" until the project itself was read.
 """
+
+# What a planner may be able to do. Without one, the part that needs it is absent or asks the person.
+ABILITIES = frozenset({
+    "queue",        # hands work over: claim, acknowledge, delegator
+    "history",      # history() tells who moved a card
+    "member",       # has a member of its own, so the link knows its own moves
+    "comments",     # comment(), and history() has the comments people wrote
+    "goals",        # groups, set_group, group_url
+    "make_goals",   # create_group
+    "one_list",     # cards(): a project's cards in one request (else one request per linked card)
+})
 
 
 class PlannerError(Exception):
@@ -36,6 +50,22 @@ class PlannerError(Exception):
 
 class Planner:
     name = ""
+    can = frozenset()       # of ABILITIES
+    needs_url = False       # a server address, set by `planner connect --url`
+    secrets = ()            # ((name, required), ...): kept in the Keychain as "<planner>-<name>", given in this order
+    secrets_note = ""       # what to type at their prompts
+    key_example = "MKT-4"
+
+    @classmethod
+    def split_key(cls, text):
+        """A card's key as a person types it: (project key or "", number), else None."""
+        prefix, _, number = str(text).rpartition("-")
+        return (prefix, int(number)) if prefix and number.isdigit() else None
+
+    @classmethod
+    def pages(cls, url):
+        """One that only builds addresses (url, board, group_url): no secrets, no network."""
+        return cls(*([url] if cls.needs_url else []), *[""] * len(cls.secrets))
 
     def project(self, key):
         raise NotImplementedError
@@ -66,6 +96,10 @@ class Planner:
     def find_created(self, project, title, since_ms):
         """The id of an issue with exactly this title made since then, else None: a create whose answer was lost
         is not made twice."""
+        raise NotImplementedError
+
+    def cards(self, project):
+        """Every card of a project that may be linked, each as fetch() gives it ("one_list")."""
         raise NotImplementedError
 
     def history(self, issue):
