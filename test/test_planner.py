@@ -20,7 +20,9 @@ BIN = os.path.join(home_guard.ROOT, "mods", "tasks", "bin")
 sys.path.insert(0, BIN)
 # a start goes at once however busy the machine the tests run on is
 IDLE = ("if os.environ.get('TEST_IDLE'):\n"
-        "    import herdr_task.overload as o, herdr_task.queues as q; o.hold = lambda *a, **k: None; q.machine_hold = lambda: None\n")
+        "    import herdr_task.overload as o, herdr_task.queues as q; o.hold = lambda *a, **k: None; q.machine_hold = lambda: None\n"
+        "if os.environ.get('TEST_LATER'):\n"  # so many seconds from now
+        "    import time; clock = time.time; time.time = lambda: clock() + float(os.environ['TEST_LATER'])\n")
 # on this run's throwaway HOME herdr-task refuses hc (base.not_real): hc here is a fake, so let it
 ENTER = ("import sys, runpy; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
          "import herdr_task.base as base; base.not_real = lambda: None;"

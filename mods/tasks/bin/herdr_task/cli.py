@@ -542,6 +542,8 @@ def main():
     c = pl_cmd("import", "a To do for each open issue of a mirrored project not linked yet; none is started")
     c.add_argument("project")
     c.add_argument("--column", choices=["backlog", "unstarted", "started"], help="only columns of this stateType")
+    c.add_argument("--issue", action="append", help="only this one, as it is now (again for more): 12, \"#12\" or MKT-4. The only way in where issues "
+                                                    "come in as the person picks them")
     c.add_argument("--dry-run", action="store_true", help="only list them")
     c = cmd("tick", cmd_tick, "start queued tasks that can go; mark merged ones done (Herdr runs this)", id=False)
     c.add_argument("--machine", help=argparse.SUPPRESS)  # this machine's name, from Herdr's window (HERD-40)

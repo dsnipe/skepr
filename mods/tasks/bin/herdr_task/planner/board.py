@@ -5,7 +5,10 @@ state: a start and a send-back are done at once; accept, cancel, reopen and stop
 person to confirm in Skepr; anything else is moved back. The agent member's own moves are never requests. A planner
 that can't say who moved a card (no "history" or no "member" ability) has every step asked, a start and a send-back
 too. So has a move by an outsider, who may close or reopen the card they wrote: it is a question at most, their
-comment never what to change, and a card they closed isn't opened again by itself."""
+comment never what to change, and a card they closed isn't opened again by itself.
+
+Where the link only reads (Planner.writes), the column is the people's: nothing puts a card back, and only a move that
+is a step by itself asks for one (noticed)."""
 
 from . import card, column_for, PlannerError, tasks
 from ..base import now
@@ -182,12 +185,37 @@ def move_back(l, key, entry, column, words=None):
         enqueue(l, key, entry, "comment", text=words)
 
 
+def noticed(l, info, entry, item, was, row):
+    """A move on a board the link only reads. The card isn't where the task is, so only where it went from and to counts: a
+    card moved from Backlog to Todo beside a running task is no "stop it". Each step is asked, as a question by nobody."""
+    m, state, column, req = review_of(l, entry), state_of(row), item["column"], entry.get("request")
+    if req and column == req["back"]:  # put back by hand
+        return clear_request(l, entry)
+    types = {c["id"]: c["type"] for c in info["columns"]}
+    reviewing = column_for(info, "review", m.get("review_column"))
+    left, to, stranger = types.get(was), types.get(column), outside(l, entry, None)
+    verdict = rule(state, to, column == reviewing != column_for(info, "working"))
+    if stranger and to in ("completed", "canceled"):  # its author may have closed it: a wish at most
+        verdict = "adopt" if state == "done" else verdict if verdict == "accept" else "cancel"
+    if (verdict == "start" and left == "started" or verdict == "stop" and left != "started" or verdict == "sendback" and was != reviewing
+            or verdict == "reopen" and left not in ("completed", "canceled")):
+        verdict = "adopt"
+    clear_request(l, entry)
+    if verdict in ("adopt", "back") or m.get("board") == "readonly":
+        return
+    req = entry["request"] = {"kind": verdict, "back": (req or {}).get("back") or was, "to": to, "at": now(), "since": now(), "by": "",
+                              **({"outside": True} if stranger else {})}
+    ask(l, entry, req)
+
+
 def moved(l, info, key, entry, item, was, phases):
     """The card is in a column the link did not set. Only the column it is in now counts, however often it moved."""
     from .passes import drop
     row = row_of(l, entry, fresh=True)
     if not row:
         raise PlannerError(f"{entry['ref']}: its task can't be read now.", "machine")
+    if not l.writes:
+        return noticed(l, info, entry, item, was, row)
     m, state, column = review_of(l, entry), state_of(row), item["column"]
     req = entry.get("request")
     goes = home(info, m, state, req["back"] if req else was, phases)

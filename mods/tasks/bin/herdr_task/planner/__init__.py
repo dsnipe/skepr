@@ -46,11 +46,12 @@ ABILITIES = frozenset({
 
 class PlannerError(Exception):
     """kind: "offline" (no answer, or the server failing: try later), "auth" (refused sign-in: try later, say so),
-    "missing" (no such thing) or "refused" (this request will not be accepted)."""
+    "missing" (no such thing) or "refused" (this request will not be accepted). plain: the words say why a board can't be
+    read, for the person as they are. gone: {"url", "key"} of a card that is elsewhere now ("" where nobody can tell)."""
 
-    def __init__(self, words, kind="offline"):
+    def __init__(self, words, kind="offline", plain=False, gone=None):
         super().__init__(words)
-        self.kind = kind
+        self.kind, self.plain, self.gone = kind, plain, gone
 
 
 class Planner:
@@ -63,6 +64,9 @@ class Planner:
     # Who can read its boards: "private" (only people let in), "public" (anyone) or "unknown", which counts as public.
     # Where it differs from board to board leave it "unknown", and project() says it for each.
     visibility = "unknown"
+    writes = True           # False: the link only reads it. No card is made, moved or commented, and nothing waits to be
+    unfinished = False      # True: left out of what Skepr offers and lists; naming it works
+    picked_only = False     # True: cards come in only as the person picks them ("Bring in issues…"), never all at once
     # Who can write its cards and comments: "members" (only people let in) or "unknown": each card says who wrote it.
     writers = "unknown"
 
@@ -71,6 +75,14 @@ class Planner:
         """A card's key as a person types it: (project key or "", number), else None."""
         prefix, _, number = str(text).rpartition("-")
         return (prefix, int(number)) if prefix and number.isdigit() else None
+
+    @classmethod
+    def clean_key(cls, text):
+        """A project's key as a person types it, in the form the planner gives it."""
+        return text
+
+    def resume(self, kept, force=False):
+        """kept: a dict of the adapter's own, the same one at each pass (no secrets); force: the person asks now."""
 
     @classmethod
     def pages(cls, url):
@@ -108,8 +120,25 @@ class Planner:
         is not made twice."""
         raise NotImplementedError
 
-    def cards(self, project):
-        """Every card of a project that may be linked, each as fetch() gives it ("one_list")."""
+    def cards(self, project, only=None):
+        """The cards of a project that may be linked, each as fetch() gives it ("one_list"). only: the ids the link looks
+        for; the others may be left out, and so may a card look_at() answers for."""
+        raise NotImplementedError
+
+    def look_at(self, issue, since_ms):
+        """A linked card that cards() left out, as it is now; None where the planner knows that it is as it was."""
+        return self.fetch(issue)
+
+    def looked(self, project):
+        """Every change told so far has been taken in."""
+
+    def notes(self, project_id):
+        """What the person should know of a project that can be read (["It is archived…"])."""
+        return []
+
+    def open_list(self, project):
+        """(a project's open cards, newest first, each as fetch() gives it with "status", "url" and "created"; whether there
+        are more), for the person to pick from ("picked_only")."""
         raise NotImplementedError
 
     def history(self, issue):
@@ -126,7 +155,7 @@ class Planner:
         raise NotImplementedError
 
     def move(self, issue, column):
-        raise NotImplementedError
+        raise NotImplementedError  # (not asked of one that only reads; nor are create and comment)
 
     def comment(self, issue, text):
         raise NotImplementedError
