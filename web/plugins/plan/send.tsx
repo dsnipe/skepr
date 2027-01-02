@@ -17,10 +17,10 @@ type Answer = { ok?: boolean; error?: string; preview?: PlanCard; again?: PlanCa
 const input = clsx(field, 'w-full shrink-0 rounded-row bg-bg px-2.5 text-[0.875rem] text-fg phone:text-base')
 const label = 'flex flex-col gap-1.5 text-[0.75rem] text-fg3 phone:text-[0.8125rem]'
 
-function List({ title, tone, lines, ...data }: { title: string; tone: string; lines: string[] }) {
+function List({ heading, tone, lines, ...data }: { heading: string; tone: string; lines: string[] }) {
   return (
     <div {...data} className="flex min-w-0 flex-1 flex-col gap-1 rounded-box bg-bubble p-3 text-[0.8125rem]">
-      <h4 className={clsx('font-semibold', tone)}>{title}</h4>
+      <h4 className={clsx('font-semibold', tone)}>{heading}</h4>
       <ul className="flex flex-col gap-1 text-fg2">{lines.map((x) => <li key={x} className="[overflow-wrap:anywhere]">{x}</li>)}</ul>
     </div>
   )
@@ -56,8 +56,8 @@ export function SendView({ row, card, words, why, error, busy, onWords, onSend, 
               </label>
               {why ? <p role="status" data-send-why className="text-[0.8125rem] text-work-fg">{why}</p> : null}
               <div className="flex gap-2.5 phone:flex-col">
-                <List data-send-goes title="Goes out" tone="text-ready-fg" lines={w.goes} />
-                <List data-send-stays title="Stays here" tone="text-fg3" lines={w.stays} />
+                <List data-send-goes heading="Goes out" tone="text-ready-fg" lines={w.goes} />
+                <List data-send-stays heading="Stays here" tone="text-fg3" lines={w.stays} />
               </div>
               {error ? <p role="alert" className="text-[0.8125rem] text-need-fg [overflow-wrap:anywhere]">{error}</p> : null}
             </>
