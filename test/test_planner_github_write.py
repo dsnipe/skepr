@@ -547,30 +547,40 @@ class Writes(Case):
 
 
 class Before(Case):
-    """A folder linked to GitHub by the version that only read."""
+    """A folder linked to GitHub by the version that only read, from the files its own code wrote."""
+    only_reads = Writes.only_reads
+
     def test_it_goes_on_only_reading_until_the_person_says_otherwise(self):
-        Writes.setUp(self)
-        Writes.connect(self)
-        with open(self.settings) as f:
-            d = json.load(f)
-        link = d["planner"]["projects"][0]
-        link.pop("told")
-        link["board"] = ""  # as it was written then
-        with open(self.settings, "w") as f:
-            json.dump(d, f)
-        n, ref = base.GitHub.brought(self, title="Cart")
-        self.set(ref, state="running")
-        self.sync()
-        self.assertEqual(self.hub.writes(), [])
+        base.GitHub.setUp(self)
+        store = self.json("where", folder=self.repo)["store"]
+        self.add("x")
+        with open(store) as f:
+            slug = json.load(f)["slug"]
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "planner-before-status-github.json")) as f:
+            old = f.read()
+        for a, b in (("@TMP@", self.tmp), ("@URL@", self.server.url), ("@SLUG@", slug)):
+            old = old.replace(a, b)
+        old = json.loads(old)
+        for name, path in (("list", store), ("planner", os.path.join(self.tmp, "store", ".planner.json")), ("settings", self.settings)):
+            with open(path, "w") as f:
+                json.dump(old[name], f)
+        self.hub.set(repos=old["hub"]["repos"])
+        before = self.tasks()
+        for _ in range(3):
+            self.sync()
+        self.assertEqual((self.tasks(), self.hub.writes(), self.state()["outbox"]), (before, [], []), "the same tasks and the same question")
         said = self.run_cli("planner", "status").stdout
         self.assertIn(f"It was linked when Skepr only read. To let Skepr set the status of its issues: herdr-task planner project add github {REPO} --board requests", said)
         with open(self.settings) as f:
-            self.assertEqual(json.load(f), d, "an update writes nothing into the settings")
+            self.assertEqual(json.load(f), old["settings"], "an update writes nothing into the settings")
+        self.run_cli("plan", "SHOP-2", "--keep", folder=self.repo)
+        self.sync()
+        self.assertEqual(self.hub.writes(), [])
         self.run_cli("planner", "project", "add", "github", REPO, "--board", "requests")
         self.sync()
-        self.assertEqual(self.hub.writes(), [(n, "In progress")])
-
-    bring, only_reads = base.GitHub.bring, Writes.only_reads
+        self.assertEqual(self.hub.writes(), [(1, "In progress"), (3, "In progress")], "the closed one is left closed")
+        self.assertEqual(self.hub.load()["repos"][REPO]["issues"]["2"]["state"], "closed")
+        self.assertEqual([t["state"] for t in self.tasks().values()], ["running"] * 3)
 
 
 if __name__ == "__main__":

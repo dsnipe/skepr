@@ -534,11 +534,12 @@ class Update(Case):
     """Folders linked to itsaplan before this version: read from the three files as SF-325's code wrote them."""
     setUp = test_planner.Link.setUp
 
-    def test_an_update_loses_moves_and_asks_nothing(self):
-        issues = [self.server.issue(title=t, priority="high") for t in ("Cart", "Coupon", "Gift cards", "Search")]
+    def left_behind(self, name, more=()):
+        """The folder as the version before left it: (the fixture, its issues on the fake planner)."""
+        issues = [self.server.issue(title=t, priority="high") for t in ("Cart", "Coupon", "Gift cards", "Search", *more)]
         store = self.json("where", folder=self.repo)["store"]
         self.add("x")  # the list is there
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "planner-before-github.json")) as f:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", name)) as f:
             old = f.read()
         with open(store) as f:
             slug = json.load(f)["slug"]
@@ -550,6 +551,39 @@ class Update(Case):
         for name, path in (("list", store), ("planner", os.path.join(self.tmp, "store", ".planner.json")), ("settings", self.settings)):
             with open(path, "w") as f:
                 json.dump(old[name], f)
+        return old, issues
+
+    def test_an_update_from_the_version_that_only_read_github_changes_nothing(self):
+        """SF-327: the files of the day before it: what waits is sent once and in order, nothing is asked anew."""
+        old, issues = self.left_behind("planner-before-status.json", ["Labels"])
+        issues[4].update(description="Old labels stay.", priority="none")
+        before, waits = self.tasks(), [("move", "SHOP-1"), ("move", "SHOP-2"), ("comment", "SHOP-2"), ("create", "SHOP-6")]
+        self.server.down = True
+        self.sync()
+        self.assertEqual([(o["op"], o["ref"]) for o in self.state()["outbox"]], waits, "what waits still waits")
+        self.server.down = False
+        self.sync()
+        self.sync()
+        self.assertEqual(([self.server.column(i) for i in issues], self.state()["outbox"]), (["In Progress", "Done", "Done", "Done", "Todo"], []))
+        self.assertEqual([i["title"] for i in self.server.issues.values()].count("Badges"), 1)
+        after = self.tasks()
+        self.assertEqual(list(after), list(before), "none unlinked, none gone")
+        for ref in before:
+            for k in {*after[ref], *before[ref]} - {"start_waits"} - ({"planner", "plan_text", "prompt"} if ref == "SHOP-6" else set()):
+                self.assertEqual(after[ref].get(k), before[ref].get(k), f"{ref} {k}")
+        self.assertEqual([r for r, t in after.items() if t.get("planner", {}).get("ask")], ["SHOP-3"])
+        with open(self.settings) as f:
+            self.assertEqual(json.load(f), old["settings"])
+        self.run_cli("plan", "SHOP-3", "--keep", folder=self.repo)  # and the question is answered as it was
+        self.sync()
+        self.assertEqual(self.server.column(issues[2]), "In review")
+        # a task taken off the list leaves its card where it is, as before
+        self.run_cli("rm", "SHOP-5", folder=self.repo)
+        self.sync()
+        self.assertEqual((self.server.column(issues[4]), self.state()["outbox"]), ("Todo", []))
+
+    def test_an_update_loses_moves_and_asks_nothing(self):
+        old, issues = self.left_behind("planner-before-github.json")
         before = self.tasks()
         self.assertEqual({r: t["planner"].get("issue") for r, t in before.items()},
                          {"SHOP-1": 101, "SHOP-2": 102, "SHOP-3": 103, "SHOP-4": 104, "SHOP-5": None})

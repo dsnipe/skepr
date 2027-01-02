@@ -152,6 +152,8 @@ test("linkHealth says what is wrong", () => {
     .toBe("Planner since 09:05: GitHub doesn't answer. · synced 3 h ago");
   expect(sinceWords(at, NOW + 86400000)).toBe("14 Dec 09:05");
   expect(h({}, null, 1000 + STALE_MS + 1000).text).toStartWith("Planner not synced for");
+  // a repository Skepr stopped writing to (SF-327)
+  expect(h({ outbox: 1, projects: [{ project: "a" }, { project: "b", stopped: "mira/shop-site is public now." }] })).toEqual({ tone: "warn", text: "mira/shop-site is public now. · 1 waiting to send" });
   expect(linkHealth(null, "Can't reach vm").text).toBe("Can't reach vm");
   expect(linkHealth({ configured: false }, null)).toEqual({ tone: "none", text: "No planner linked: the plan is this list." });
 });
@@ -172,6 +174,8 @@ describe("a planner whose issues the person picks (SF-326)", () => {
 
   test("nothing is added to a plan Skepr only reads", () => {
     expect(plan(lists, v()).rows.here.map((r) => [r.label, r.add])).toEqual([["OT-1", true], ["SF-1", false]]);
+    // nor to one where it only sets the status (SF-327)
+    expect(plan(lists, v({ projects: [{ ...hub, reads_only: undefined, no_cards: true }] })).rows.here.map((r) => r.add)).toEqual([false, false]);
   });
 
   test("an issue that moved away is said on its row", () => {

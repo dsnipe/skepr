@@ -769,10 +769,10 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       return { ok: true };
     }
     case "plan-answer": {
-      // a board row's card: herdr-task plan --confirm or --keep, on the task's machine and folder
+      // a board row's card: herdr-task plan --confirm, --keep or --answer=<one of its choices>, on the task's machine and folder
       const { ref, folder, machine } = taskOf(b);
       const note = str(b.note ?? "", 4000).trim();
-      const r = await task(["plan", ref, b.keep ? "--keep" : "--confirm", ...(note ? [`--note=${note}`] : []),
+      const r = await task(["plan", ref, typeof b.answer === "string" && b.answer ? `--answer=${str(b.answer, 40)}` : b.keep ? "--keep" : "--confirm", ...(note ? [`--note=${note}`] : []),
         ...(typeof b.asked === "number" ? [`--asked=${b.asked}`] : [])], folder, machine);
       let out: any = null;
       try { out = JSON.parse(r.stdout); } catch {}

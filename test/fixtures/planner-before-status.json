@@ -1,0 +1,431 @@
+{
+ "about": "The three files SF-326's version left behind for a folder linked to itsaplan: one at work and one finished whose writes still wait, one with a question asked, a finished one, a To do and a card still to be made. Written by that version's own code (9e2d9895); @TMP@, @URL@ and @SLUG@ are the test's.",
+ "columns": {
+  "101": 2,
+  "102": 4,
+  "103": 5,
+  "104": 5,
+  "105": 2
+ },
+ "list": {
+  "version": 1,
+  "folder": "@TMP@/shop",
+  "kind": "repo",
+  "name": "shop",
+  "slug": "@SLUG@",
+  "next": 7,
+  "tasks": [
+   {
+    "id": 1,
+    "title": "Cart",
+    "prompt": "Cart\n\nTotals are wrong.\n\nPlan issue MKT-1: @URL@/acme/issue/MKT-1",
+    "mode": "worktree",
+    "state": "running",
+    "created": 1798906545896,
+    "created_at": 1798906545896,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 101,
+     "key": "MKT-1",
+     "url": "@URL@/acme/issue/MKT-1",
+     "delegated": true
+    },
+    "started": 1
+   },
+   {
+    "id": 2,
+    "title": "Coupon",
+    "prompt": "Coupon\n\nTotals are wrong.\n\nPlan issue MKT-2: @URL@/acme/issue/MKT-2",
+    "mode": "worktree",
+    "state": "done",
+    "created": 1798906546504,
+    "created_at": 1798906546504,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 102,
+     "key": "MKT-2",
+     "url": "@URL@/acme/issue/MKT-2",
+     "delegated": true
+    },
+    "summary": "Totals add up",
+    "done_at": 2
+   },
+   {
+    "id": 3,
+    "title": "Gift cards",
+    "prompt": "Gift cards\n\nTotals are wrong.\n\nPlan issue MKT-3: @URL@/acme/issue/MKT-3",
+    "mode": "worktree",
+    "state": "ready",
+    "created": 1798906547136,
+    "created_at": 1798906547136,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 103,
+     "key": "MKT-3",
+     "url": "@URL@/acme/issue/MKT-3",
+     "delegated": true,
+     "ask": {
+      "kind": "accept",
+      "key": "MKT-3",
+      "text": "Accept from the planner? MKT-3 was moved on the board by Sam Doe.",
+      "at": 1798906548266,
+      "to": "completed"
+     }
+    },
+    "summary": "Gift cards work"
+   },
+   {
+    "id": 4,
+    "title": "Search",
+    "prompt": "Search\n\nTotals are wrong.\n\nPlan issue MKT-4: @URL@/acme/issue/MKT-4",
+    "mode": "worktree",
+    "state": "done",
+    "created": 1798906548828,
+    "created_at": 1798906548828,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 104,
+     "key": "MKT-4",
+     "url": "@URL@/acme/issue/MKT-4",
+     "delegated": true
+    },
+    "summary": "Found",
+    "done_at": 1
+   },
+   {
+    "id": 5,
+    "title": "Labels",
+    "prompt": "",
+    "mode": "here",
+    "state": "todo",
+    "created": 1798906550260,
+    "created_at": 1798906550260,
+    "agents": [],
+    "added_by": "person",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 105,
+     "key": "MKT-5",
+     "url": "@URL@/acme/issue/MKT-5"
+    }
+   },
+   {
+    "id": 6,
+    "title": "Badges",
+    "prompt": "",
+    "mode": "here",
+    "state": "todo",
+    "created": 1798913307255,
+    "created_at": 1798913307255,
+    "agents": [],
+    "added_by": "person",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "pending": true
+    }
+   }
+  ],
+  "project_id": "f84b35a5-d326-4892-b63c-06c5934f147e",
+  "prefix": "SHOP"
+ },
+ "planner": {
+  "issues": {
+   "itsaplan:101": {
+    "project": "MKT",
+    "issue": 101,
+    "key": "MKT-1",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-1",
+    "phase": "working",
+    "column": 2,
+    "snap": {
+     "title": "Cart",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   },
+   "itsaplan:102": {
+    "project": "MKT",
+    "issue": 102,
+    "key": "MKT-2",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "phase": "done",
+    "column": 4,
+    "snap": {
+     "title": "Coupon",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   },
+   "itsaplan:103": {
+    "project": "MKT",
+    "issue": 103,
+    "key": "MKT-3",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-3",
+    "phase": "review",
+    "column": 5,
+    "snap": {
+     "title": "Gift cards",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false,
+    "request": {
+     "kind": "accept",
+     "back": 4,
+     "to": "completed",
+     "at": 1798906548266,
+     "since": 1798906547965,
+     "by": "Sam Doe",
+     "asked": true
+    }
+   },
+   "itsaplan:104": {
+    "project": "MKT",
+    "issue": 104,
+    "key": "MKT-4",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-4",
+    "phase": "done",
+    "column": 5,
+    "snap": {
+     "title": "Search",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": true
+   },
+   "itsaplan:105": {
+    "project": "MKT",
+    "issue": 105,
+    "key": "MKT-5",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-5",
+    "phase": null,
+    "column": 2,
+    "snap": {
+     "title": "Labels",
+     "description": "Old labels stay.",
+     "priority": "none"
+    },
+    "goal": "",
+    "snap_goal": "",
+    "ours": true
+   }
+  },
+  "outbox": [
+   {
+    "n": 9,
+    "issue": "itsaplan:101",
+    "op": "move",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-1",
+    "tries": 0,
+    "at": 1798913307728,
+    "phase": "working"
+   },
+   {
+    "n": 10,
+    "issue": "itsaplan:102",
+    "op": "move",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "tries": 0,
+    "at": 1798913307738,
+    "phase": "done"
+   },
+   {
+    "n": 11,
+    "issue": "itsaplan:102",
+    "op": "comment",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "tries": 0,
+    "at": 1798913307738,
+    "text": "Done. Totals add up"
+   },
+   {
+    "n": 12,
+    "issue": "itsaplan:new::SHOP-6",
+    "op": "create",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-6",
+    "tries": 0,
+    "at": 1798913307738
+   }
+  ],
+  "health": {
+   "itsaplan": {
+    "unread": {},
+    "failed": {},
+    "ok": false,
+    "at": 1798913308283,
+    "last_sync": 1798913305994,
+    "since": 1798913307796,
+    "error": "GET /projects/MKT: HTTP 503 (down)"
+   }
+  },
+  "marks": {
+   "itsaplan:runs:7": {
+    "mark": "0",
+    "at": 1798913305962
+   },
+   "itsaplan:board:7": {
+    "mark": "4",
+    "at": 1798913305964
+   }
+  },
+  "projects": {
+   "itsaplan:MKT": {
+    "id": 7,
+    "key": "MKT",
+    "name": "Project MKT",
+    "team": "acme",
+    "columns": [
+     {
+      "id": 1,
+      "name": "Backlog",
+      "type": "backlog",
+      "position": 1
+     },
+     {
+      "id": 2,
+      "name": "Todo",
+      "type": "unstarted",
+      "position": 2
+     },
+     {
+      "id": 3,
+      "name": "In Progress",
+      "type": "started",
+      "position": 3
+     },
+     {
+      "id": 4,
+      "name": "In review",
+      "type": "started",
+      "position": 4
+     },
+     {
+      "id": 5,
+      "name": "Done",
+      "type": "completed",
+      "position": 5
+     },
+     {
+      "id": 6,
+      "name": "Canceled",
+      "type": "canceled",
+      "position": 6
+     }
+    ],
+    "labels": [],
+    "at": 1798913305960
+   }
+  },
+  "rows": {},
+  "goals": {
+   "itsaplan:MKT": {
+    "mark": "4",
+    "at": 1798913305995,
+    "list": []
+   }
+  },
+  "agents": {
+   "itsaplan": "agent-1"
+  },
+  "lost": {},
+  "n": 12,
+  "ran": 1798913308222,
+  "kept": {
+   "itsaplan": {}
+  }
+ },
+ "settings": {
+  "planner": {
+   "itsaplan": {
+    "url": "@URL@"
+   },
+   "named": true,
+   "projects": [
+    {
+     "service": "itsaplan",
+     "project": "MKT",
+     "folder": "@TMP@/shop",
+     "machine": "",
+     "new_tasks": false,
+     "review_column": "",
+     "board": ""
+    }
+   ]
+  },
+  "version": 1
+ }
+}

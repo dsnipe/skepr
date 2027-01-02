@@ -1,0 +1,363 @@
+{
+ "about": "The same for a folder linked to GitHub when Skepr only read there: three at work, one of them with a question asked (its issue was closed). hub: the fake GitHub as it was. Written by that version's own code (9e2d9895); @TMP@, @URL@ and @SLUG@ are the test's.",
+ "list": {
+  "version": 1,
+  "folder": "@TMP@/shop",
+  "kind": "repo",
+  "name": "shop",
+  "slug": "@SLUG@",
+  "next": 4,
+  "tasks": [
+   {
+    "id": 1,
+    "title": "Cart",
+    "prompt": "Cart\n\nPlan issue #1: https://github.com/mira/shop-site/issues/1",
+    "mode": "worktree",
+    "state": "running",
+    "created": 1798913312436,
+    "created_at": 1798913312436,
+    "agents": [],
+    "added_by": "person",
+    "planner": {
+     "service": "github",
+     "project": "mira/shop-site",
+     "issue": "9000#1",
+     "key": "#1",
+     "url": "https://github.com/mira/shop-site/issues/1",
+     "delegated": true
+    },
+    "started": 1
+   },
+   {
+    "id": 2,
+    "title": "Coupon",
+    "prompt": "Coupon\n\nPlan issue #2: https://github.com/mira/shop-site/issues/2",
+    "mode": "worktree",
+    "state": "running",
+    "created": 1798913313524,
+    "created_at": 1798913313524,
+    "agents": [],
+    "added_by": "person",
+    "planner": {
+     "service": "github",
+     "project": "mira/shop-site",
+     "issue": "9000#2",
+     "key": "#2",
+     "url": "https://github.com/mira/shop-site/issues/2",
+     "delegated": true,
+     "ask": {
+      "kind": "cancel",
+      "key": "#2",
+      "text": "Cancel from the planner? #2 was moved on the board, and Skepr can't tell by whom.",
+      "at": 1798913317159,
+      "to": "completed"
+     }
+    },
+    "started": 1
+   },
+   {
+    "id": 3,
+    "title": "Search",
+    "prompt": "Search\n\nPlan issue #3: https://github.com/mira/shop-site/issues/3",
+    "mode": "worktree",
+    "state": "running",
+    "created": 1798913314630,
+    "created_at": 1798913314630,
+    "agents": [],
+    "added_by": "person",
+    "planner": {
+     "service": "github",
+     "project": "mira/shop-site",
+     "issue": "9000#3",
+     "key": "#3",
+     "url": "https://github.com/mira/shop-site/issues/3",
+     "delegated": true
+    },
+    "started": 1
+   }
+  ],
+  "project_id": "d162e927-0a08-4175-9be1-7754bbb84502",
+  "prefix": "SHOP"
+ },
+ "planner": {
+  "issues": {
+   "github:9000#1": {
+    "project": "mira/shop-site",
+    "issue": "9000#1",
+    "key": "#1",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-1",
+    "phase": null,
+    "column": "backlog",
+    "snap": {
+     "title": "Cart",
+     "description": "",
+     "priority": "none"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   },
+   "github:9000#2": {
+    "project": "mira/shop-site",
+    "issue": "9000#2",
+    "key": "#2",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "phase": null,
+    "column": "done",
+    "snap": {
+     "title": "Coupon",
+     "description": "",
+     "priority": "none"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false,
+    "request": {
+     "kind": "cancel",
+     "back": "backlog",
+     "to": "completed",
+     "at": 1798913317159,
+     "since": 1798913317159,
+     "by": "",
+     "outside": true,
+     "asked": true
+    }
+   },
+   "github:9000#3": {
+    "project": "mira/shop-site",
+    "issue": "9000#3",
+    "key": "#3",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-3",
+    "phase": null,
+    "column": "backlog",
+    "snap": {
+     "title": "Search",
+     "description": "",
+     "priority": "none"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   }
+  },
+  "outbox": [],
+  "health": {
+   "github": {
+    "unread": {},
+    "failed": {},
+    "ok": true,
+    "at": 1798913317161,
+    "last_sync": 1798913317161
+   }
+  },
+  "marks": {
+   "github:board:9000": {
+    "mark": "W/\"d9846a064a34a62db370e82b13175ba4\"",
+    "at": 1798913317161
+   }
+  },
+  "projects": {
+   "github:mira/shop-site": {
+    "id": "9000",
+    "key": "mira/shop-site",
+    "name": "mira/shop-site",
+    "team": null,
+    "url": "https://github.com/mira/shop-site",
+    "columns": [
+     {
+      "id": "backlog",
+      "name": "Backlog",
+      "type": "backlog",
+      "position": 0
+     },
+     {
+      "id": "todo",
+      "name": "Todo",
+      "type": "unstarted",
+      "position": 1
+     },
+     {
+      "id": "progress",
+      "name": "In progress",
+      "type": "started",
+      "position": 2
+     },
+     {
+      "id": "review",
+      "name": "In review",
+      "type": "started",
+      "position": 3
+     },
+     {
+      "id": "done",
+      "name": "Done",
+      "type": "completed",
+      "position": 4
+     },
+     {
+      "id": "notplanned",
+      "name": "Not planned",
+      "type": "canceled",
+      "position": 5
+     },
+     {
+      "id": "duplicate",
+      "name": "Duplicate",
+      "type": "canceled",
+      "position": 6
+     }
+    ],
+    "labels": [],
+    "visibility": "public",
+    "account": "mira",
+    "at": 1798913317011
+   }
+  },
+  "rows": {},
+  "goals": {},
+  "agents": {},
+  "lost": {},
+  "kept": {
+   "github": {
+    "lost": {},
+    "repos": {
+     "mira/shop-site": {
+      "etag": "W/\"32600230876146e821af1023ddf74926\"",
+      "repo": {
+       "id": "9000",
+       "name": "mira/shop-site",
+       "public": true,
+       "archived": false,
+       "issues": true,
+       "push": true
+      }
+     }
+    },
+    "me": {
+     "login": "mira",
+     "etag": "W/\"6919d5d077543a0dc3ee25ab62b4df03\"",
+     "at": 1798913311827
+    },
+    "lists": {
+     "9000": {
+      "statuses": true,
+      "asked": 1798913317082,
+      "odd": [],
+      "mark": "W/\"d9846a064a34a62db370e82b13175ba4\"",
+      "done": "W/\"d9846a064a34a62db370e82b13175ba4\"",
+      "newest": "2027-01-01T18:12:30Z",
+      "swept": 1798913317161
+     }
+    },
+    "cards": {
+     "9000#1": {
+      "etag": "W/\"4b842bb34bca165830d07e9aca25252e\"",
+      "at": 1798913317159
+     },
+     "9000#2": {
+      "etag": "W/\"346428da58bc64673b3bbae2311ddece\"",
+      "at": 1798913313096
+     },
+     "9000#3": {
+      "etag": "W/\"6f74d6bf9e404680489e70c32b85845a\"",
+      "at": 1798913314203
+     }
+    }
+   }
+  },
+  "n": 0,
+  "ran": 1798913316937
+ },
+ "settings": {
+  "planner": {
+   "itsaplan": {
+    "url": "@URL@"
+   },
+   "named": true,
+   "projects": [
+    {
+     "service": "github",
+     "project": "mira/shop-site",
+     "folder": "@TMP@/shop",
+     "machine": "",
+     "new_tasks": false,
+     "review_column": "",
+     "board": ""
+    }
+   ]
+  },
+  "version": 1
+ },
+ "hub": {
+  "repos": {
+   "mira/shop-site": {
+    "id": 9000,
+    "full_name": "mira/shop-site",
+    "private": false,
+    "archived": false,
+    "has_issues": true,
+    "push": true,
+    "statuses": true,
+    "issues": {
+     "1": {
+      "number": 1,
+      "title": "Cart",
+      "body": "",
+      "user": "mira",
+      "state": "open",
+      "state_reason": null,
+      "status": null,
+      "labels": [],
+      "created_at": "2027-01-01T18:09:30Z",
+      "updated_at": "2027-01-01T18:09:30Z"
+     },
+     "2": {
+      "number": 2,
+      "title": "Coupon",
+      "body": "",
+      "user": "mira",
+      "state": "closed",
+      "state_reason": null,
+      "status": null,
+      "labels": [],
+      "created_at": "2027-01-01T18:10:30Z",
+      "updated_at": "2027-01-01T18:12:30Z"
+     },
+     "3": {
+      "number": 3,
+      "title": "Search",
+      "body": "",
+      "user": "mira",
+      "state": "open",
+      "state_reason": null,
+      "status": null,
+      "labels": [],
+      "created_at": "2027-01-01T18:11:30Z",
+      "updated_at": "2027-01-01T18:11:30Z"
+     }
+    }
+   }
+  }
+ }
+}

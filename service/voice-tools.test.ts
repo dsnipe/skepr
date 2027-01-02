@@ -250,6 +250,15 @@ test("act changes nothing until confirmed, then sends the web app's action", asy
   expect(x.calls.pop()).toEqual({ type: "secret", level: "sp1", name: "GH_TOKEN", value: null });
   await voiceTool("act", { action: "reopen", id: "SHEP-30", confirmed: true }, web, x);
   expect(x.calls.pop()).toEqual({ type: "reopen", chat: "SHEP-30/worker" });
+  // SF-327: a started task's issue on GitHub is closed with it, said before the yes; not one of a task never started, nor another planner's card
+  const said = async (id: string, url?: string) => {
+    const t = snap.tasks.find((x: any) => x.id === `SHEP-${id}`), was = t.planIssue;
+    if (url) t.planIssue = { key: "#12", url };
+    try { return (await voiceTool("act", { action: "delete", id, confirmed: false }, web, x)).result; } finally { if (was) t.planIssue = was; else delete t.planIssue; }
+  };
+  const gh = "https://github.com/mira/shop-site/issues/12";
+  expect(await said("45", gh)).toContain("its agent, branch and chat? Its issue #12 on GitHub is then closed as Not planned, if Skepr sets its status. This can't be undone.");
+  for (const r of [await said("45"), await said("45", "https://plan.example/MKT-12"), await said("50", gh)]) expect(r).not.toContain("Not planned");
   // a refusal comes back in its words
   const no = await voiceTool("act", { action: "delete", id: "45", confirmed: true }, web, io({ action: async () => ({ ok: false, error: "It holds work." }) }));
   expect(no).toEqual({ result: "It holds work.", error: true });

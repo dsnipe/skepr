@@ -76,10 +76,13 @@ const CHIP_WHOLE = 30;      // what a chip in the side column shows uncut
 // What a board row's card offers, by what the move asked (task.planner.ask.kind): the yes (null: a send-back's words go
 // in its box instead) and the no, which puts the card back.
 const BOARD = { start: ["Start", "Keep"], accept: ["Accept", "Keep in review"], cancel: ["Cancel task", "Keep"], reopen: ["Reopen", "Keep done"],
-  stop: ["Stop and move to To do", "Keep working"], sendback: [null, "Keep in review"] };
+  stop: ["Stop and move to To do", "Keep working"], sendback: [null, "Keep in review"],
+  moved: ["Put it back", "Leave it there"], opened: ["Open the issue too", "Leave it closed"], public: ["Go on writing", "Never write there"] };
+// buttons: the question's own answers ([{ id, label }], the first is the main one; "closed", SF-327), which take the place
+// of the yes and the no; else null. An id goes back as it is (herdr-task plan --answer).
 export function boardSays(ask) {
   const [yes, no] = BOARD[ask?.kind] ?? [];
-  return { text: ask?.text ?? "", yes: yes ?? null, no: no ?? "Keep", note: ask?.kind === "sendback" };
+  return { text: ask?.text ?? "", yes: yes ?? null, no: no ?? "Keep", note: ask?.kind === "sendback", buttons: ask?.choices?.length ? ask.choices : null };
 }
 
 // The waits whose card has words and a reply box (SF-61), not a hook's card: kindOfNeeds()'s.

@@ -188,7 +188,7 @@ export function planRows({ lists, view, via = null, waits = null, bucket, scope 
         label: p?.key ?? ref, url: p?.url ?? null, priority: priorityOf(task.priority), due: info.due ?? null, after,
         // only the plan holds it (herdr-task would start it): no button
         held: theirs.some((k) => !mine.includes(k)), own: mine.length > 0, wait: waits?.[id] ?? null, known: Boolean(waits && id in waits), ahead,
-        outsider: outsiderOf(task), colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped) && !mapped.reads_only, gone: info.gone ?? null,
+        outsider: outsiderOf(task), colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped) && !mapped.reads_only && !mapped.no_cards, gone: info.gone ?? null,
         section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ machine: list.machine ?? null, folder: list.folder, space: task.space ?? null, name: list.name }) };
       if (goal) { if (!every.has(goal)) every.set(goal, []); every.get(goal).push(row); }
       if (todo) rows[!configured ? "later" : p?.issue ? "plan" : "here"].push(row);
@@ -322,7 +322,7 @@ export function picksOf(view, scope, lists, bucket, via = null) {
 // What the window's and the web's picker say, from `herdr-task planner import <project> --dry-run`'s answer.
 export const BRING = {
   button: "Bring in issues…", title: "Bring in issues",
-  note: "Each one picked becomes a To do. Nothing starts, and nothing is written to the repository.",
+  note: "Each one picked becomes a To do. Nothing starts, and bringing it in writes nothing to the repository.",
   reading: "Reading the open issues…", none: "No open issue that isn't here already.", noMatch: "No issue with these words.",
   cut: "There are more open issues than are listed: only the newest are here.", find: "Find an issue" };
 // By whom an issue is: tone "warn" where its author isn't known to have a say in the project.
@@ -377,6 +377,8 @@ export function linkHealth(view, error, now = Date.now()) {
   const h = view.health ?? {}, since = h.last_sync ? ago(now - h.last_sync) : null;
   const waiting = view.outbox ? ` · ${view.outbox} waiting to send` : "";
   if (h.ok === false) return { tone: "bad", text: `Planner${h.since ? ` since ${sinceWords(h.since, now)}` : ""}: ${h.error ?? "failing"}${since ? ` · synced ${since} ago` : ""}${waiting}` };
+  const stopped = view.projects?.find((m) => m.stopped)?.stopped; // nothing is sent to one of them until the person answers, or a right is given
+  if (stopped) return { tone: "warn", text: `${stopped}${waiting}` };
   if (!since) return { tone: "warn", text: `Planner not synced yet${waiting}` };
   if (now - h.last_sync > STALE_MS) return { tone: "warn", text: `Planner not synced for ${since}${waiting}` };
   return { tone: "ok", text: `Planner synced ${since} ago${waiting}` };

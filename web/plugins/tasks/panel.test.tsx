@@ -247,7 +247,7 @@ describe('the words card', () => {
 // the card of a board row (SF-66), the window's in the web's
 describe('the board card', () => {
   type Props = Parameters<typeof BoardCard>[0]
-  const card = (over: Partial<Props> = {}): Props => ({ taskRef: 'SF-7', ask: { kind: 'accept', text: 'Accept from the planner?' }, text: '', onText: noop, onYes: noop, onNo: noop, onOpen: noop, ...over })
+  const card = (over: Partial<Props> = {}): Props => ({ taskRef: 'SF-7', ask: { kind: 'accept', text: 'Accept from the planner?' }, text: '', onText: noop, onYes: noop, onNo: noop, onPick: noop, onOpen: noop, ...over })
   const words = (p: Props) => renderToStaticMarkup(<BoardCard {...p} />).replace(/<[^>]*>/g, ' ')
 
   test('the board card passes a linked question and its chat to the renderer', () => {
@@ -261,6 +261,11 @@ describe('the board card', () => {
     const back = renderToStaticMarkup(<BoardCard {...card({ ask: { kind: 'sendback', text: 'Say what to change.' } })} />)
     expect(back).toContain('What to change')
     expect(back).toContain('Send back')
+  })
+  test('a closed issue brings its own answers, the main one last, and no yes or no beside them', () => {
+    const choices = [{ id: 'go', label: 'Keep working' }, { id: 'open', label: 'Open the issue again' }, { id: 'cancel', label: 'Cancel task' }]
+    const html = words(card({ ask: { kind: 'closed', text: '#12 was closed on GitHub by hand.', choices } }))
+    expect(html.replace(/\s+/g, ' ').trim()).toBe('#12 was closed on GitHub by hand. Open chat Cancel task Open the issue again Keep working')
   })
 })
 

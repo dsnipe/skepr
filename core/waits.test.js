@@ -24,9 +24,14 @@ test("kinds from herdr-task's needs and words", () => {
   expect([sectionOf("planner"), wordOf("planner")]).toEqual(["stuck", "plan"]);
   // a move on the planner board (SF-66): an Answer, with a yes and a no by what was asked
   expect([kindOfNeeds("board", "x"), sectionOf("board")]).toEqual(["board", "answer"]);
-  expect(boardSays({ kind: "cancel", text: "Cancel?" })).toEqual({ text: "Cancel?", yes: "Cancel task", no: "Keep", note: false });
-  expect(boardSays({ kind: "start", text: "Start?" })).toEqual({ text: "Start?", yes: "Start", no: "Keep", note: false });
-  expect(boardSays({ kind: "sendback", text: "Say" })).toEqual({ text: "Say", yes: null, no: "Keep in review", note: true });
+  expect(boardSays({ kind: "cancel", text: "Cancel?" })).toEqual({ text: "Cancel?", yes: "Cancel task", no: "Keep", note: false, buttons: null });
+  expect(boardSays({ kind: "start", text: "Start?" })).toEqual({ text: "Start?", yes: "Start", no: "Keep", note: false, buttons: null });
+  expect(boardSays({ kind: "sendback", text: "Say" })).toEqual({ text: "Say", yes: null, no: "Keep in review", note: true, buttons: null });
+  // a card on GitHub (SF-327): a question with answers of its own brings them along
+  const choices = [{ id: "go", label: "Keep working" }, { id: "open", label: "Open the issue again" }, { id: "cancel", label: "Cancel task" }];
+  expect(boardSays({ kind: "closed", text: "Closed.", choices }).buttons).toEqual(choices);
+  expect(["moved", "opened", "public"].map((kind) => { const s = boardSays({ kind, text: "x" }); return [s.yes, s.no, s.buttons]; })).toEqual([
+    ["Put it back", "Leave it there", null], ["Open the issue too", "Leave it closed", null], ["Go on writing", "Never write there", null]]);
 });
 
 test("how long, in the rows' words", () => {
