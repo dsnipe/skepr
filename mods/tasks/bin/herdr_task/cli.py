@@ -354,6 +354,8 @@ def main():
     notes_opts(c)
     priority_opt(c)
     c.add_argument("--plan-link", help=argparse.SUPPRESS)  # the planner link's own add (planner/tasks.py)
+    c.add_argument("--plan-text", help="its card's short text, for other people's eyes: one or two sentences, sent with the title "
+                                       "where this repo's new tasks go to the plan, else kept for \"Add to plan\" (the brief is never sent)")
     c.add_argument("--queue", action="store_true", help="start it at once, or queue it if it has to wait (--after, or "
                                                         "tasks at once): add, then start")
     c.add_argument("--parent", help="with --queue: the agent's hc parent, as start's")
@@ -474,16 +476,22 @@ def main():
     cmd("rm", cmd_rm, "remove a task")
     c = cmd("config", cmd_config, "this folder's settings", id=False)
     c.add_argument("--prefix", help="task ids' prefix, 2 to 5 letters (HAT -> HAT-4); unique on this machine")
-    c = cmd("plan", cmd_plan, "\"Add to plan\": make this task's issue in its mirrored project's planner, linked (--unlink: drop the link, both stay)")
+    c = cmd("plan", cmd_plan, "\"Add to plan\": make this task's card in its mirrored project's planner, linked: a title and a short text, never the brief (--unlink: drop the link, both stay)")
     g = c.add_mutually_exclusive_group()
     g.add_argument("--unlink", action="store_true", help="drop the link; the task and the issue both stay")
     g.add_argument("--seen", action="store_true", help="clear the plan's note on the task")
     g.add_argument("--confirm", action="store_true", help="do what the planner board asks of the task (accept, cancel, reopen, stop, send back)")
     g.add_argument("--keep", action="store_true", help="don't: its card goes back where it was")
+    g.add_argument("--preview", action="store_true", help="only show what would be sent and where, word for word; nothing is sent")
+    c.add_argument("--title", help="the card's title, for other people's eyes (default: the task's)")
+    c.add_argument("--text", help="the card's short text, for other people's eyes (default: none; the brief is never sent). Where "
+                                  "anyone can read the plan, the words are kept and the person sends them from the Plan")
+    c.add_argument("--shown", help=argparse.SUPPRESS)  # the Plan's dialog: what the person saw beside these words
     c.add_argument("--note", help="with --confirm on a send-back: what to change")
     c.add_argument("--asked", help="with --confirm or --keep: when the question shown was asked; refused if it has changed since")
     c.add_argument("--from-link", action="store_true", help=argparse.SUPPRESS)  # the link's own send-back (planner/board.py)
-    cmd("plan-tasks", cmd_plan_tasks, "a folder's tasks as the planner link reads them, as JSON (asked by the machine that runs it)", id=False)
+    c = cmd("plan-tasks", cmd_plan_tasks, "a folder's tasks as the planner link reads them, as JSON (asked by the machine that runs it)", id=False)
+    c.add_argument("--places", help=argparse.SUPPRESS)  # what the link's machine knows of where they go (planner/tasks.py)
     c = cmd("plan-apply", cmd_plan_apply, "the planner link's changes to one task (run by the machine that runs it)")
     c.add_argument("--data", required=True)
     pl = sub.add_parser("planner", help="the link to a shared planner: status (default), connect, project add/remove, link, import, machine, check, sync, view")
@@ -519,7 +527,8 @@ def main():
     c.add_argument("--folder", help="the repo that takes its tasks")
     c.add_argument("--machine", help="the machine that folder is on (default: the one that runs the link)")
     c.add_argument("--new-tasks", action=argparse.BooleanOptionalAction, default=None,
-                   help="new tasks in this repo go to the plan too (default: off; \"Add to plan\" per task)")
+                   help="new tasks in this repo go to the plan too: the title and --plan-text, never the brief (default: "
+                        "off; \"Add to plan\" per task). Not where anyone can read the plan")
     c.add_argument("--review-column", help="the started column a Ready task goes to (default: \"In review\")")
     c.add_argument("--board", choices=["requests", "readonly"], help="what a person's move on the board does: a request "
                                                                     "(default), or always moved back")

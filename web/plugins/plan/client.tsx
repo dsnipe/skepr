@@ -11,6 +11,7 @@ import { planModel, settled, type Busy, type Part, type Row } from './model.ts'
 import { menuOrder } from '../tasks/panel.tsx'
 import { startEnd } from '@core/plan-view.js'
 import { PlanFrame } from './view.tsx'
+import { SendPanel } from './send.tsx'
 import { isAdded, openNewTask, useAdded } from '../tasks/new.tsx'
 import { FIRST, GOAL_FIRST } from '@core/plan-view.js'
 
@@ -34,21 +35,25 @@ function setBusy(id: string, value: Busy | null) {
   listeners.forEach((l) => l())
 }
 
-async function press(kind: Busy['kind'], row: Row) {
+/** done, yet the lists may show nothing of it (a planner that gave up at once): the button comes back */
+function free(id: string) {
+  const mine = busy.get(id)
+  setTimeout(() => { if (mine && busy.get(id) === mine) setBusy(id, null) }, SHOWS_BY)
+}
+
+async function start(row: Row) {
   const id = row.task.taskId
   if (busy.has(id)) return
   const queues = (startEnd as (r: Row) => { button: string | null })(row).button === 'Queue'
-  setBusy(id, { kind, words: kind === 'add' ? 'Adding…' : queues ? 'Queueing…' : 'Starting…' })
+  setBusy(id, { kind: 'start', words: queues ? 'Queueing…' : 'Starting…' })
   const failed = (why: string) => {
     setBusy(id, null)
-    toast({ level: 'error', title: `Couldn't ${kind} ${row.ref}`, body: why })
+    toast({ level: 'error', title: `Couldn't start ${row.ref}`, body: why })
   }
   try {
-    const r = (await act({ type: kind === 'start' ? 'plan-start' : 'plan-add', ref: row.ref, folder: row.list.folder, machine: row.list.machine })) as { ok?: boolean; error?: string }
+    const r = (await act({ type: 'plan-start', ref: row.ref, folder: row.list.folder, machine: row.list.machine })) as { ok?: boolean; error?: string }
     if (r?.ok === false) return failed(r.error ?? 'herdr-task refused it.')
-    // done, yet the lists may show nothing of it (a planner that gave up at once): the button comes back
-    const mine = busy.get(id)
-    setTimeout(() => { if (mine && busy.get(id) === mine) setBusy(id, null) }, SHOWS_BY)
+    free(id)
   } catch (e) {
     failed((e as Error).message)
   }
@@ -78,6 +83,14 @@ function PlanScreen() {
   const [goal, setGoal] = useState(() => read(GOAL))
   const pressed = useSyncExternalStore(subscribe, () => busy)
   const now = useNow()
+  // Add to plan pressed: what would go out is shown in the Plan's place first (SF-324)
+  const [sending, setSending] = useState<Row | null>(null)
+  const sent = (row: Row, yes: boolean) => {
+    setSending(null)
+    if (!yes) return
+    setBusy(row.task.taskId, { kind: 'add', words: 'Adding…' })
+    free(row.task.taskId)
+  }
   // the snapshot shows what a press did: its button is free again
   useEffect(() => {
     for (const [id, b] of busy) if (settled(b, snap.tasks.find((t) => t.id === id))) setBusy(id, null)
@@ -121,8 +134,10 @@ function PlanScreen() {
       busy={new Map([...pressed].map(([id, b]) => [id, b.words]))}
       onClose={() => setUI({ plan: false })}
       onOpen={(id) => { const next = open === id ? null : id; setOpen(next); keep(OPEN, next ?? '') }}
-      onStart={(row) => void press('start', row)}
-      onAdd={(row) => void press('add', row)}
+      onStart={(row) => void start(row)}
+      onAdd={(row) => { if (!busy.has(row.task.taskId)) setSending(row) }}
+      sending={sending ? <SendPanel key={sending.id} row={sending} onDone={(yes) => sent(sending, yes)} /> : null}
+      onBack={() => setSending(null)}
       onShow={(row) => openTask(row.task.taskId)}
       onNew={() => openNewTask({ key: model.scope }, true)}
       isNew={isNew}

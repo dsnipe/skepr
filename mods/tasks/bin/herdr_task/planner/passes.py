@@ -11,13 +11,12 @@ two apart by reading the project itself: while it can't be read, nothing of it i
 import fcntl
 import json
 import os
-import re
 from contextlib import contextmanager
 
 from . import ABILITIES, column_for, PlannerError, tasks
-from . import board, config
+from . import board, card, config
+from .card import fit_to_leave
 from ..base import now, STORE
-from ..feedback import redact
 from ..store import goal_name, read_list
 
 STATE = os.path.join(STORE, ".planner.json")
@@ -31,7 +30,6 @@ FAILED_FOR = 86400000   # how long `planner status` tells of a delegation that c
 TRIES = 5               # a write the server refuses (not one it couldn't get) is given up after this
 FIELDS = ("title", "description", "priority")
 PHASES = {"queued": "working", "running": "working", "ready": "review", "done": "done"}
-PATHS = re.compile(r"(?<![\w:/.])(?:~|\.{1,2})?(?:/[\w.@~+-]+){2,}/?|(?<![\w/])~/[\w.@~+/-]+")
 
 
 def read_state():
@@ -40,6 +38,26 @@ def read_state():
     for k, v in (("issues", {}), ("outbox", []), ("health", {}), ("marks", {}), ("projects", {}), ("rows", {}), ("goals", {}), ("agents", {}), ("lost", {}), ("n", 0)):
         d.setdefault(k, v)
     return d
+
+
+def says_itself(service):
+    """Whether who can read a planner's places is known only place by place."""
+    make = config.SERVICES.get(service)
+    return bool(make) and make.visibility == "unknown"
+
+
+def project_now(c, service, project, ask="never"):
+    """What a project last said of itself, as the link machine remembers it, or as it told this one (tasks.remember).
+    ask, on the link machine: "unknown" asks the planner where that matters and nothing is known yet; "always" asks now."""
+    if not config.is_link_machine(c):
+        return tasks.remembered(f"{service}:{project}")
+    known = read_state()["projects"].get(f"{service}:{project}") or {}
+    if ask == "never" or ask == "unknown" and (known or not says_itself(service)):
+        return known
+    try:
+        return config.open_planner(service, c).project(project)
+    except PlannerError:
+        return {}
 
 
 def save_state(d):
@@ -162,6 +180,15 @@ def health(l, e):
         h.pop("error", None)
 
 
+def place_facts(l, project):
+    """What another machine needs to show who can read this project and who posts there, or None."""
+    key = f"{l.service}:{project}"
+    info = l.st["projects"].get(key)
+    if not info or not (says_itself(l.service) or info.get("account")):
+        return None
+    return {key: {k: info.get(k) for k in ("name", "visibility", "account")}}
+
+
 def read_rows(l):
     for i, m in enumerate(l.maps):
         machine, folder = l.machine(m), m["folder"]
@@ -171,7 +198,7 @@ def read_rows(l):
             l.rows[i] = cache["rows"]
             continue
         try:
-            l.rows[i] = tasks.rows(machine, folder)
+            l.rows[i] = tasks.rows(machine, folder, place_facts(l, m["project"]))
         except PlannerError as e:
             l.unread[where] = str(e)
             l.error(where, e)
@@ -236,7 +263,7 @@ def new_entry(l, m, row, p):
 
 def words(row, phase, was):
     """The short comment a change of phase brings, fit to leave this machine (no logs, no paths); else None."""
-    summary = PATHS.sub("<path>", redact(" ".join((row.get("summary") or "").split())))[:500]
+    summary = fit_to_leave(" ".join((row.get("summary") or "").split()))[:500]
     if phase == "review":
         return "\n".join(x for x in (f"Ready for review. {summary}".strip(), row.get("pr") and f"Pull request: {row['pr']}") if x)
     if phase == "done":
@@ -653,6 +680,8 @@ def send(l, info, op):
     entry = l.st["issues"].get(key)
     if not entry or entry.get("off"):
         return
+    if op["op"] in ("goal", "comment") and not card.is_private(place_now(l, op)):
+        return  # a task's goal and words (its summary too) never go where anyone may read them: nobody confirmed those
     if op["op"] == "goal":  # not the task's state: whatever its phase
         goal = fit_to_leave(op["goal"])
         group = group_id(l, info, op["project"], goal, entry) if goal else None
@@ -680,6 +709,21 @@ def send(l, info, op):
             learn_agent(l, entry, column)
 
 
+def place_now(l, op):
+    """Where a write goes, as it is right now: a board whose readers can change is read again before any words go."""
+    key = f"{l.service}:{op['project']}"
+    if not card.is_private(card.place_of(l.service, op["project"])) and board_lost(l, op["project"]):
+        raise PlannerError(f"{op['project']}: the board can't be read.", "missing")
+    return card.place_of(l.service, op["project"], l.st["projects"].get(key))
+
+
+def withhold(l, op, why):
+    """A card that may not go as it is: taken out of the queue, and the task asks the person to look again."""
+    tasks.change(op["machine"], op["folder"], op["ref"], {"link": {"pending": False}, "places": place_facts(l, op["project"]), "note":
+                 f"Not added to the plan: {why}. Nothing was sent. Press Add to plan in the Plan to read it again."})
+    l.st["rows"].pop(f"{op['machine'] or 'local'}:{op['folder']}", None)
+
+
 def learn_agent(l, entry, column):
     """The agent member's own id, from the history of a move just made: its moves are never requests."""
     if l.st["agents"].get(l.service):
@@ -693,18 +737,32 @@ def learn_agent(l, entry, column):
 
 
 def create(l, info, op):
-    """"Add to plan": an issue made for a local task, then linked; its column follows the task from there."""
-    row = next((r for i, m in enumerate(l.maps) for r in l.rows.get(i, [])
-                if r["ref"] == op["ref"] and m["folder"] == op["folder"] and l.machine(m) == op["machine"]), None)
-    unread = any(i not in l.rows for i, m in enumerate(l.maps) if m["folder"] == op["folder"] and l.machine(m) == op["machine"])
-    if not row and unread:  # kept, with its try counted: the next one looks for what a lost answer made
+    """"Add to plan": an issue made for a local task, then linked; its column follows the task from there. Its words are
+    the ones the person confirmed, as they stand; where only people let in read, also the title and the short text
+    written for it. The brief is not among what this reads (tasks.rows_of)."""
+    try:  # read now, not as the pass began or a minute ago: words taken back since never go
+        rows = tasks.rows(op["machine"], op["folder"])
+    except PlannerError:  # kept, with its try counted: the next one looks for what a lost answer made
         raise PlannerError(f"{op['ref']}: its tasks can't be read now.", "machine")
+    l.rows.update({i: rows for i, m in enumerate(l.maps) if m["folder"] == op["folder"] and l.machine(m) == op["machine"]})
+    row = next((r for r in rows if r["ref"] == op["ref"]), None)
     if not row or not (row.get("planner") or {}).get("pending"):
         return
+    place, confirmed = place_now(l, op), row["planner"].get("card")
+    why = card.moved_on(confirmed, place) if confirmed else None if card.is_private(place) else \
+        f"nobody confirmed its words. {card.who_reads(place)}".rstrip(".")
+    if why:
+        return withhold(l, op, why.rstrip("."))
     phase = PHASES.get(row["state"])
     column = column_for(info, phase or "new") or column_for(info, "new")
-    title = fit_to_leave(row["title"])
-    goal = goal_name(row.get("goal")) if "goals" in l.can else ""
+    if confirmed:
+        title, text = confirmed["title"], confirmed["text"]
+        goal, priority = goal_name(row.get("goal")), confirmed["shown"]["priority"]
+        if fit_to_leave(goal) != confirmed["shown"]["goal"]:
+            goal = confirmed["shown"]["goal"]  # changed since: it follows as any change of a goal does
+    else:
+        title, text = card.fit(*card.draft(row["title"], row.get("plan_text"))).values()
+        goal, priority = goal_name(row.get("goal")) if "goals" in l.can else "", row["priority"]
     found = l.client.find_created(op["project"], title, op["at"]) if op["tries"] else None
     group, none_made = None, False
     if goal and not found:
@@ -714,7 +772,7 @@ def create(l, info, op):
         except PlannerError as e:
             if e.kind not in ("refused", "missing"):
                 raise  # else the issue is made without it, and the goal is tried on its own
-    item = l.client.fetch(found) if found else l.client.create(op["project"], title, description_of(row), row["priority"], column, group)
+    item = l.client.fetch(found) if found else l.client.create(op["project"], title, text, priority, column, group)
     if item["creator"] and "member" in l.can:
         l.st["agents"][l.service] = item["creator"]
     url = l.client.url(info, item)
@@ -729,16 +787,6 @@ def create(l, info, op):
     if goal and goal_name(item.get("group")) != fit_to_leave(goal) and not none_made:
         enqueue(l, key, entry, "goal", goal=goal)
     l.st["rows"].pop(f"{op['machine'] or 'local'}:{op['folder']}", None)
-    text = phase and words(row, phase, None)
-    if text:
-        enqueue(l, key, entry, "comment", text=text)
-
-
-def description_of(row):
-    """The task's brief as an issue's description, fit to leave this machine."""
-    return fit_to_leave(row.get("prompt") or "")
-
-
-def fit_to_leave(text):
-    """Text of this machine as it may reach the shared server: no secrets, no paths."""
-    return PATHS.sub("<path>", redact(text))
+    said = phase and words(row, phase, None)
+    if said:
+        enqueue(l, key, entry, "comment", text=said)

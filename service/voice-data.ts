@@ -52,6 +52,7 @@ export const NOT_DATA: Record<string, string> = {
   "api:machines": "Find machines (Settings › Machines): reading it lists hosts nobody linked, pressing it logs in to them; only the person starts it (#967)",
   "action:codex-list": "the recent Codex conversations to pick from when the person restarts a Codex in its chat; only the person picks",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
+  "action:plan-preview": "the words Add to plan would send, shown to the person before they go: only the person reads and sends them",
   "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",
 };
 

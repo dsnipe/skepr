@@ -27,6 +27,7 @@ import { every, go, within } from "./repeat.js";
 import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./ui.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
+import { SendCard } from "./send.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
@@ -59,7 +60,8 @@ export default class Plan extends View {
     this.via = null;            // the machine it came from (null: this one)
     this.viewError = null;
     this.ready = false;
-    this.busy = new Map();      // a row's id -> "Starting…" / "Adding…"
+    this.busy = new Map();      // a row's id -> "Starting…" / "Queueing…"
+    this.sending = null;        // "Add to plan": the card about to go, read before it goes (send.js)
     this.projectsText = "";
     this.waits = new Map();     // "" or a machine's name -> { row id: start_waits }, its To do's
     this.waitsReading = new Map(); // a machine read now -> { done, again }
@@ -296,8 +298,8 @@ export default class Plan extends View {
     this.showAddedRow(cx, { rows, groups, lists, scope });
     const board = boardUrl(this.view, scope, lists, bucket, this.via);
     const configured = this.view?.configured;
-    const body = [];
-    if (configured !== undefined) {
+    const body = [], sending = this.sending;
+    if (configured !== undefined && !sending) {
       if (progress.length) body.push(this.progressCards(progress, projects, t));
       const later = "by priority · Start runs it now, Queue once its turn comes";
       const add = this.addLater(scope, t);
@@ -309,12 +311,12 @@ export default class Plan extends View {
     }
     const health = linkHealth(this.view, this.viewError);
     return v_flex().id("plan").track_focus(this.handle).size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
-      .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); this.close_(); } })
+      .on_key_down((e, cx) => { if (e.keystroke === "escape") { cx.stop_propagation(); if (this.sending) this.sent(cx, false); else this.close_(); } })
       .child(h_flex().id("plan-head").h(48).flex_none().pl(16).pr(8).gap(12).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().text_size(TEXT.title).font_semibold().child("Plan"))
-        .child(this.scopeButton(scope, current, projects, t))
+        .when(!sending, (el) => el.child(this.scopeButton(scope, current, projects, t)))
         .child(div().flex_1())
-        .when(Boolean(board), (el) => el.child(h_flex().id("plan-board").h(H.sm).px(8).gap(6).flex_none().items_center().rounded(RADIUS.control)
+        .when(Boolean(board) && !sending, (el) => el.child(h_flex().id("plan-board").h(H.sm).px(8).gap(6).flex_none().items_center().rounded(RADIUS.control)
           .cursor_pointer().text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => cx.open_url(board))
           .child("Open the board").child(svg("mods/chat-image/external-link.svg").size(12).flex_none())))
@@ -322,12 +324,29 @@ export default class Plan extends View {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => this.close_())
           .child(svg("mods/workspace-chrome/x.svg").size(14).flex_none())))
-      .child(v_flex().id("plan-body").flex_1().min_h(0).overflow_y_scrollbar().p(10).gap(14)
+      .when(Boolean(sending), (el) => el.child(sending.render(t)))
+      .when(!sending, (el) => el.child(v_flex().id("plan-body").flex_1().min_h(0).overflow_y_scrollbar().p(10).gap(14)
         .children(this.ready && this.view ? body : [div().px(8).py(24).text_center().text_color(t.dim).child(this.viewError ?? "Reading the plan…")]))
       .child(h_flex().id("plan-foot").h(36).flex_none().px(16).gap(8).items_center().border_t(1).border_color(t.border).text_size(TEXT.label)
         .child(div().size(7).flex_none().rounded(4).bg({ ok: green(), warn: amber(), bad: red(), none: t.dim }[health.tone]))
         .child(div().flex_1().min_w(0).truncate().text_color(health.tone === "bad" ? red() : t.dim).child(health.text))
-        .child(div().flex_none().text_color(t.dim).child("Esc or click outside to close")));
+        .child(div().flex_none().text_color(t.dim).child("Esc or click outside to close"))));
+  }
+
+  // "Add to plan" pressed: its words are read first (send.js). Sent, the row says so once its list is read again.
+  startSend(r, cx) {
+    if (this.sending || this.busy.has(r.id)) return;
+    const card = new SendCard(r, { cli, done: (cx, sent) => this.sent(cx, sent, card) }, cx);
+    this.sending = card;
+    cx.notify();
+  }
+
+  // (a card cancelled while it was on its way answers late: it closes nothing that was opened since)
+  sent(cx, sent, card = this.sending) {
+    const r = card.row;
+    if (this.sending === card) { this.sending = null; this.handle.focus(); }
+    cx.notify();
+    if (sent) go(cx, async (cx) => this.load(cx, r.list.machine ?? null));
   }
 
   close_() {
@@ -515,10 +534,10 @@ export default class Plan extends View {
     // a long reason ("disk is 96% full (biggest: …)") is cut, never the button after it
     const words = (text) => (text ? div().flex_none().max_w(220).truncate().text_size(TEXT.label).text_color(t.dim).child(text) : null);
     const busy = this.busy.get(r.id);
-    const act = (label, args, doing, id = "act") => button(`plan-${id}-${r.id}`, label, { onClick: (_e, cx) => this.act(r, args, doing, cx) });
+    const act = (label, args, doing) => button(`plan-act-${r.id}`, label, { onClick: (_e, cx) => this.act(r, args, doing, cx) });
     const from = r.colleague ? words("from your colleague") : null;
     if (busy) return [from, words(busy)];
-    const add = r.add ? (r.pending ? words("adding…") : act("Add to plan", ["plan", r.ref], "Adding…", "add")) : null;
+    const add = r.add ? (r.pending ? words("adding…") : button(`plan-add-${r.id}`, "Add to plan", { onClick: (_e, cx) => this.startSend(r, cx) })) : null;
     if (r.section === "scheduled") return [from, words(`starts ${new Date(r.task.scheduled_for).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`), add];
     const end = startEnd(r);
     return [from, words(end.words), add, end.button ? act(end.button, ["start", r.ref], end.button === "Queue" ? "Queueing…" : "Starting…") : null];
@@ -573,7 +592,7 @@ export default class Plan extends View {
     if (has(layout(), "panel")) run("layout.show", { id: "panel" });
   }
 
-  // Start (or Queue) and Add to plan: herdr-task on the task's machine; the lists show what became of it.
+  // Start (or Queue): herdr-task on the task's machine; the lists show what became of it.
   act(r, args, doing, cx) {
     if (this.busy.has(r.id)) return;
     this.busy.set(r.id, doing);
@@ -581,7 +600,7 @@ export default class Plan extends View {
       try {
         await cli(r.list.machine ?? null, [...args, "--folder", r.list.folder]);
       } catch (e) {
-        toast({ level: "error", title: `Couldn't ${args[0] === "plan" ? "add" : "start"} ${r.ref}`, body: String(e?.message ?? e) });
+        toast({ level: "error", title: `Couldn't start ${r.ref}`, body: String(e?.message ?? e) });
       }
       // (a read that never ends mustn't leave the row on "Starting…")
       await within(cx, LIST_LIMIT, this.load(cx, r.list.machine ?? null));

@@ -11,6 +11,8 @@ An adapter is a Planner subclass in its own module, listed in SERVICES. It speak
 
   project  {"id", "key", "name", "team", "columns": [{"id", "name", "type", "position"}],
            "labels": [{"id", "name"}]}   type: backlog | unstarted | started | completed | canceled
+           and, where the planner knows them, "visibility": "public" | "private" (who can read this board) and
+           "account": the name a card is made under
   item     {"id", "key", "seq", "project", "title", "description", "priority", "column", "due", "blocked", "group",
            "labels", "delegate", "creator"}
            priority: urgent | high | medium | low | "none"; due: "YYYY-MM-DD" or None; blocked: what blocks it,
@@ -55,6 +57,9 @@ class Planner:
     secrets = ()            # ((name, required), ...): kept in the Keychain as "<planner>-<name>", given in this order
     secrets_note = ""       # what to type at their prompts
     key_example = "MKT-4"
+    # Who can read its boards: "private" (only people let in), "public" (anyone) or "unknown", which counts as public.
+    # Where it differs from board to board leave it "unknown", and project() says it for each.
+    visibility = "unknown"
 
     @classmethod
     def split_key(cls, text):

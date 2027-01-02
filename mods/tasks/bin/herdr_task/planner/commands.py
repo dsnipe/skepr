@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-from . import board, column_for, PlannerError, passes, tasks
+from . import board, card, column_for, PlannerError, passes, tasks
 from . import config
 from ..base import Fail, now
 from ..output import say
@@ -141,13 +141,52 @@ def ref_folder(args):
         return s.loc["folder"]
 
 
+def not_mirrored(folder):
+    return Fail(f"{folder} isn't mirrored with a planner: herdr-task planner project add <planner> <key> --folder {folder} "
+                f"(planners: {config.names()})")
+
+
+def refusal(ref, place, kept):
+    return Fail(f"Nothing was sent. {card.who_reads(place)} Only the person sends {ref} there, once they have read its exact "
+                f"words: ask them to open the Plan (window or web app), press \"Add to plan\" on {ref}, read the title and the "
+                "text, and send. " +
+                ("The words you gave are kept for them to read there." if kept else
+                 f"Propose the words first, for strangers' eyes and never the brief: herdr-task plan {ref} --title \"…\" --text \"…\""))
+
+
+def cmd_preview(args):
+    """plan <ref> --preview: what "Add to plan" would send, word for word, and where. Writes and sends nothing."""
+    c = config.load()
+    with open_store(args, write=False) as s:
+        t, folder = s.find(args.id), s.loc["folder"]
+        ref = s.ref(t)
+    m = config.mirrored(folder, c)
+    if not m:
+        raise not_mirrored(folder)
+    d = card.preview(t, ref, card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown")), args.title, args.text)
+    say(args, d, preview_words(d))
+
+
+def preview_words(d):
+    place, more = d["shown"]["place"], d["shown"]
+    lines = [f"{d['ref']} to {place['name']} ({place['service']}, {place['visibility']})" + (f" as {place['account']}" if place["account"] else ""),
+             f"title: {d['title']}", f"text: {d['text'] or '(none)'}", f"labels: {', '.join(more['labels']) or 'none'}"]
+    lines += [f"{k}: {more[k]}" for k in ("priority", "goal") if more[k] and more[k] != "none"]
+    return "\n".join(lines + ["Nothing was sent."])
+
+
 def cmd_plan(args):
-    """plan <ref>: "Add to plan". --unlink keeps the task and the issue, drops the link; --seen clears its note;
-    --confirm and --keep answer what the board asks."""
+    """plan <ref>: "Add to plan", with --title and --text, the words written for it (else the task's title and no text;
+    never the brief). Sent at once where only people let in read. Anywhere else it is refused until the person has read
+    these very words: the Plan's dialog shows --preview, and sends with --shown, what stood beside them. --unlink keeps
+    the task and the issue, drops the link; --seen clears its note; --confirm and --keep answer what the board asks."""
     if args.confirm or args.keep:
         return answer(args)
     config.name_links()
+    if args.preview:
+        return cmd_preview(args)
     c = config.load()
+    refused = again = None
     with open_store(args) as s:
         t = s.find(args.id)
         ref, folder = s.ref(t), s.loc["folder"]
@@ -169,11 +208,40 @@ def cmd_plan(args):
             raise Fail(f"{ref} is already {p['key']} in the plan: {p['url']}")
         m = config.mirrored(folder, c)
         if not m:
-            raise Fail(f"{folder} isn't mirrored with a planner: herdr-task planner project add <planner> <key> --folder {folder} "
-                       f"(planners: {config.names()})")
-        t["planner"] = {"service": m["service"], "project": m["project"], "pending": True}
-        t.pop("plan_note", None)
-        s.dirty = True
+            raise not_mirrored(folder)
+        given = args.title is not None or args.text is not None
+        if p and p.get("pending"):
+            if given:
+                raise Fail(f"{ref} already waits to be added to the plan: its words stay as they are (--unlink takes it back).")
+        else:
+            place = card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown"))
+            now_ = card.preview(t, ref, place, args.title, args.text)
+            if not now_["title"]:
+                raise Fail("Give the card a title.")
+            if len(now_["text"]) > card.LONGEST:
+                raise Fail(f"The text is too long for a card ({card.LONGEST} characters at most). Nothing was sent.")
+            words = {"title": now_["title"], "text": now_["text"]}
+            new = {"service": m["service"], "project": m["project"], "pending": True}
+            if args.shown is not None:
+                if now_["redacted"] or read_shown(args.shown) != now_["shown"]:
+                    again = {**now_, "why": "Skepr took something private out of it. Read it again." if now_["redacted"]
+                             else "Where it goes, or what goes with it, changed. Read it again."}
+                else:
+                    t["planner"] = {**new, "card": {**words, "shown": now_["shown"], "at": now()}}
+            elif card.is_private(place):
+                t["planner"] = new
+            else:
+                refused = refusal(ref, place, given)
+            if given and not again:
+                t["plan_text"] = words
+            if not refused and not again:
+                t.pop("plan_note", None)
+            s.dirty = True
+    if refused:
+        raise refused
+    if again:
+        say(args, {"ref": ref, "again": again}, f"Nothing was sent. {again['why']}\n{preview_words(again)}")
+        return
     report = {}
     passes.planner_pass(report, force=True)  # here only when this machine runs the link
     with open_store(args, write=False) as s:
@@ -186,7 +254,15 @@ def cmd_plan(args):
     say(args, {"ref": ref, "planner": p}, words)
 
 
+def read_shown(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise Fail("--shown is what the Plan's dialog showed (plan <ref> --preview --json): JSON.")
+
+
 def cmd_plan_tasks(args):
+    tasks.remember(json.loads(args.places) if args.places else None)
     # archived: they are in it. An older herdr-task doesn't say so, and leaves out those in a file of their own
     print(json.dumps({"tasks": tasks.rows_of(args.folder), "archived": True}))
 
@@ -363,8 +439,9 @@ def status_of():
         machine = "" if config.is_here(m["machine"], c) else m["machine"]
         entries = [e for e in st["issues"].values() if (e["folder"], e["machine"], e["project"]) == (m["folder"], machine, m["project"])]
         ops = [o for o in st["outbox"] if (o["folder"], o["machine"], o["project"]) == (m["folder"], machine, m["project"])]
+        place = card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"]))
         projects.append({**{k: m[k] for k in ("service", "project", "folder", "machine", "new_tasks", "review_column", "board")},
-                         "linked": len(entries), "hands_off": sorted(e["ref"] for e in entries if e.get("off")),
+                         "visibility": place["visibility"], "linked": len(entries), "hands_off": sorted(e["ref"] for e in entries if e.get("off")),
                          "waiting": sorted(e["ref"] for e in entries if e.get("request")), "outbox": len(ops),
                          "error": next((o["error"] for o in ops if o.get("error")), None)})
     services = {s: st["health"].get(s) or {"ok": None} for s in sorted({m["service"] for m in c["projects"]})}
@@ -443,7 +520,9 @@ def status_text(d):
                          f", hands off: {', '.join(p['hands_off'])}" if p["hands_off"] else "",
                          f", asked of you: {', '.join(p['waiting'])}" if p["waiting"] else "",
                          ", board read-only" if p["board"] == "readonly" else "",
-                         ", new tasks go to the plan" if p["new_tasks"] else ""])
+                         "" if p["visibility"] == "private" else ", anyone can read it" if p["visibility"] == "public" else ", who can read it isn't known",
+                         "" if not p["new_tasks"] else ", new tasks go to the plan" if p["visibility"] == "private" else
+                         ", new tasks stay here (each one's words are yours to confirm)"])
         lines.append(f"{p['service']} {p['project']} → {where}: {p['linked']} linked{extra}" + (f" ({p['error']})" if p["error"] else ""))
     return "\n".join(lines + unnamed)
 
@@ -500,6 +579,11 @@ def project(args):
     how = f"herdr-task planner project {args.do} <planner> <key>" + (" --folder <repo>" if args.do == "add" else "")
     named_planner(args.service, how)
     here = config.load()
+    if args.do == "add" and args.new_tasks:
+        place = card.place_of(args.service, args.key, passes.project_now(here, args.service, args.key, ask="always"))
+        if not card.is_private(place):
+            raise Fail(f"--new-tasks can't be on here. {card.who_reads(place)} There each new card waits until the person has read "
+                       "its exact words: \"Add to plan\" in the Plan, task by task. Nothing was changed.")
 
     def change(c):
         # a link that names no planner is replaced, or removed, by its key

@@ -1430,8 +1430,10 @@ export type Action =
   /** SHEP-38: start a task that hasn't started by itself later (herdr-task edit --at / --in, the words as typed), take that
    *  back (off: back to To do) or start a scheduled one now */
   | { type: 'schedule'; chat: string; at?: string; in?: string; off?: boolean; now?: boolean }
-  /** the Plan screen's Start and Add to plan, on the task's folder and machine (null: the service's own) */
-  | { type: 'plan-start' | 'plan-add'; ref: string; folder: string; machine: string | null }
+  /** the Plan screen's Start, and what Add to plan would send, on the task's folder and machine (null: the service's own) */
+  | { type: 'plan-start' | 'plan-preview'; ref: string; folder: string; machine: string | null }
+  /** Add to plan: the words on screen and what stood beside them; answers `again` (a preview) when that no longer holds */
+  | { type: 'plan-add'; ref: string; folder: string; machine: string | null; title: string; text: string; shown: PlanCard['shown'] }
   /** the new-task form (SF-67): the folders herdr-task keeps with their open tasks, on every machine */
   | { type: 'task-lists' }
   /** the new-task form's Add: herdr-task add on that folder and machine (null: the service's own); later: no --queue */
@@ -1467,6 +1469,22 @@ export interface TermScreen {
   ansi: string
   cols?: number
   rows?: number
+}
+
+/** `herdr-task plan <id> --preview`'s answer (SF-324): the exact card Add to plan would make. shown goes back as it came
+ *  with the words, and nothing is sent once it no longer holds. why: what changed since the words were shown before */
+export interface PlanCard {
+  ref: string
+  title: string
+  text: string
+  redacted: boolean
+  why?: string
+  shown: {
+    place: { service: string; project: string; name: string; visibility: 'public' | 'private' | 'unknown'; account: string | null }
+    labels: string[]
+    priority: string | null
+    goal: string | null
+  }
 }
 
 /** `herdr-task planner view`'s answer as the service read it: view (null: not read), the machine it came from (null: the
