@@ -653,7 +653,9 @@ def observe(l, info, key, entry, item):
         if rec:
             can_keep(row, machine)
             data.pop("title", None)
-            data.update(outsider=rec, was_prompt=brief({**item, **was}, url), was_title=was["title"])
+            data["outsider"] = rec
+            if not row.get("outsider"):  # the brief by its digest: two long texts don't fit one argument
+                data.update(was_brief=outsiders.digest(brief({**item, **was}, url)), was_title=was["title"])
         elif {"title", "description"} & set(changed):
             if (row.get("planner") or {}).get("delegated"):
                 # written only over the brief the link itself wrote: apply() compares

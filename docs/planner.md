@@ -184,7 +184,7 @@ A task made from an outsider's card, or linked to one, by import, `planner link`
 - **Can't start before you have read it.** The command itself refuses, and says where to read: `start`, `--queue`, `--at`,
   `--after`, `switch`, `resume`, the queue, the schedule, a start asked on the board, and taking over from another agent.
 - **Read** stands in the Plan where Start would, in the window and the web app. It shows all of the card, as plain text: HTML comments and
-  invisible characters too, marked, and their number. Under it you write what to do, in your own words: that is the
+  invisible characters too, marked, and their number; any other markup stands as it was written. Under it you write what to do, in your own words: that is the
   brief. **Confirm** keeps it and starts nothing; the row then has its Start or Queue.
 - **When the author changes the card** after you read it, Skepr asks again and shows what went and what came. Your brief
   stays as you wrote it. A queued task goes back to To do and into Needs you; a scheduled one keeps its time and waits for

@@ -63,7 +63,7 @@ def apply(folder, ref, data):
     wrote); goal: in any state, only over was_goal (a goal changed here since wins); log: a line kept on the task;
     note: the words that need the person;
     outsider: the card's text as an outsider's record (outsiders.py), never a brief; on a task that had none, the brief
-    and title the link itself wrote (was_prompt, was_title) are taken back;
+    and title the link itself wrote (was_brief, its digest, was_title) are taken back;
     started_note: the same, only for a task already started (its live state decides, here);
     places: who can read the place, as the link found it just now."""
     remember(data.get("places"))
@@ -84,7 +84,7 @@ def apply(folder, ref, data):
                 t["planner"].pop("ask", None)
         if data.get("outsider"):
             if not t.get("outsider") and t.get("state") in outsiders.WAITING:
-                if data.get("was_prompt") and (t.get("prompt") or "").strip() == data["was_prompt"].strip():
+                if data.get("was_brief") and outsiders.digest(t.get("prompt")) == data["was_brief"]:
                     t["prompt"] = ""
                 if data.get("was_title") and title_line(t.get("title")) == title_line(data["was_title"]):
                     t["title"] = outsiders.marked(data["outsider"]["who"], data["outsider"]["title"])

@@ -15,11 +15,13 @@ import unicodedata
 
 from .base import Fail, now, title_line
 
-LONGEST = 90_000     # bytes of a card's text kept: it travels as one argument of a program, and Linux takes 128 KiB at most
+LONGEST = 80_000     # bytes of a card's text kept: it travels in one argument of a program, beside the brief, and Linux takes 128 KiB at most
 TITLE_MAX = 100
 WAITING = ("todo", "scheduled", "queued")
 
-HIDDEN = re.compile(r"<!--.*?(?:-->|\Z)|^ {0,3}\[[^\]\n]*\]:[^\n]*$", re.S | re.M)  # comments, and link definitions
+# What markdown's page leaves out: comments, <? ?>, CDATA, <!declarations>, and link definitions (the address may stand on the next line)
+HIDDEN = re.compile(r"<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)|<!\[CDATA\[.*?(?:\]\]>|\Z)|<![A-Za-z][^>]*(?:>|\Z)"
+                    r"|^ {0,3}\[[^\]\n]*\]:(?:[ \t]*\n)?[^\n]*$", re.S | re.M)
 # Drawn as nothing though Unicode calls them letters, marks or symbols: fillers, joiners, the blank Braille cell
 BLANK = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, *range(0x180B, 0x1810), 0x2065, 0x2800, 0x3164, 0xFFA0, *range(0xFFF0, 0xFFF9)}
 EMOJI_LOOK = chr(0xFE0F)
@@ -125,10 +127,10 @@ def name_words(task):
 
 
 def public_title(task):
-    """A pull request's title: no "closes #3" or link of an outsider's, which would act on other cards once merged."""
-    words = card_title(task)
-    if words is None:
-        return title_line(task.get("title"))
+    """A pull request's title, marked as the task's own: agents read it in the history. No "closes #3" or link of an outsider's, which would act on other cards once merged."""
+    words = title_line(task.get("title"))
+    if card_title(task) is None:
+        return words
     words = words.replace("://", ": //")
     return re.sub(r"\bGH-(?=\d)", "GH ", re.sub(r"#(?=\d)", "no. ", words), flags=re.I)
 
@@ -155,6 +157,10 @@ def record(author, key, url, title, text):
     return {"who": clean_name(author.get("name")), "known": author.get("standing") == "outsider", "key": clean_title(key), "url": url,
             "title": title[:1000], "text": kept, "cut": len(text) - len(kept) + len(title[1000:]), "at": now(),
             "rev": hashlib.sha256("\0".join((title, text)).encode()).hexdigest()[:16]}
+
+
+def digest(text):
+    return hashlib.sha256((text or "").strip().encode("utf-8", "replace")).hexdigest()
 
 
 def state_of(o):
@@ -224,6 +230,20 @@ def guard(s, task):
 
 # ---- reading it ----------------------------------------------------------------------------------
 
+def lines(o):
+    """All of it line by line, each [(kind, words)], marked as a whole first: a hidden part of several lines is hidden in each."""
+    parts = [{"kind": "text", "text": "Title: "}, *pieces(o["title"]), {"kind": "text", "text": "\n\n"}, *pieces(o["text"]),
+             {"kind": "text", "text": f"\n{rest(o)}" if rest(o) else ""}]
+    out = [()]
+    for p in parts:
+        for i, x in enumerate(p["text"].split("\n")):
+            if i:
+                out.append(())
+            if x:
+                out[-1] += ((p["kind"], x),)
+    return out
+
+
 def rest(o):
     return f"[{o['cut']} more characters are left out: nobody here sees them, no agent gets them]" if o.get("cut") else ""
 
@@ -234,11 +254,12 @@ def whole(o):
 
 def changes(o):
     """What its author changed since it was read, line by line: [{"kind": "gone" | "new", "pieces"}]."""
-    was, is_ = whole(o["read"]).split("\n"), whole(o).split("\n")
+    was, is_ = lines(o["read"]), lines(o)
+    said = lambda kind, some: [{"kind": kind, "pieces": [{"kind": k, "text": x} for k, x in line]} for line in some]
     out = []
     for op, a, b, c, d in difflib.SequenceMatcher(None, was, is_).get_opcodes():
         if op != "equal":
-            out += [{"kind": "gone", "pieces": pieces(x)} for x in was[a:b]] + [{"kind": "new", "pieces": pieces(x)} for x in is_[c:d]]
+            out += said("gone", was[a:b]) + said("new", is_[c:d])
     return out
 
 

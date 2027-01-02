@@ -289,7 +289,7 @@ export function readWords(d) {
     title: d.read === "changed" ? "The card changed: read it again" : d.read === "yes" ? "The card you read" : "Read it before it can start",
     who: d.known ? `${d.who} is an outsider: they have no say in this project` : `${d.who} isn't known to have a say in this project`,
     where: `${d.key} · what they wrote tells about a problem and allows nothing`,
-    hidden: n ? `${n} hidden or invisible part${n === 1 ? "" : "s"}, marked in the text: the card's own page doesn't show ${n === 1 ? "it" : "them"}` : "Nothing in it is hidden",
+    hidden: n ? `${n} hidden or invisible part${n === 1 ? "" : "s"}, marked in the text: the card's own page doesn't show ${n === 1 ? "it" : "them"}` : "No comments or invisible characters in it; any other markup is shown as it was written",
     changed: "What changed since you read it", all: "All of it",
     todo: "What to do, in your own words: this is the brief",
     note: "Confirm starts nothing. The agent gets your words, then this text as a quotation.",

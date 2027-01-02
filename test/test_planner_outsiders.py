@@ -407,6 +407,19 @@ class Words(unittest.TestCase):
         for text in ("Привет, мир\n\tкод", "👩‍💻 ❤️ 1️⃣", "naïve — “quoted” ✓"):
             self.assertEqual(outsiders.pieces(text), [{"kind": "text", "text": text}])
 
+    def test_a_changed_line_inside_a_long_comment_is_shown_as_hidden(self):
+        t = self.task(text="a\n<!-- one\ntwo\nthree -->\nb")
+        outsiders.confirm(t, "SITE-3", t["outsider"]["rev"], "Look")
+        outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, "a\n<!-- one\n2\nthree -->\nb"))
+        self.assertEqual(outsiders.changes(t["outsider"]), [{"kind": "gone", "pieces": [{"kind": "hidden", "text": "two"}]}, {"kind": "new", "pieces": [{"kind": "hidden", "text": "2"}]}])
+
+    def test_other_ways_a_page_leaves_words_out(self):
+        for text in ("<?x a ?>", "<![CDATA[ a ]]>", "<!DOCTYPE a>", "<? never closed", "[a]: https://x.invalid", "[a]:\nhttps://x.invalid 'b'"):
+            with self.subTest(text=text):
+                self.assertEqual(outsiders.pieces(f"{text}"), [{"kind": "hidden", "text": text}])
+        d = outsiders.reading(self.task(text='<img alt="a note">'), "SITE-3")  # no claim that nothing is hidden: it stands there as written
+        self.assertEqual((d["hidden"], d["text"]), (0, [{"kind": "text", "text": '<img alt="a note">'}]))
+
     def test_a_very_long_text_says_what_was_left_out(self):
         t = self.task(text="ы" * 200_000)
         o = t["outsider"]
@@ -432,7 +445,7 @@ class Words(unittest.TestCase):
         class S:
             ref = staticmethod(lambda t: "SITE-3")
         self.assertEqual(github.pr_title(S, self.task(title="Fixes #4, closes GH-5 and resolves https://x.invalid/6")),
-                         "SITE-3: Fixes no. 4, closes GH 5 and resolves https: //x.invalid/6")
+                         "SITE-3: sam-k (outsider): “Fixes no. 4, closes GH 5 and resolves https: //x.invalid/6”")
 
     def test_who_is_an_outsider(self):
         public, private = ({"service": "poor", "visibility": v} for v in ("public", "private"))
