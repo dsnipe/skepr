@@ -314,6 +314,16 @@ class Writes(Case):
         self.sync()
         self.assertEqual(self.asked(ref)["kind"], "moved")
 
+    def test_a_read_only_board_puts_every_move_back_by_itself_but_never_opens_an_issue(self):
+        self.connect(REPO, "--board", "readonly")
+        n, ref = self.at_work()
+        self.hub.put(REPO, n, "Todo")
+        self.sync()
+        self.calm(ref, n, "In progress", [(n, "In progress")] * 2)
+        self.hub.close(REPO, n)
+        self.sync()
+        self.assertEqual((self.hub.status(REPO, n), self.asked(ref)["kind"], len(self.hub.writes())), ("Done", "closed", 2))
+
     # ---- taken off the list ----------------------------------------------------------------
     def test_a_started_task_deleted_closes_its_issue_as_not_planned_once(self):
         self.connect()
