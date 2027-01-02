@@ -432,6 +432,7 @@ export class Compat {
         ...(r.goal ? { goal: r.goal } : {}),
         ...(r.planIssue ? { planIssue: r.planIssue } : {}),
         ...(r.planNote ? { planNote: true } : {}),
+        ...(r.outsider ? { outsider: r.outsider } : {}),
         ...(r.planAsk ? { planAsk: r.planAsk } : {}),
         ...(r.stuck ? { stuck: r.stuck } : {}),
         // the Plan screen's: only where they say something the rest doesn't

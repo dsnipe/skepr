@@ -860,6 +860,15 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       if (b.type === "plan-preview") return out?.shown ? { ok: true, preview: out } : { ok: false, error: "herdr-task didn't say what would be sent." };
       return out?.again ? { ok: true, again: out.again } : { ok: true };
     }
+    // an outsider's card: read whole, then the person's word that they read that version, and what to do (SF-325)
+    case "plan-read": case "plan-read-confirm": {
+      const { ref, folder, machine } = taskOf(b);
+      const r = await task(["plan", ref, "--read", ...(b.type === "plan-read" ? [] : [`--shown=${str(b.rev, 64)}`, `--todo=${str(b.todo, 50_000)}`])], folder, machine);
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || !out || out.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
+      return out.confirmed ? { ok: true } : { ok: true, card: out };
+    }
     // the person's own calls on a task, as herdr-task makes them: done, removed, or back from the archive
     case "close": case "delete": case "archive": case "reopen": {
       if (b.type === "archive" && b.on !== false) throw new Error("Done tasks archive themselves: Settings › Tasks › Archive Done after.");

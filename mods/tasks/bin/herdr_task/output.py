@@ -3,6 +3,7 @@
 import json
 import re
 
+from . import outsiders
 from .base import now, title_line
 from .agents import (
     agent_running, asking, detail, live_helpers, ask_reason, held_ask, last_words, own_line, permission_words, own_work, OUT_OF_ROUNDS, status_word,
@@ -22,6 +23,8 @@ def view(s, task, live=None, hide=True):
     running = [k for k in live if agent_running(k)]
     v = dict(task)
     v["key"] = s.key(task)
+    if task.get("outsider"):
+        v["outsider"] = outsiders.summary(task["outsider"])  # never its text
     v["title"] = title_line(task.get("title"))
     if v["title"] != str(task.get("title") or "").strip():
         v["title_full"] = str(task.get("title") or "")  # an older task's, of several lines (SF-115)
@@ -251,4 +254,7 @@ def line(v):
         mark += f"  [{v['goal']}]"
     if v["state"] in ("todo", "scheduled") and (v.get("planner") or {}).get("delegated"):
         mark += "  [from the plan: only the person starts it]"
+    o = v.get("outsider")
+    if o:
+        mark += f"  [outsider {o['who']}" + {"no": ": not read", "changed": ": changed since read"}.get(o["read"], "") + "]"
     return f"{v['ref']:<7} {word:<9} {title_line(v['title'], 100)}{mark}" + (f"  ({extra})" if extra else "")

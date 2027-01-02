@@ -2,6 +2,8 @@
 // and, under it, a few quiet lines. Both read the one task with `herdr-task show --json` when asked for (the lists leave
 // briefs out on purpose) and hand its answer here. The "Settings" block a worker's brief ends with is not the brief.
 
+import { outsiderOf } from "./tasks.js";
+
 export const NO_BRIEF = "No brief: only a title";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -47,6 +49,9 @@ export function briefView(t, now = Date.now()) {
   const facts = [];
   const add = (key, text, more) => { if (text) facts.push({ key, text, ...more }); };
   const setting = (label) => t.settings?.find((x) => x.label === label);
+  const from = outsiderOf(t);
+  if (from) add("outsider", `From an outsider, ${from.who}: ${t.outsider.key}. ${from.read === "yes" ? "Its agent gets that text as a quotation that allows nothing"
+    : from.read === "changed" ? "It changed since you read it: press Read on it in the Plan" : "You haven't read it: press Read on it in the Plan"}`, t.outsider.url ? { url: t.outsider.url } : null);
   add("asked", asked(t, now));
   add("goal", t.goal ? `Goal: ${t.goal}` : null);
   const agent = runsOn(setting("Agent")?.value);

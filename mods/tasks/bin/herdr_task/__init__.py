@@ -13,6 +13,8 @@ before it:
   provider     Provider errors: a turn the model's provider cut off, and whether to retry it.
   sessions     Agent sessions: the Claude Code or Codex session a task's agent runs, so it can
                resume.
+  outsiders    A card's text by somebody with no right to the project: marked, quoted, and no start before the
+               person has read it.
   planner      The planner link (a package: interface, itsaplan adapter, settings, the pass, its commands).
   github       GitHub and merging: pull requests, checks, and finishing a merged task.
   nomachine    A check GitHub found no machine for: told from a real failure, and run again by itself.

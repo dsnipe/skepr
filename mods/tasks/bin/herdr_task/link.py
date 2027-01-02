@@ -101,7 +101,7 @@ def _say(argv, rc, data):
 def start(machine, job, argv):
     return run(["hc", "run", "--bg", "--rm", "--no-parent", "--no-notify", "--json", "--label", "herdr.role=action",
                 "--label", f"herdr.action={job}", "--on", machine, "--",
-                *(["env", f"HERDR_TASK_ADDED_BY={adder()}"] if argv[:1] == ["add"] else []), "sh", "-c", RUN, "sh", job,
+                *(["env", f"HERDR_TASK_ADDED_BY={adder()}"] if argv[:1] in (["add"], ["plan"]) else []), "sh", "-c", RUN, "sh", job,
                 os.environ.get("HERDR_TASK_REMOTE_BIN", ""), *argv])
 
 

@@ -47,3 +47,10 @@ describe("briefView", () => {
     expect(notStarted({ state: "running" })).toBe(false);
   });
 });
+
+test("an outsider's card is said first, with who wrote it and what is left to do (SF-325)", () => {
+  const said = (read) => briefView({ ...full, outsider: { who: "mira-k", key: "#4", url: "https://example.test/4", read } }, now).facts[0];
+  expect(said("no")).toEqual({ key: "outsider", text: "From an outsider, mira-k: #4. You haven't read it: press Read on it in the Plan", url: "https://example.test/4" });
+  expect(said("changed").text).toContain("It changed since you read it");
+  expect(said("yes").text).toContain("a quotation that allows nothing");
+});

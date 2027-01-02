@@ -23,6 +23,7 @@ let given: any = {};
 let gate: Promise<void> | null = null; // holds a read of the task lists back
 let listGate: Promise<void> | null = null; // holds a `list --all` back
 let preview: any = {}; // plan --preview's answer
+let card: any = {}; // plan --read's answer
 let real = ""; // a herdr-task to run for real (plan-stage.ts)
 // a text field: what it holds, and its change when the window or the person sets it
 class Box {
@@ -55,7 +56,8 @@ const herdr = {
         const [stdout, stderr] = await Promise.all([new Response(r.stdout).text(), new Response(r.stderr).text()]);
         return { code: await r.exited, stdout, stderr };
       }
-      const out = args.includes("view") ? view : args.includes("list") ? listed : args.includes("--preview") ? preview : answer;
+      const out = args.includes("view") ? view : args.includes("list") ? listed : args.includes("--preview") ? preview
+        : args.includes("--read") && !args.some((a) => a.startsWith("--shown=")) ? card : answer;
       return { code: out.error ? 1 : 0, stdout: JSON.stringify(out), stderr: "" };
     }
     if (cmd === "sh" && args.join(" ").includes("SHEP_TASKS")) reads++, await gate;
@@ -229,6 +231,53 @@ describe("the Plan window", () => {
       await stage.end();
     }
   }, testLimit(60_000));
+
+  const fromMira = { ...list.tasks[0], title: "mira-k (outsider): “Login page is slow”", ...linked("#4"), outsider: { who: "mira-k", known: true, key: "#4", rev: "r1" } };
+  const words = (text: string, kind = "text") => ({ kind, text });
+  const unread = (more: any = {}) => ({ ref: "SF-1", who: "mira-k", known: true, key: "#4", url: "https://p/4", rev: "r1", read: "no", title: [words("Login page is slow")],
+    text: [words("It takes ten seconds.\n"), words("<!-- a note -->", "hidden")], left_out: "", hidden: 1, changes: null, read_at: null, todo: "", ...more });
+
+  test("an outsider's card is read whole and answered in the person's own words before it can start (SF-325)", async () => {
+    files = [{ ...list, tasks: [fromMira] }];
+    card = unread();
+    const p = await open();
+    expect(byId("plan-act-:/r/shop#1")).toBeFalsy();
+    await click(p, "plan-read-:/r/shop#1");
+    expect(plans()).toEqual([expect.arrayContaining(["plan", "SF-1", "--read", "--folder", "/r/shop"])]);
+    for (const said of ["Read it before it can start", "mira-k is an outsider: they have no say in this project", "Login page is slow", "It takes ten seconds.", "<!-- a note -->",
+      "1 hidden or invisible part, marked in the text: the card's own page doesn't show it"]) expect(texts()).toContain(said);
+    await click(p, "plan-read-go");
+    expect(texts()).toContain("Say what to do in your own words.");
+    expect(plans().length).toBe(1);
+    // its author changed it meanwhile: the new one is shown, the words typed stay
+    p.sending.box.set_value("Find out why login is slow");
+    answer = unread({ rev: "r2", read: "changed", again: "It changed while you read it.", text: [words("It takes a minute.")], hidden: 0, changes: [{ kind: "gone", pieces: [words("It takes ten seconds.")] }, { kind: "new", pieces: [words("It takes a minute.")] }] });
+    await click(p, "plan-read-go");
+    expect([flag(plans()[1], "shown"), flag(plans()[1], "todo")]).toEqual(["r1", "Find out why login is slow"]);
+    for (const said of ["It changed while you read it.", "What changed since you read it", "−", "+"]) expect(texts()).toContain(said);
+    answer = { ref: "SF-1", confirmed: true };
+    await click(p, "plan-read-go");
+    expect([flag(plans()[2], "shown"), flag(plans()[2], "todo")]).toEqual(["r2", "Find out why login is slow"]);
+    expect(byId("plan-read")).toBeFalsy();
+    expect(execs.filter((a) => a.includes("start"))).toEqual([]);
+  });
+
+  test("Cancel and Esc leave an outsider's card unread; a read one starts as any other and can be read again", async () => {
+    files = [{ ...list, tasks: [fromMira] }];
+    card = unread();
+    const p = await open();
+    await click(p, "plan-read-:/r/shop#1");
+    await click(p, "plan-read-cancel");
+    await click(p, "plan-read-:/r/shop#1");
+    byId("plan").calls.find(([n]: any) => n === "on_key_down")[1][0]({ keystroke: "escape" }, cx);
+    draw(p);
+    expect([byId("plan-read"), plans().length, closed]).toEqual([undefined, 2, []]);
+    files = [{ ...list, tasks: [{ ...fromMira, outsider: { ...fromMira.outsider, read: { rev: "r1" } } }] }];
+    const q = await open();
+    expect(byId("plan-read-:/r/shop#1")).toBeFalsy();
+    await click(q, "plan-act-:/r/shop#1");
+    expect(execs.some((a) => a.includes("start") && a.includes("SF-1"))).toBe(true);
+  });
 
   test("a pressed row leaves Later once its list says it started", async () => {
     const p = await open();

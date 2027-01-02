@@ -18,8 +18,11 @@ An adapter is a Planner subclass in its own module, listed in SERVICES. It speak
            priority: urgent | high | medium | low | "none"; due: "YYYY-MM-DD" or None; blocked: what blocks it,
            [{"key", "column", "archived"}]; group: the title of the group (a theme of work) it is in, or None;
            labels: ids; delegate, creator: user ids or None
+           and, unless only members can write cards (writers), "author": {"name", "standing"}. standing: "member" |
+           "outsider" | "unknown". A member is somebody with the right to change the project itself (on GitHub: who may
+           push), whatever word stands beside the name; "unknown" counts as an outsider unless the board is private
   history  [{"type": "move", "to": column} | {"type": "comment", "body"}, each with "user" (id or None), "name", "at"
-           (ms) and "automation"], newest first
+           (ms) and "automation", and "standing" as an author's], newest first
   group    {"id", "title", "status", "priority", "target", "done", "total"}: a task's goal here. status: proposed |
            planned | active | completed; priority as an item's or "none"; target: "YYYY-MM-DD" or None
   offer    {"run", "trigger", "issue", "key"}   work the planner hands this link: trigger "delegation" is the
@@ -60,6 +63,8 @@ class Planner:
     # Who can read its boards: "private" (only people let in), "public" (anyone) or "unknown", which counts as public.
     # Where it differs from board to board leave it "unknown", and project() says it for each.
     visibility = "unknown"
+    # Who can write its cards and comments: "members" (only people let in) or "unknown": each card says who wrote it.
+    writers = "unknown"
 
     @classmethod
     def split_key(cls, text):
@@ -113,7 +118,7 @@ class Planner:
 
     def issues(self, project, column):
         """(the column's issues that aren't archived, whether the server cut the list): each only {"id", "key",
-        "seq", "title", "column"}; fetch() for the rest."""
+        "seq", "title", "column"} and, where it is known, "author"; fetch() for the rest."""
         raise NotImplementedError
 
     def changed(self, project, since_ms):

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { goalsShow, goalWords } from "./tasks.js";
-import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, sendWords, STALE_MS } from "./plan-view.js";
+import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, sendWords, readWords, readLines, STALE_MS } from "./plan-view.js";
 
 const task = (id, more = {}) => ({ id, title: `task ${id}`, state: "todo", ...more });
 const linked = (key, more = {}) => ({ planner: { issue: 1, key, url: `https://p/x/issue/${key}`, ...more } });
@@ -294,4 +294,26 @@ describe("sendWords: what Add to plan says around a card's words (SF-324)", () =
     expect(sendWords(card("public")).stays).toContain("Its summaries");
   });
   test("an answer with no place in it counts as public", () => expect(sendWords({}).open).toBe(true));
+});
+
+describe("an outsider's card (SF-325)", () => {
+  const row = (read, more = {}) => plan([shop([task(1, { ...linked("#4"), outsider: { who: "mira-k", rev: "b", ...(read ? { read: { rev: read } } : {}) }, ...more })])]).rows.plan[0];
+  test("Read until this very version was read, whenever it would start", () => {
+    expect(startEnd(row(null))).toEqual({ words: "", button: "Read" });
+    expect(startEnd(row("a"))).toEqual({ words: "changed since you read it", button: "Read" });
+    expect(startEnd(row(null, { state: "scheduled" })).button).toBe("Read");
+    expect(startEnd(row("b")).button).toBe("Start");
+  });
+  test("the words around it: who, what is hidden, unknown said as unknown", () => {
+    const w = readWords({ who: "mira-k", known: true, key: "#4", read: "no", hidden: 2 });
+    expect([w.title, w.who]).toEqual(["Read it before it can start", "mira-k is an outsider: they have no say in this project"]);
+    expect(w.hidden).toContain("2 hidden or invisible parts");
+    expect(readWords({ who: "sam", known: false, key: "#4" }).who).toBe("sam isn't known to have a say in this project");
+    expect(readWords({ who: "sam", key: "#4", read: "changed" }).title).toBe("The card changed: read it again");
+  });
+  test("pieces line by line: an empty line stays, a hidden part keeps its mark over a break", () => {
+    expect(readLines([{ kind: "text", text: "a\n\nb " }, { kind: "hidden", text: "c\nd" }])).toEqual([
+      [{ kind: "text", text: "a" }], [], [{ kind: "text", text: "b " }, { kind: "hidden", text: "c" }], [{ kind: "hidden", text: "d" }]]);
+    expect(readLines(null)).toEqual([[]]);
+  });
 });

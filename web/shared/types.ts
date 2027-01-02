@@ -341,6 +341,8 @@ export interface Task {
   planIssue?: { key: string; url: string; colleague?: boolean }
   /** the planner link left a note (changed there, or a start it couldn't make): its line shows even on a Ready row */
   planNote?: boolean
+  /** its card is by an outsider (SF-325): who, and whether the person read it as it is now; it can't start before */
+  outsider?: { who: string; read: 'no' | 'changed' | 'yes' }
   /** what the planner board asks of it, waiting for the person (core/waits.js boardSays) */
   planAsk?: { kind: string; text: string; at?: number }
   /** SF-71: its pull request's checks sit queued on GitHub: what's queued, and the checks page */
@@ -1434,6 +1436,10 @@ export type Action =
   | { type: 'plan-start' | 'plan-preview'; ref: string; folder: string; machine: string | null }
   /** Add to plan: the words on screen and what stood beside them; answers `again` (a preview) when that no longer holds */
   | { type: 'plan-add'; ref: string; folder: string; machine: string | null; title: string; text: string; shown: PlanCard['shown'] }
+  /** an outsider's card, whole (ReadCard); then that the person read the version `rev`, and what to do: the brief.
+   *  Answers the card again when it changed meanwhile */
+  | { type: 'plan-read'; ref: string; folder: string; machine: string | null }
+  | { type: 'plan-read-confirm'; ref: string; folder: string; machine: string | null; rev: string; todo: string }
   /** the new-task form (SF-67): the folders herdr-task keeps with their open tasks, on every machine */
   | { type: 'task-lists' }
   /** the new-task form's Add: herdr-task add on that folder and machine (null: the service's own); later: no --queue */
@@ -1485,6 +1491,16 @@ export interface PlanCard {
     priority: string | null
     goal: string | null
   }
+}
+
+/** part of an outsider's text: hidden: its card's own page doesn't show it; mark: invisible characters, spelled out */
+export interface ReadPiece { kind: 'text' | 'hidden' | 'mark'; text: string }
+/** `herdr-task plan <id> --read`'s answer (SF-325). again: why it is shown again instead of being confirmed */
+export interface ReadCard {
+  ref: string; who: string; known: boolean; key: string; url: string; read: 'no' | 'changed' | 'yes'; rev: string
+  title: ReadPiece[]; text: ReadPiece[]; left_out: string; hidden: number
+  changes: { kind: 'gone' | 'new'; pieces: ReadPiece[] }[] | null
+  read_at: number | null; todo: string; again?: string
 }
 
 /** `herdr-task planner view`'s answer as the service read it: view (null: not read), the machine it came from (null: the

@@ -25,7 +25,7 @@ from .templates import instructions
 from .agents import detail, LINE_MAX, live_agents, SUMMARY_MAX
 from .github import finish, remote_of
 from .guard import codex_no_login, guard_argv
-from . import clis
+from . import clis, outsiders
 from .browsers import browser_line, browser_path
 from .ask import exclude
 
@@ -791,7 +791,7 @@ def brief(s, task, parent=None, space=None, argv=None):
     start = notes_part("Before you start", notes(s, task, "start", space))
     if start and task.get("worktree"):
         start += f"\n(The main folder is {s.loc['folder']}.)"
-    body = "Your task, " + s.ref(task) + ":\n" + ((task.get("prompt") or "").strip() or task["title"])
+    body = "Your task, " + s.ref(task) + ":\n" + (outsiders.body(task) or task["title"])
     finish = notes_part("Before you say ready", notes(s, task, "finish", space))
     return "\n\n".join(x for x in [instructions("worker"), start, body, where_line(task), finish, closing_line(s, task, parent, argv),
                                     settings_block(s, task, space, argv, live=True)] if x)
@@ -800,7 +800,7 @@ def brief(s, task, parent=None, space=None, argv=None):
 def handoff(s, task, prev, parent=None, argv=None):
     lines = [f"You are taking over task {s.ref(task)} \"{title_line(task['title'])}\" from another agent.", instructions("worker")]
     lines.append(where_line(task))
-    lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]))
+    lines.append("The task:\n" + (outsiders.body(task) or task["title"]))
     if prev and prev.get("log"):
         lines.append(f"The previous agent ({prev.get('agent') or 'agent'}) kept its session log at {prev['log']}: read the recent part to pick up where it left off.")
     elif prev:
@@ -922,7 +922,7 @@ def branch_for(s, task):
     Branch names: {n} its number, {key} its id, {slug} its title's words), else task/{n}-{slug}."""
     if task.get("branch"):
         return task["branch"]
-    words = re.sub(r"[^a-z0-9]+", "-", title_line(task["title"]).lower()).strip("-")[:40].strip("-") or "task"
+    words = re.sub(r"[^a-z0-9]+", "-", outsiders.name_words(task).lower()).strip("-")[:40].strip("-") or "task"
     pattern = str(settings_for(s, task.get("space"))["tasks"].get("branch") or "").strip()
     if not pattern or branch_pattern_problem(pattern):
         pattern = BRANCH_PATTERN
@@ -1278,6 +1278,7 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     apart from the task's agents. Returns its record. undo: put_back()'s, what this start changed of the task (changed()):
     should this process be killed before it knows, settle_start() puts it back; when it fails, attempt() does. retire: terminals this agent takes over from,
     ended once it runs (why: for the stop note)."""
+    outsiders.guard(s, task)  # behind every way to start one, a takeover and a reviewer too
     key = s.key(task)
     cmd = list(resume or argv)
     if agent_key(argv) == "codex" and "--no-daemon" in cmd:
@@ -1378,7 +1379,7 @@ def parent_for(parent, space):
 def agent_name(s, task, suffix=None):
     """The agent's hc name: its id and title as hc allows names (hat-4-fix-login, at most 32),
     with -2, -3 while another live terminal has it (an agent taking over beside the old one)."""
-    base = re.sub(r"[^a-z0-9]+", "-", f"{s.ref(task)} {title_line(task['title'])}".lower()).strip("-")[:32 - (len(suffix) + 1 if suffix else 0)].rstrip("-")
+    base = re.sub(r"[^a-z0-9]+", "-", f"{s.ref(task)} {outsiders.name_words(task)}".lower()).strip("-")[:32 - (len(suffix) + 1 if suffix else 0)].rstrip("-")
     if suffix:
         base += f"-{suffix}"
     for n in range(1, 20):

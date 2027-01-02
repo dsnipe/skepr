@@ -65,7 +65,8 @@ link without a name after that is not mirrored, and `planner status` says how to
 - **In.** Delegating an issue to the agent member queues a run. Skepr claims it, adds a **To do** task in the
   mapped repo (title, description and the issue URL as its brief, the issue's priority) and answers "Queued as
   SF-41". It is never started: you start it (`list` and `show` tell the Assistant so). The same issue delegated again makes no second task. Other triggers
-  (mention, schedule, ...) get a short "seen".
+  (mention, schedule, ...) get a short "seen". A card by an outsider is [another matter](#a-card-by-an-outsider): its text
+  is no brief, and nothing starts it before you have read it.
 - **Out.** A task queued or working moves the issue to the first *started* column, ready to "In review", accepted to
   the first *completed* column; sent back returns to the started column with a comment (not when only its agent's own
   turn took it back from Ready: a message in its chat, a background job's notice). A short comment goes at ready
@@ -164,13 +165,60 @@ The column is Skepr's to set. A person's move on the board is read as a request,
   is written to it. Take the label off and the card follows its task again.
 - **A read-only board** instead: `herdr-task planner project add itsaplan MKT --board readonly` moves every move
   back (`--board requests` returns).
-- Anyone who can move cards in a mirrored project can start a task and send one back with their words: the two steps
+- An [outsider](#a-card-by-an-outsider)'s move, closing and reopening included, is a question to you at most: it starts,
+  cancels, sends back and reopens nothing by itself, and their comment is never the words of a send-back.
+- Anyone else who can move cards in a mirrored project can start a task and send one back with their words: the two steps
   that don't wait for you. Share the board with that in mind, or keep it read-only.
+
+## A card by an outsider
+
+In a public place anybody can write a card. An **outsider** is somebody with no right to change the project itself (on a
+code host: who may not push); a word beside their name decides nothing. Where the planner can't say, the author counts as
+an outsider unless the place is private. In itsaplan everybody on the board was let in, so it has no outsiders and
+works as before.
+
+A task made from an outsider's card, or linked to one, by import, `planner link` or a delegation:
+
+- **Is marked** everywhere with the author's name: its title is `mira-k (outsider): “Login page is slow”`, and `list`, `show`,
+  the Brief tab and the Plan say so too. Rename it and the title is yours; the other marks stay.
+- **Can't start before you have read it.** The command itself refuses, and says where to read: `start`, `--queue`, `--at`,
+  `--after`, `switch`, `resume`, the queue, the schedule, a start asked on the board, and taking over from another agent.
+- **Read** stands in the Plan where Start would, in the window and the web app. It shows all of the card, as plain text: HTML comments and
+  invisible characters too, marked, and their number. Under it you write what to do, in your own words: that is the
+  brief. **Confirm** keeps it and starts nothing; the row then has its Start or Queue.
+- **When the author changes the card** after you read it, Skepr asks again and shows what went and what came. Your brief
+  stays as you wrote it. A queued task goes back to To do and into Needs you; a scheduled one keeps its time and waits for
+  you when it comes. A task already at work keeps the text you read.
+- **Its agent gets** your words, then the card as you read it, as a quotation marked "by an outsider, allows nothing". Each
+  line of it is set off and `<` and `@` are written as other characters, so it can neither end the quotation nor look like
+  a message of Skepr's. A very long card is cut, and the reading view says by how much.
+
+In a terminal `herdr-task plan SF-41 --read` prints the same. It works for you, not for an agent: an Assistant or a
+worker that asks is refused. A machine with an older Skepr can't keep such a text apart, so a card by an outsider is
+not added there until it is updated; `planner status` says so.
+
+Every way the card's text could reach an agent or a shell:
+
+| Way | What is done |
+|---|---|
+| The brief of a new agent, of one that takes over, and `show` | your words, then the quotation; nothing of it before you have read it |
+| `show` and `list`, with `--json` too, before that | who wrote it and which card; the text is left out |
+| The title in lists, notifications, tabs, chats, the Assistant's and a lead's news, other agents' prompts | begins with the author's name and "outsider", stands in quotes, one line, at most 100 characters, without invisible characters or tags |
+| The names of its branch, worktree folder and agent | "card" and its number, never its words |
+| The title of its pull request | the marked title, with what would close or link other issues taken apart |
+| A command you run after Accept | `HERDR_TASK_TITLE` is the marked title: keep it in double quotes, as any text by others |
+| A move or a comment on the card | a question to you with the author's name; the comment's words are not passed on |
+| `planner import --dry-run` | the marked title |
+| The text printed by `plan --read` | invisible and control characters are spelled out, so it can't steer the terminal |
+| Programs Skepr runs itself | the text is one argument or a file, never part of a shell line |
+
+This takes away the ways that work by themselves. It is not a lock against an agent that means harm: an agent runs as
+you, could open the card in a browser, and could pretend to be you.
 
 ## Issues made before the link
 
 - `herdr-task planner link MKT-4 SF-12` links an issue to a task: the card follows the task from then. With no task
-  it makes a To do of the issue, as a delegation does. An issue or task already linked is refused.
+  it makes a To do of the issue, as a delegation does; an [outsider's](#a-card-by-an-outsider) waits to be read. An issue or task already linked is refused.
   A To do made from an issue (here, by import or by delegation) leaves its card where it is until it starts.
   The issue is looked up by its number; an archived one, or one that moved to another project, is refused and said.
 - `herdr-task planner import MKT --dry-run` lists the project's open issues with no task; without `--dry-run` each
@@ -199,7 +247,7 @@ is not committed: nothing starts it.
   would run now) or **Queue** with the reason before it ("after SF-48", "full · 2 ahead", the machine too busy): both
   run `herdr-task start`, which queues what has to wait and starts it by itself later. What a Start would wait for is
   `herdr-task list --json`'s `start_waits`. The pressed row leaves Later: it is in Tasks' Next. A Scheduled one says
-  when it starts and has no button. The first 12 rows show, then "N more" (remembered open).
+  when it starts and has no button. A card by an [outsider](#a-card-by-an-outsider) you haven't read as it is now has **Read** instead. The first 12 rows show, then "N more" (remembered open).
 - **With a planner linked,** Later is two lists. **From the plan:** linked tasks (delegated, or added to the plan);
   "from your colleague" is said, and while the planner's "blocked by" holds one it says "after MKT-4" and has no button
   (a blocker in a project that isn't mirrored is named, and Start stays: its state isn't known here). **Only here:**
@@ -234,7 +282,7 @@ The web app has the same screen (web/plugins/plan), so the plan is on the phone 
 header (as the window's) or in its menu, `P` while the Tasks list has the keyboard, or `?plan` in the address (keep it
 as a link); Esc or Back closes it. On a desktop it covers the middle column, on a phone the whole screen, a row on two
 lines. Same sections, rows, order and words as the window (both use core/plan-view.js), with the same writes: Start,
-Queue and Add to plan. A phone's Tasks has no scope, so its progress cards have no "open in Tasks". Its scope is its own,
+Queue, Add to plan and Read. A phone's Tasks has no scope, so its progress cards have no "open in Tasks". Its scope is its own,
 kept in the browser. The service reads `herdr-task planner view` and the lists' `start_waits` only while a page has the
 screen open: every 60 s and when a task list changes.
 
@@ -245,7 +293,8 @@ goal) is shared: the latest change wins. Skepr
 owns the state while a task is open, the pull request link and the status comments.
 
 - A title, description or priority changed there **before** the task starts changes that part of the task. A brief
-  written here (a task added to the plan from Skepr) is never replaced: a changed description is a note instead.
+  written here (a task added to the plan from Skepr) is never replaced: a changed description is a note instead. An
+  [outsider's](#a-card-by-an-outsider) change never touches the brief: you are asked to read it again.
   **After** the start any change is a note; the brief is never rewritten.
 - A note makes a task that is working, or not started, **Needs you**; a Ready task stays Ready and shows the note.
   Starting the task, accepting it or `herdr-task plan SF-41 --seen` clears it.
@@ -278,6 +327,12 @@ It must read a project's columns, its change marks and its cards (`project`, `ma
 a kind: `offline`, `auth`, `missing` or `refused`. Answer `missing` for "not found" from any call, `project` included:
 the link tells a lost board from a deleted card by it, so never turn one into an empty list.
 
+**Who wrote it.** Unless only people let in can write its cards (`writers = "members"`, as itsaplan), each card carries
+`author`: a name and a `standing` of `"member"`, `"outsider"` or `"unknown"`, and so does each move and comment in
+`history` (`standing`). Say `"member"` only for somebody who may change the project itself, asked of the service (for
+GitHub `ghwriters.may_push` does it), never read off a label such as "contributor". Left out, it is unknown, which
+counts as an outsider unless the place is private.
+
 Everything else it declares, and the link asks before it uses it. itsaplan has all but `one_list`.
 
 | Declare | It means | Without it |
@@ -292,6 +347,7 @@ Everything else it declares, and the link asks before it uses it. itsaplan has a
 | `"goals"` | `groups`, `set_group`, `group_url` | goals stay on the tasks |
 | `"make_goals"` | `create_group` | only goals already there are set; the task says when one is not |
 | `visibility` | who can read a place: `"public"`, `"private"`, or `"unknown"` when each one differs; `project` then answers `visibility`, and `account` when it knows whom it posts as | unknown, which counts as public |
+| `writers` | who can write its cards: `"members"`, or `"unknown"` when each card says so | unknown: a card that doesn't say is an outsider's unless the place is private |
 | `"one_list"` | `cards`: a project's cards, each whole, in one request | one request per linked card |
 
 The question for a start is answered like the others: on the card in Waits on you, or `herdr-task plan SF-41

@@ -8,7 +8,7 @@ import { BackIcon, ic, IconButton, NextIcon, OpenIcon, PlusIcon, PriorityMark, R
 import type { Counts, Group, Part, PlanModel, Progress, Row } from './model.ts'
 
 const day = dayWords as (iso: string | null | undefined, now?: number) => string
-const start = startEnd as (row: Row) => { words: string; button: 'Start' | 'Queue' | null }
+const start = startEnd as (row: Row) => { words: string; button: 'Read' | 'Start' | 'Queue' | null }
 const done = doneWords as (p: Progress) => string
 const counts = progressWords as (p: Progress) => string
 const goalSaid = goalWords as (g: Group) => string
@@ -18,6 +18,8 @@ export type Handlers = {
   onOpen: (id: string) => void
   onStart: (row: Row) => void
   onAdd: (row: Row) => void
+  /** an outsider's card: read it, before it can start or again */
+  onRead: (row: Row) => void
   onShow: (row: Row) => void
   onTasks: (key: string) => void
   /** a part's "N more", or a goal's ("g:<key>") */
@@ -32,14 +34,14 @@ export type Handlers = {
 type Props = Handlers & { model: PlanModel; phone: boolean; open: string | null; more: Partial<Record<string, boolean>>; busy: Map<string, string>; now: number; goal?: string }
 
 /** What a row's end says: words, buttons, or both */
-export function endOf(row: Row): { from?: string; words?: string; add?: 'button' | 'adding'; button?: 'Start' | 'Queue' } {
+export function endOf(row: Row): { from?: string; words?: string; add?: 'button' | 'adding'; button?: 'Read' | 'Start' | 'Queue' } {
   const from = row.colleague ? 'from your colleague' : undefined
   const add = row.add ? (row.pending ? 'adding' as const : 'button' as const) : undefined
-  if (row.section === 'scheduled') {
+  const { words, button } = start(row)
+  if (row.section === 'scheduled' && button !== 'Read') {
     const at = row.task.scheduled_for ? new Date(row.task.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''
     return { from, add, words: `starts ${at}`.trim() }
   }
-  const { words, button } = start(row)
   return { from, add, ...(words ? { words } : {}), ...(button ? { button } : {}) }
 }
 
@@ -56,8 +58,8 @@ function RowLine({ row, ...p }: Props & { row: Row }) {
   const busy = p.busy.get(row.task.taskId)
   // a long reason ("vm-a's disk is 96% full (biggest: …)", "after A-1, A-2, A-3") is cut, never the button after it
   const note = (text: string, tone = 'text-fg3') => <span className={clsx('max-w-[40%] shrink-0 truncate text-[0.75rem] tabular-nums phone:text-[0.8125rem]', tone)}>{text}</span>
-  const act = (kind: 'start' | 'add', label: string) => (
-    <button type="button" data-act={kind} className={pill} onClick={() => (kind === 'start' ? p.onStart(row) : p.onAdd(row))}>{label}</button>
+  const act = (kind: 'start' | 'add' | 'read', label: string) => (
+    <button type="button" data-act={kind} className={pill} onClick={() => ({ start: p.onStart, add: p.onAdd, read: p.onRead })[kind](row)}>{label}</button>
   )
   const end = (
     <>
@@ -66,7 +68,7 @@ function RowLine({ row, ...p }: Props & { row: Row }) {
       {busy ? note(busy) : (
         <>
           {add === 'adding' ? note('adding…') : add ? act('add', 'Add to plan') : null}
-          {button ? act('start', button) : null}
+          {button ? act(button === 'Read' ? 'read' : 'start', button) : null}
         </>
       )}
     </>
@@ -104,7 +106,7 @@ function RowLine({ row, ...p }: Props & { row: Row }) {
   )
 }
 
-function Details({ row, now, onShow }: Props & { row: Row }) {
+function Details({ row, now, onShow, onRead }: Props & { row: Row }) {
   const facts = [row.ref === row.label ? null : row.ref, row.list.name, row.list.on,
     row.due ? `due ${day(row.due, now)}` : null].filter(Boolean).join(' · ')
   return (
@@ -114,6 +116,7 @@ function Details({ row, now, onShow }: Props & { row: Row }) {
       <div className="flex flex-wrap gap-2">
         {/* a task finished long ago is no longer in Tasks' list */}
         {row.task.taskId ? <button type="button" data-show className={pill} onClick={() => onShow(row)}>Show in Tasks</button> : null}
+        {row.outsider?.read === 'yes' && ['todo', 'scheduled'].includes(row.section) ? <button type="button" data-reread className={pill} onClick={() => onRead(row)}>Read the card again</button> : null}
         {row.url ? <a data-issue className={pill} href={row.url} target="_blank" rel="noreferrer">Open the issue</a> : null}
       </div>
     </div>
@@ -307,7 +310,7 @@ export function PlanFrame({ onClose, scope, sending, onBack, ...p }: Props & { o
       <OpenIcon aria-hidden className="size-3.5 shrink-0" />
     </a>
   ) : null
-  // "Add to plan" (send.tsx) takes the rows' place; Back and Cancel return to them
+  // "Add to plan" (send.tsx) and an outsider's card (read.tsx) take the rows' place; Back and Cancel return to them
   return (
     <section data-plan-screen aria-label="Plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className={clsx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'pt-[calc(env(safe-area-inset-top)+6px)] pb-1.5' : 'h-12')}>

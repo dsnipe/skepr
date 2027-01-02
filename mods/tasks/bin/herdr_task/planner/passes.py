@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from . import ABILITIES, column_for, PlannerError, tasks
 from . import board, card, config
 from .card import fit_to_leave
+from .. import outsiders
 from ..base import now, STORE
 from ..store import goal_name, read_list
 
@@ -280,6 +281,8 @@ def push(l, key, entry, row):
     # its agent's own turn after Ready is no send-back; done always goes
     if not phase or phase == entry["phase"] or entry.get("off") or (phase == "working" and row.get("auto_back")):
         return
+    if phase != "done" and board.closed_outside(l, entry, row, phase):
+        return
     board.clear_request(l, entry)  # the task moved on
     text, was = words(row, phase, entry["phase"]), entry["phase"]
     entry.update(phase=phase, closed=False)
@@ -459,14 +462,28 @@ def link_entry(l, m, row, link, item):
     l.st["rows"].pop(f"{l.machine(m) or 'local'}:{m['folder']}", None)
 
 
+def place_known(l, project):
+    return card.place_of(l.service, project, l.st["projects"].get(f"{l.service}:{project}"))
+
+
+def outsider_of(l, project, item, url, known=False):
+    """The record of a card by an outsider as it is now, or None. known: its task has one already, which stays one."""
+    if known or card.by_outsider(place_known(l, project), item.get("author")):
+        return outsiders.record(item.get("author"), item["key"], url, item["title"], item["description"])
+    return None
+
+
 def make_task(l, i, m, info, item, colleague=False):
-    """A To do for an issue (a delegation, `planner link`, `planner import`): linked, never started."""
+    """A To do for an issue (a delegation, `planner link`, `planner import`): linked, never started. An outsider's words
+    are no brief: that one is empty until the person has read them and says what to do."""
     link = {**link_record(l, m, info, item), "delegated": True}
     if colleague:
         link["colleague"] = True
     group = goal_name(item.get("group"))
-    ref = tasks.add(l.machine(m), m["folder"], item["title"], brief(item, link["url"]), item["priority"], link, group)
-    row = {"ref": ref, "planner": link}
+    rec = outsider_of(l, m["project"], item, link["url"])
+    words = (outsiders.marked(rec["who"], rec["title"]), "") if rec else (item["title"], brief(item, link["url"]))
+    ref = tasks.add(l.machine(m), m["folder"], *words, item["priority"], link, group, rec)
+    row = {"ref": ref, "planner": link, "outsider": outsiders.summary(rec) if rec else None}
     l.rows[i].append({**row, "state": "todo", "goal": group})
     link_entry(l, m, row, link, item)
     l.st["issues"][f"{l.service}:{item['id']}"].update(goal=group, snap_goal=group)
@@ -598,7 +615,8 @@ def hands_off(l, info, project, item):
 def observe(l, info, key, entry, item):
     """An issue as it is now against what was known of it. A column we did not set is a request (board.moved), unless
     the card says hands off. New words or priority reach a task not started as its own, a started one as a note;
-    never a new brief, and never over a brief written here."""
+    never a new brief, and never over a brief written here. An outsider's words are no task's own: they go to its record,
+    which holds the task until the person has read them as they are now."""
     machine, folder, ref = entry["machine"], entry["folder"], entry["ref"]
     entry["info"] = facts(l, item)
     if hands_off(l, info, entry["project"], item):
@@ -629,9 +647,15 @@ def observe(l, info, key, entry, item):
         data = {f: item[f] for f in changed if f != "description"}
         said = f"{entry['key']} changed in the plan ({', '.join(changed)}). The task keeps its brief."
         row = next((r for i, m in enumerate(l.maps) for r in l.rows.get(i, []) if r["ref"] == ref and m["folder"] == folder), {})
-        if {"title", "description"} & set(changed):
+        url = l.client.url(info, item)
+        rec = {"title", "description"} & set(changed) and not entry.get("ours") and \
+            outsider_of(l, entry["project"], item, url, bool(row.get("outsider")))
+        if rec:
+            can_keep(row, machine)
+            data.pop("title", None)
+            data.update(outsider=rec, was_prompt=brief({**item, **was}, url), was_title=was["title"])
+        elif {"title", "description"} & set(changed):
             if (row.get("planner") or {}).get("delegated"):
-                url = l.client.url(info, item)
                 # written only over the brief the link itself wrote: apply() compares
                 data.update(prompt=brief(item, url), was_prompt=brief({**item, **was}, url))
             elif "description" in changed:
@@ -639,6 +663,13 @@ def observe(l, info, key, entry, item):
         tasks.change(machine, folder, ref, {**data, "started_note": said})
     entry["column"], entry["snap"] = item["column"], fields
     entry["closed"] = entry["phase"] == "done" and not entry.get("request") and not any(o["issue"] == key for o in l.st["outbox"])
+
+
+def can_keep(row, machine):
+    """Refuses to send an outsider's words to a herdr-task that would not know them as such."""
+    if "outsider" not in row:
+        raise PlannerError(f"{row.get('ref') or 'its task'}: an older herdr-task on {machine or 'this machine'} can't keep an outsider's text "
+                           "apart. Update Skepr there.", "machine")
 
 
 def flush(l, infos):
@@ -782,7 +813,7 @@ def create(l, info, op):
     key = f"{l.service}:{item['id']}"
     entry = l.st["issues"][key] = {**new_entry(l, {"project": op["project"], "folder": op["folder"], "machine": ""}, row, link),
                                    "machine": op["machine"], "column": item["column"], "snap": {f: item[f] for f in FIELDS},
-                                   "phase": phase, "goal": goal, "snap_goal": goal_name(item.get("group"))}
+                                   "phase": phase, "goal": goal, "snap_goal": goal_name(item.get("group")), "ours": True}
     # not where no group can be made: the goal was looked for above and the task was told
     if goal and goal_name(item.get("group")) != fit_to_leave(goal) and not none_made:
         enqueue(l, key, entry, "goal", goal=goal)

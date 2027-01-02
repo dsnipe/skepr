@@ -347,7 +347,7 @@ task values a machine set before (the old machine scope) still apply there until
   (`service/sync.ts`). So a space on any machine, and the web on an always-on machine, see the same values.
 - `tasks.accept_command`: run by herdr-task itself (`after_accept.py`), once per task, as it becomes Done
   (accepted and merged, merged on GitHub, or nothing to merge), in the background with `/bin/sh -c` in the repo's main
-  folder, at most 10 min. It gets `HERDR_TASK_ID` (SHEP-4), `HERDR_TASK_NUMBER`, `HERDR_TASK_TITLE`, `HERDR_TASK_BRANCH`,
+  folder, at most 10 min. It gets `HERDR_TASK_ID` (SHEP-4), `HERDR_TASK_NUMBER`, `HERDR_TASK_TITLE` (it can be somebody else's words: keep it in double quotes), `HERDR_TASK_BRANCH`,
   `HERDR_TASK_BASE`, `HERDR_TASK_WORKTREE` (which may already be removed) and `HERDR_TASK_FOLDER`. How it went is kept on
   the task (`after_accept`: running, ok or failed, its exit code and last lines; the whole output in
   `<tasks>/.after-accept/<list>-<n>.log`). A failure never undoes the Done: its row says "Cleanup failed", `herdr-task
