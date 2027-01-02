@@ -385,10 +385,10 @@ class Writes(Case):
         (a, b), refs, before = self.stopped(private=False)
         self.assertEqual(self.hub.writes()[before:], [])
         ref, q = self.question(refs)
-        self.assertEqual((q["kind"], q["text"]), ("public", f"{REPO} is public now: anyone can read it. Skepr stopped writing there, and 2 changes wait. "
+        self.assertEqual((q["kind"], q["text"]), ("public", f"The repository {REPO} is public now: anyone can read it. Skepr stopped writing there, and 2 changes wait. "
                                                             "Go on setting the status of its issues? Only the status is ever written."))
         self.assertEqual(sum(bool(self.asked(r)) for r in refs), 1, "one question for the repository")
-        self.assertIn(f"Skepr writes nothing there until you answer on {ref}.", self.run_cli("planner", "status").stdout)
+        self.assertIn(f"Nothing is written to {REPO} until you answer on {ref}: it is public now", self.run_cli("planner", "status").stdout)
         self.assertIn("is public now", self.json("planner", "view")["projects"][0]["stopped"])
         self.later(20)
         self.sync()

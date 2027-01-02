@@ -69,7 +69,7 @@ def exposed(l, project):
 
 def words(l, project, vis):
     name = place(l, project)["name"]
-    return (f"{name} is public now: anyone can read it." if vis == "public" else f"{config.label(l.service)} doesn't say who can read {name} any more.")
+    return (f"The repository {name} is public now: anyone can read it." if vis == "public" else f"{config.label(l.service)} doesn't say who can read {name} any more.")
 
 
 def stopped(l, project):
@@ -80,8 +80,9 @@ def stopped(l, project):
     vis = exposed(l, project)
     if not vis:
         return None
-    ask = record(l, project).get("ask")
-    return f"{words(l, project, vis)} Skepr writes nothing there until you answer{f' on ' + ask['ref'] if ask else ''}."
+    ask, host = record(l, project).get("ask"), config.label(l.service)
+    return (f"Nothing is written to {place(l, project)['name']} until you answer{f' on ' + ask['ref'] if ask else ''}: " +
+            ("it is public now, anyone can read it." if vis == "public" else f"{host} doesn't say who can read it any more."))
 
 
 def row_at(l, ask):
