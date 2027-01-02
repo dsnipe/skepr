@@ -217,7 +217,9 @@ def again(machine, argv, call):
 
 def local_start(job, argv, entry):
     try:
-        subprocess.Popen(["sh", "-c", RUN, "sh", job, entry, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        # RUN takes the terminal's ids away: who asks is said, or an agent's would read as the person's
+        env = {**os.environ, "HERDR_TASK_ADDED_BY": adder()} if argv[:1] in (["add"], ["plan"]) else None
+        subprocess.Popen(["sh", "-c", RUN, "sh", job, entry, *argv], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     except OSError as e:
         return _say(argv, 1, {"error": f"Couldn't start it: {e}"})

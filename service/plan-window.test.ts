@@ -245,7 +245,7 @@ describe("the Plan window", () => {
     await click(p, "plan-read-:/r/shop#1");
     expect(plans()).toEqual([expect.arrayContaining(["plan", "SF-1", "--read", "--folder", "/r/shop"])]);
     for (const said of ["Read it before it can start", "mira-k is an outsider: they have no say in this project", "Login page is slow", "It takes ten seconds.", "<!-- a note -->",
-      "1 hidden or invisible part, marked in the text: the card's own page doesn't show it"]) expect(texts()).toContain(said);
+      "1 hidden or invisible part, marked in the text: the card's own page may not show it"]) expect(texts()).toContain(said);
     await click(p, "plan-read-go");
     expect(texts()).toContain("Say what to do in your own words.");
     expect(plans().length).toBe(1);

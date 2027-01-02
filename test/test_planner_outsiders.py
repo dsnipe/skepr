@@ -5,13 +5,15 @@ import home_guard  # noqa: F401  (first: every test on a throwaway home, never t
 import json
 import os
 import sys
+import time
 import unittest
+from unittest import mock
 
 import test_planner
 import test_planner_card
 
 sys.path.insert(0, test_planner.BIN)
-from herdr_task import github, outsiders  # noqa: E402
+from herdr_task import github, link, outsiders  # noqa: E402
 from herdr_task.planner import card, PlannerError, passes  # noqa: E402
 
 BACKLOG, TODO, PROGRESS, REVIEW, DONE, CANCELED = 1, 2, 3, 4, 5, 6
@@ -249,6 +251,18 @@ class Edits(Case):
         self.assertNotIn("plan_note", self.task(ref))
         self.start(ref)
 
+    def test_an_edit_under_hands_off_is_told_once_the_label_is_gone(self):
+        ref, _ = self.linked()
+        self.read(ref)
+        self.say(labels=[{"id": 9, "name": "skepr: hands off"}])
+        self.card(1, labels=[9], description="Other words.")
+        self.sync()
+        self.sync()
+        self.assertEqual(self.task(ref)["outsider"]["read"], "yes", "left alone while the label is on")
+        self.card(1, labels=[])
+        self.sync()
+        self.assertIn("changed #1 after the person read it", self.refused("start", ref))
+
     def test_an_edit_of_a_scheduled_one_stops_it_when_its_time_comes(self):
         ref, _ = self.linked()
         self.read(ref)
@@ -413,6 +427,22 @@ class Words(unittest.TestCase):
         outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, "a\n<!-- one\n2\nthree -->\nb"))
         self.assertEqual(outsiders.changes(t["outsider"]), [{"kind": "gone", "pieces": [{"kind": "hidden", "text": "two"}]}, {"kind": "new", "pieces": [{"kind": "hidden", "text": "2"}]}])
 
+    def test_no_form_hides_where_another_starts(self):
+        for text in ("Write `<!a` here. <!-- > a hidden note -->", "Write `<?` here. <!-- ?> a hidden note -->", "[a]: <!--\nx\na hidden note -->",
+                     "Write `<![CDATA[` here. <!-- ]]> a hidden note -->", "[a]: https://x.invalid \"b\na hidden note\"", "- [a]: https://x.invalid 'a hidden note'",
+                     "> [a\nb]: https://x.invalid (a hidden note)"):
+            with self.subTest(text=text):
+                self.assertNotIn("hidden note", "".join(p["text"] for p in outsiders.pieces(text) if p["kind"] == "text"))
+                self.assertEqual(outsiders.plain(text), text)
+
+    def test_long_cards_are_compared_quickly(self):
+        for a, b in (("a\n" * 39_000, "a\nb\n" * 19_000), (ZERO + "a", ZERO + "b")):
+            t = self.task(text=a if len(a) > 9 else a * 15_000)
+            at = time.monotonic()
+            outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, b if len(b) > 9 else b * 15_000))
+            outsiders.reading(t, "SITE-3")
+            self.assertLess(time.monotonic() - at, 20)
+
     def test_other_ways_a_page_leaves_words_out(self):
         for text in ("<?x a ?>", "<![CDATA[ a ]]>", "<!DOCTYPE a>", "<? never closed", "[a]: https://x.invalid", "[a]:\nhttps://x.invalid 'b'"):
             with self.subTest(text=text):
@@ -453,6 +483,11 @@ class Words(unittest.TestCase):
                                  (private, "unknown", False), (private, "outsider", True), ({"service": "itsaplan", "visibility": "public"}, "outsider", False)):
             with self.subTest(place=place, said=said):
                 self.assertEqual(card.by_outsider(place, said and {"standing": said}), out)
+
+    def test_detached_an_agent_is_still_an_agent(self):
+        with mock.patch.object(link, "adder", lambda: "task"), mock.patch.object(link.subprocess, "Popen") as ran:
+            link.local_start("j", ["plan", "SITE-3", "--read"], "herdr-task")
+        self.assertEqual(ran.call_args.kwargs["env"]["HERDR_TASK_ADDED_BY"], "task")
 
     def test_an_older_skepr_elsewhere_is_sent_no_such_text(self):
         with self.assertRaises(PlannerError) as e:

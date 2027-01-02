@@ -19,9 +19,12 @@ LONGEST = 80_000     # bytes of a card's text kept: it travels in one argument o
 TITLE_MAX = 100
 WAITING = ("todo", "scheduled", "queued")
 
-# What markdown's page leaves out: comments, <? ?>, CDATA, <!declarations>, and link definitions (the address may stand on the next line)
-HIDDEN = re.compile(r"<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)|<!\[CDATA\[.*?(?:\]\]>|\Z)|<![A-Za-z][^>]*(?:>|\Z)"
-                    r"|^ {0,3}\[[^\]\n]*\]:(?:[ \t]*\n)?[^\n]*$", re.S | re.M)
+# What a card's page may leave out, each form on its own: one inside another's reach must not hide where that one starts.
+# Comments; <? ?>; CDATA; <!declarations>; and link definitions, in a list or a quotation too, over as many lines as they may take
+HIDDEN = [re.compile(x, re.S | re.M) for x in (
+    r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)",
+    r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*\[(?:\\.|[^\[\]\\]){1,999}\]:[ \t]*\n?[ \t]*[^\s]+"
+    r"(?:[ \t]*\n?[ \t]*(?:\"(?:(?!\n[ \t]*\n)[^\"])*\"|'(?:(?!\n[ \t]*\n)[^'])*'|\((?:(?!\n[ \t]*\n)[^)])*\)))?[^\n]*$")]
 # Drawn as nothing though Unicode calls them letters, marks or symbols: fillers, joiners, the blank Braille cell
 BLANK = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, *range(0x180B, 0x1810), 0x2065, 0x2800, 0x3164, 0xFFA0, *range(0xFFF0, 0xFFF9)}
 EMOJI_LOOK = chr(0xFE0F)
@@ -80,14 +83,25 @@ def spelled(text):
     return out
 
 
+def hidden(text):
+    """[(start, end)] of all that HIDDEN finds, what overlaps or touches as one."""
+    out = []
+    for start, end in sorted(m.span() for form in HIDDEN for m in form.finditer(text)):
+        if out and start <= out[-1][1]:
+            out[-1][1] = max(end, out[-1][1])
+        else:
+            out.append([start, end])
+    return out
+
+
 def pieces(text):
-    """A text with nothing left out, for the reading view: [{"kind", "text"}]. hidden: a part the card's own page doesn't
+    """A text with nothing left out, for the reading view: [{"kind", "text"}]. hidden: a part the card's own page may not
     show; mark: an invisible character, spelled out."""
     text, out, at = scrub(text), [], 0
-    for m in HIDDEN.finditer(text):
-        out += spelled(text[at:m.start()])
-        out += [(k if k == "mark" else "hidden", x) for k, x in spelled(m.group())]
-        at = m.end()
+    for start, end in hidden(text):
+        out += spelled(text[at:start])
+        out += [(k if k == "mark" else "hidden", x) for k, x in spelled(text[start:end])]
+        at = end
     return [{"kind": k, "text": x} for k, x in out + spelled(text[at:])]
 
 
@@ -234,14 +248,14 @@ def lines(o):
     """All of it line by line, each [(kind, words)], marked as a whole first: a hidden part of several lines is hidden in each."""
     parts = [{"kind": "text", "text": "Title: "}, *pieces(o["title"]), {"kind": "text", "text": "\n\n"}, *pieces(o["text"]),
              {"kind": "text", "text": f"\n{rest(o)}" if rest(o) else ""}]
-    out = [()]
+    out = [[]]
     for p in parts:
         for i, x in enumerate(p["text"].split("\n")):
             if i:
-                out.append(())
+                out.append([])
             if x:
-                out[-1] += ((p["kind"], x),)
-    return out
+                out[-1].append((p["kind"], x))
+    return [tuple(x) for x in out]
 
 
 def rest(o):

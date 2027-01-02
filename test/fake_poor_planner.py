@@ -65,7 +65,7 @@ class Poor(Planner):
         return dict(d["cards"][str(issue)])
 
     def project(self, key):
-        return self.call("project", lambda d: {**{k: d[k] for k in ("visibility", "account") if d.get(k)}, "id": key, "key": key, "name": key, "team": "", "labels": [],
+        return self.call("project", lambda d: {**{k: d[k] for k in ("visibility", "account") if d.get(k)}, "id": key, "key": key, "name": key, "team": "", "labels": d.get("labels") or [],
                                                "columns": [{"id": i, "name": n, "type": t, "position": i} for i, n, t in COLUMNS]})
 
     def marks(self, project_ids):
