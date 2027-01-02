@@ -548,9 +548,11 @@ def renamed(service, key, was, info, removed=False):
     with pass_lock(True):
         st = read_state()
         names = [x.lower() for x in (was, key if removed else None) if x]
-        repos = (st["kept"].get(service) or {}).get("repos") or {}
+        kept = st["kept"].get(service) or {}
+        for x in [*names, *([info["key"].lower()] if info else [])]:
+            (kept.get("lost") or {}).pop(x, None)  # it was just read
         for x in names:
-            repos.pop(x, None)  # what had this name before doesn't count when it is linked again
+            (kept.get("repos") or {}).pop(x, None)  # what had this name before doesn't count when it is linked again
         if removed:
             st["projects"].pop(f"{service}:{key}", None)
         if info:

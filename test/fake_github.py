@@ -117,6 +117,8 @@ def answer(d, path):
         if not repo["push"]:
             return 403, {"message": "Must have push access to view collaborator permission."}
         return 200, {"permission": d["can"].get(rest[1], "read" if not repo["private"] else "none")}
+    if repo.get("no_issues_for_me"):
+        return 403, {"message": "Resource not accessible by personal access token"}
     if not repo["has_issues"]:
         return 410, {"message": "Issues has been disabled in this repository."}
     if len(rest) == 1:

@@ -430,8 +430,24 @@ class GitHub(Case):
         self.assertIn("is another repository on GitHub now than the one that was linked", self.health()["error"])
         self.run_cli("planner", "project", "remove", "github", REPO)
         self.connect()
-        self.sync()
-        self.assertTrue(self.health()["ok"])
+        self.passes(2, 15)
+        self.assertTrue(self.health()["ok"], "the advice, followed, works at the next pass")
+
+    def test_issues_this_login_may_not_read_are_said_and_dont_stop_another_repository(self):
+        self.connect()
+        self.hub.repo("mira/other")
+        other = self.make_repo("other")
+        self.run_cli("planner", "project", "add", "github", "mira/other", "--folder", other)
+        n = self.hub.issue("mira/other", title="Cart")
+        self.run_cli("planner", "import", "mira/other", "--issue", str(n))
+        self.passes(2, 61)
+        self.hub.repo(REPO, no_issues_for_me=True)
+        calls = self.passes(40, 15)
+        self.assertLessEqual(sum(c["cost"] for c in calls), 6)
+        self.assertIn(f"GitHub doesn't let gh's login read the issues of {REPO}.", self.health()["error"])
+        self.hub.issue("mira/other", n, title="Basket")
+        self.passes(6, 15)
+        self.assertEqual([t["title"] for t in self.tasks(other).values()], ["Basket"])
 
     def test_a_moved_and_a_deleted_issue_are_told_once_with_the_new_address(self):
         self.hub.repo("mira/other")

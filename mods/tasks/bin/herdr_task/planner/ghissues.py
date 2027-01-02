@@ -274,6 +274,10 @@ class GitHub(Planner):
         if status == 304:
             return status, headers, None
         if status != 200 or not isinstance(rows, list):
+            if status == 403:  # the repository can be read and its issues can't: said as one that is lost, and asked as seldom
+                words = f"GitHub doesn't let gh's login read the issues of {repo['name']}."
+                self.part("lost")[repo["name"].lower()] = {"at": now(), "words": words}
+                raise PlannerError(words, "missing", plain=True)
             # 410: issues turned off; 404: gone or out of reach. The repository itself says which, in project()
             raise PlannerError(f"{repo['name']}: its issues can't be read ({status}).", "missing" if status in (403, 404, 410, 451) else "offline")
         return status, headers, rows
@@ -403,7 +407,7 @@ class GitHub(Planner):
         return [self.item(repo, d) for _, d in sorted(found.items(), reverse=True)], len(page) == PAGE
 
     def list_notes(self):
-        return [f"Skepr asks GitHub about at most {LOOKS} authors at a time, so some members may be shown as possible outsiders. Open the list "
+        return [f"Skepr asks GitHub about at most {LOOKS} authors at a time, so some aren't checked yet and may be shown wrong. Open the list "
                 "again to have more of them checked."] if self.unasked else []
 
     def issues(self, project, column):
