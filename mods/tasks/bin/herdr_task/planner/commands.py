@@ -192,9 +192,9 @@ def cmd_read(args, who):
         if args.shown is not None and not outsiders.confirm(t, ref, args.shown, args.todo):
             again = "Its author changed it just now. Read it again."
         s.dirty = args.shown is not None and not again
-        d = outsiders.reading(t, ref)
         waiting = t["state"] in outsiders.WAITING
     if args.shown is None or again:
+        d = outsiders.reading(t, ref)  # the list is free again: a long card takes a moment
         text = reading_words(d)
         say(args, {**d, "again": again} if again else d, f"Not confirmed. {again}\n\n{text}" if again else text)
         return

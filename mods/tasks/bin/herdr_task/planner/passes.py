@@ -626,7 +626,8 @@ def observe(l, info, key, entry, item):
             entry["off"] = True
         was = entry["snap"]
         entry["column"], entry["snap"] = item["column"], {f: item[f] for f in FIELDS}
-        if was and not entry.get("ours") and card.by_outsider(place_known(l, entry["project"]), item.get("author")):
+        known = any(r["ref"] == ref and r.get("outsider") for i, m in enumerate(l.maps) if m["folder"] == folder for r in l.rows.get(i, []))
+        if was and not entry.get("ours") and (known or card.by_outsider(place_known(l, entry["project"]), item.get("author"))):
             entry["snap"].update(title=was["title"], description=was["description"])  # what it says now is still to be told
         return
     if entry.pop("off", None):  # the label is off: the card follows its task again, with no words said twice

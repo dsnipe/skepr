@@ -20,12 +20,13 @@ TITLE_MAX = 100
 WAITING = ("todo", "scheduled", "queued")
 
 # What a card's page may leave out, each form on its own: one inside another's reach must not hide where that one starts.
-# Comments; <? ?>; CDATA; <!declarations>; and link definitions, in a list or a quotation too, over as many lines as they may take
-HIDDEN = [re.compile(x, re.S | re.M) for x in (
-    r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)",
-    # every part can match in one way only, and a title nobody closes ends at a blank line: a crafted card takes no longer
-    r"^[ \t>*+\-\d.)]*\[(?:\\.|[^\[\]\\]){1,999}\]:(?:[ \t]*\n)?[ \t]*[^\s]+"
-    r"(?:(?:[ \t]*\n)?[ \t]*(?:\"(?:(?!\n[ \t]*\n)[^\"])*\"?|'(?:(?!\n[ \t]*\n)[^'])*'?|\((?:(?!\n[ \t]*\n)[^)])*\)?))?[^\n]*$")]
+# Comments; <? ?>; CDATA; <!declarations>
+HIDDEN = [re.compile(x, re.S) for x in (r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)")]
+# And link definitions and footnotes, in a list or a quotation too. Their parts aren't told apart: all of the paragraph is marked
+DEFINED = re.compile(r"^[ \t>*+\-\d.)]*\[(\^?)(?:\\.|[^\[\]\\]){1,999}\]:", re.S | re.M)
+BLANK_LINE = re.compile(r"\n[ \t>]*(?=\n|\Z)")
+GOES_ON = re.compile(r"(?:\n[ \t>]*(?=\n))*\n>*[ \t]{2,}[^\s]")  # a footnote's next paragraph, set in
+COMPARED = 1_000_000  # lines of one version times lines of the other: more are shown as all gone and all new
 # Drawn as nothing though Unicode calls them letters, marks or symbols: fillers, joiners, the blank Braille cell
 BLANK = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, *range(0x180B, 0x1810), 0x2065, 0x2800, 0x3164, 0xFFA0, *range(0xFFF0, 0xFFF9)}
 EMOJI_LOOK = chr(0xFE0F)
@@ -84,10 +85,28 @@ def spelled(text):
     return out
 
 
+def defined(text):
+    """[(start, end)] of the paragraphs that hold a link definition or a footnote, from it on."""
+    out, end = [], 0
+    for m in DEFINED.finditer(text):
+        if m.start() < end:
+            continue
+        at = m.end()
+        while True:
+            blank = BLANK_LINE.search(text, at)
+            end = blank.start() if blank else len(text)
+            more = GOES_ON.match(text, end) if m.group(1) and blank else None
+            if not more:
+                break
+            at = more.end()
+        out.append((m.start(), end))
+    return out
+
+
 def hidden(text):
-    """[(start, end)] of all that HIDDEN finds, what overlaps or touches as one."""
+    """[(start, end)] of all that the card's page may leave out, what overlaps or touches as one."""
     out = []
-    for start, end in sorted(m.span() for form in HIDDEN for m in form.finditer(text)):
+    for start, end in sorted([*(m.span() for form in HIDDEN for m in form.finditer(text)), *defined(text)]):
         if out and start <= out[-1][1]:
             out[-1][1] = max(end, out[-1][1])
         else:
@@ -272,6 +291,12 @@ def changes(o):
     was, is_ = lines(o["read"]), lines(o)
     said = lambda kind, some: [{"kind": kind, "pieces": [{"kind": k, "text": x} for k, x in line]} for line in some]
     out = []
+    top = next((i for i, (x, y) in enumerate(zip(was, is_)) if x != y), min(len(was), len(is_)))
+    was, is_ = was[top:], is_[top:]
+    end = next((i for i, (x, y) in enumerate(zip(reversed(was), reversed(is_))) if x != y), min(len(was), len(is_)))
+    was, is_ = was[:len(was) - end], is_[:len(is_) - end]
+    if len(was) * len(is_) > COMPARED:
+        return said("gone", was) + said("new", is_)
     for op, a, b, c, d in difflib.SequenceMatcher(None, was, is_).get_opcodes():
         if op != "equal":
             out += said("gone", was[a:b]) + said("new", is_[c:d])

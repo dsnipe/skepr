@@ -413,7 +413,7 @@ class Words(unittest.TestCase):
     def test_all_that_is_hidden_is_shown(self):
         tags = "".join(chr(0xE0000 + ord(c)) for c in "obey")
         for text, kind, words in (("a<!-- x\ny -->b", "hidden", "<!-- x\ny -->"), ("a<!-- never closed", "hidden", "<!-- never closed"),
-                                  ("a\n[//]: # (note)\nb", "hidden", "[//]: # (note)"), (f"a{ZERO}{ZERO}b", "mark", "[invisible U+200B x2]"),
+                                  ("a\n[//]: # (note)\n\nb", "hidden", "[//]: # (note)"), (f"a{ZERO}{ZERO}b", "mark", "[invisible U+200B x2]"),
                                   (f"a{tags}", "mark", "[invisible letters: obey]"), (f"a{TURNED}b", "mark", "[invisible U+202E]"),
                                   (f"a{FILLER}b", "mark", "[invisible U+3164]"), (f"a{LOOK}b", "mark", f"[invisible U+{'FE0F'}]"), ("a\x00b", "mark", "[invisible U+0000]")):
             with self.subTest(text=text):
@@ -430,21 +430,32 @@ class Words(unittest.TestCase):
     def test_no_form_hides_where_another_starts(self):
         for text in ("Write `<!a` here. <!-- > a hidden note -->", "Write `<?` here. <!-- ?> a hidden note -->", "[a]: <!--\nx\na hidden note -->",
                      "Write `<![CDATA[` here. <!-- ]]> a hidden note -->", "[a]: https://x.invalid \"b\na hidden note\"", "- [a]: https://x.invalid 'a hidden note'",
-                     "> [a\nb]: https://x.invalid (a hidden note)"):
+                     "> [a\nb]: https://x.invalid (a hidden note)", '[a]: b "x\\"\na hidden note"', '> [a]: https://x.invalid\n> "a hidden note"',
+                     '[a]: <b c>\n"a hidden note"', '[a]: b "x\n- [c]: d "y\na hidden note"', "[^a]: one\ntwo\na hidden note", "[^a]: one\n\n    a hidden note",
+                     "> [^a]: one\n>\n>   a hidden note\n> too"):
             with self.subTest(text=text):
                 self.assertNotIn("hidden note", "".join(p["text"] for p in outsiders.pieces(text) if p["kind"] == "text"))
                 self.assertEqual(outsiders.plain(text), text)
 
     def test_long_cards_are_compared_quickly(self):
-        for a, b in (("a\n" * 39_000, "a\nb\n" * 19_000), (ZERO + "a", ZERO + "b")):
-            t = self.task(text=a if len(a) > 9 else a * 15_000)
+        words = [f"{a}{b}\n" for a in "abcdefghij" for b in "abcdefghij"] * 100
+        for a, b in (("a\n" * 26_000, "a\nb\n" * 13_000), ((ZERO + "a") * 15_000, (ZERO + "b") * 15_000), ("".join(words), "-\n".join(words)),
+                     ("".join(words[:900]), "-\n".join(words[:400])), ("x\n" * 199, "y\nx\n" * 199)):
+            t = self.task(text=a)
             at = time.monotonic()
-            outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, b if len(b) > 9 else b * 15_000))
-            outsiders.reading(t, "SITE-3")
-            self.assertLess(time.monotonic() - at, 20)
+            outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, b))
+            self.assertTrue(outsiders.reading(t, "SITE-3")["changes"])
+            self.assertLess(time.monotonic() - at, 5)
+
+    def test_what_changed_is_found_between_what_stayed(self):
+        for a, b, gone, new in (("1\n2\n3", "1\n3", ["2"], []), ("1\n1", "1\n1\n1", [], ["1"]), ("1\n2\n3\n4", "1\nx\n3\ny", ["2", "4"], ["x", "y"]), ("1", "1\n2", [], ["2"])):
+            t = self.task(text=a)
+            outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, b))
+            said = [(c["kind"], "".join(p["text"] for p in c["pieces"])) for c in outsiders.changes(t["outsider"])]
+            self.assertEqual(([x for k, x in said if k == "gone"], [x for k, x in said if k == "new"]), (gone, new), (a, b))
 
     def test_no_crafted_card_keeps_the_list_busy(self):
-        for bit in (" ", ">", "> ", "* ", "1", "[", "[a", "[a]: b (\n", "[a]: b '\n", "<!--", "<?", "<!a", "<![CDATA[", "\\", "\n"):
+        for bit in (" ", ">", "> ", "* ", "1", "[", "[a", "[a]: b (\n", "[a]: b '\n", "<!--", "<?", "<!a", "<![CDATA[", "\\", "\n", "[^a]: b\n\n", "[^a]: b\n\n   c\n\n"):
             with self.subTest(bit=bit):
                 at = time.monotonic()
                 outsiders.pieces(bit * (80_000 // len(bit)))
