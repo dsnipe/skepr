@@ -392,6 +392,7 @@ export class Model {
         priority: T.priorityOf(task.priority), goal: (T as any).goalName(task.goal) || null,
         planIssue: task.planner?.issue ? { key: task.planner.key, url: task.planner.url, ...(task.planner.colleague ? { colleague: true } : {}) } : null,
         planNote: !!task.plan_note,
+        outsider: T.outsiderOf(task), // who wrote its card and whether the person read it, never the text
         // a question it asked (herdr-task ask) and nobody answered yet: the Assistant's chat keeps its line red with its button (SF-72)
         ask: task.ask ? { to: task.ask.to ?? null, want: task.ask.want ?? null, at: task.ask.at ?? null } : null,
         planAsk: task.planner?.ask && !task.planner.ask.answer ? { kind: task.planner.ask.kind, text: task.planner.ask.text, at: task.planner.ask.at } : null,

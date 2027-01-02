@@ -2,7 +2,8 @@
 no member of its own, no comments, no goals. Cards are numbered "#12" and come as one list. Registered as "poor" when
 herdr-task runs with TEST_PLANNER set; its cards live in the JSON file $POOR_FILE, as every command is a process of
 its own. Its boards are private unless POOR_VISIBILITY says "public", or "varies": each board then says it itself, by
-the file's "visibility" and "account"."""
+the file's "visibility" and "account". A card says who wrote it where a test gives it an "author"; the file's "history" has
+each card's moves and comments, by its number."""
 import json
 import os
 
@@ -64,7 +65,7 @@ class Poor(Planner):
         return dict(d["cards"][str(issue)])
 
     def project(self, key):
-        return self.call("project", lambda d: {**{k: d[k] for k in ("visibility", "account") if d.get(k)}, "id": key, "key": key, "name": key, "team": "", "labels": [],
+        return self.call("project", lambda d: {**{k: d[k] for k in ("visibility", "account") if d.get(k)}, "id": key, "key": key, "name": key, "team": "", "labels": d.get("labels") or [],
                                                "columns": [{"id": i, "name": n, "type": t, "position": i} for i, n, t in COLUMNS]})
 
     def marks(self, project_ids):
@@ -74,7 +75,7 @@ class Poor(Planner):
         return self.call("fetch", lambda d: self.card(d, issue))
 
     def history(self, issue):
-        return []
+        return read(os.environ["POOR_FILE"]).get("history", {}).get(str(issue), [])
 
     def cards(self, project):
         return self.call("cards", lambda d: list(d["cards"].values()))

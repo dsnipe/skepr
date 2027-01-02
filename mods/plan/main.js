@@ -28,6 +28,7 @@ import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./u
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
 import { SendCard } from "./send.js";
+import { ReadCard } from "./read.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
@@ -61,7 +62,7 @@ export default class Plan extends View {
     this.viewError = null;
     this.ready = false;
     this.busy = new Map();      // a row's id -> "Starting…" / "Queueing…"
-    this.sending = null;        // "Add to plan": the card about to go, read before it goes (send.js)
+    this.sending = null;        // in the rows' place: "Add to plan"'s card before it goes (send.js), or an outsider's being read (read.js)
     this.projectsText = "";
     this.waits = new Map();     // "" or a machine's name -> { row id: start_waits }, its To do's
     this.waitsReading = new Map(); // a machine read now -> { done, again }
@@ -334,9 +335,9 @@ export default class Plan extends View {
   }
 
   // "Add to plan" pressed: its words are read first (send.js). Sent, the row says so once its list is read again.
-  startSend(r, cx) {
+  startSend(r, cx, Card = SendCard) {
     if (this.sending || this.busy.has(r.id)) return;
-    const card = new SendCard(r, { cli, done: (cx, sent) => this.sent(cx, sent, card) }, cx);
+    const card = new Card(r, { cli, done: (cx, sent) => this.sent(cx, sent, card) }, cx);
     this.sending = card;
     cx.notify();
   }
@@ -538,8 +539,9 @@ export default class Plan extends View {
     const from = r.colleague ? words("from your colleague") : null;
     if (busy) return [from, words(busy)];
     const add = r.add ? (r.pending ? words("adding…") : button(`plan-add-${r.id}`, "Add to plan", { onClick: (_e, cx) => this.startSend(r, cx) })) : null;
-    if (r.section === "scheduled") return [from, words(`starts ${new Date(r.task.scheduled_for).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`), add];
     const end = startEnd(r);
+    if (end.button === "Read") return [from, words(end.words), add, button(`plan-read-${r.id}`, "Read", { onClick: (_e, cx) => this.startSend(r, cx, ReadCard) })];
+    if (r.section === "scheduled") return [from, words(`starts ${new Date(r.task.scheduled_for).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`), add];
     return [from, words(end.words), add, end.button ? act(end.button, ["start", r.ref], end.button === "Queue" ? "Queueing…" : "Starting…") : null];
   }
 
@@ -567,6 +569,7 @@ export default class Plan extends View {
       .when(typeof said === "string" && Boolean(said), (el) => el.child(div().text_size(TEXT.label).text_color(t.muted).child(said)))
       .child(h_flex().gap(8)
         .child(button(`plan-task-${r.id}`, "Show in Tasks", { onClick: () => this.showTask(r) }))
+        .when(r.outsider?.read === "yes" && ["todo", "scheduled"].includes(r.section), (el) => el.child(button(`plan-reread-${r.id}`, "Read the card again", { onClick: (_e, cx) => this.startSend(r, cx, ReadCard) })))
         .when(Boolean(r.url), (el) => el.child(button(`plan-issue-${r.id}`, "Open the issue", { onClick: (_e, cx) => cx.open_url(r.url) }))));
   }
 

@@ -25,6 +25,14 @@ export const priorityBars = (p) => ({ high: 3, medium: 2, low: 1 })[p] ?? 0;
 // initiative).
 // One line, spaces collapsed, as herdr-task keeps it; "" for none. Its key: the name whatever its case.
 export const goalName = (v) => String(v ?? "").replace(/[\x00-\x1f\x7f]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+// The card it came from is an outsider's (herdr-task outsiders.py): { who, read: "no", "changed" since, "yes" }, else null.
+// From a task list (the whole record) or from what the service and `show` say of it (read is a word already).
+export function outsiderOf(task) {
+  const o = task?.outsider;
+  if (!o) return null;
+  return { who: String(o.who ?? "somebody"), read: typeof o.read === "string" ? o.read : !o.read ? "no" : o.read.rev === o.rev ? "yes" : "changed" };
+}
+
 export const goalKey = (v) => goalName(v).toLowerCase();
 // Whether goals are shown: once any task not archived has one.
 export const goalsShow = (tasks) => [...tasks].some((t) => !t.archived && goalName(t.goal));

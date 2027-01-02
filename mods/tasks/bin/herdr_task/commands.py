@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from . import sandbox
+from . import outsiders, sandbox
 from .base import Fail, git, guard, keep, MaybeStarted, now, one_look, run, STORE, stop_note, TimedOut, VERSION, retitle, title_line, title_lines
 from .settings import (
     agent_argv, agent_key, bare, merge_policy, review_limits, set_opts, settings_block, settings_for, space_base,
@@ -200,6 +200,8 @@ def cmd_add(args):
         set_notes(t, args)
         set_priority(t, args)
         set_goal(t, args)
+        if getattr(args, "plan_outsider", None):
+            t["outsider"] = json.loads(args.plan_outsider)
         kept_here = to_plan(s, t, getattr(args, "plan_link", None), getattr(args, "plan_text", None))
         if args.after:
             set_after(s, t, *parse_after(s, args.after))
@@ -243,6 +245,7 @@ def scheduled_at(args):
 
 
 def schedule(s, t, at, plan=None):
+    outsiders.guard(s, t)
     if t["state"] not in ("todo", "scheduled", "queued"):
         raise Fail(f"{s.ref(t)} has already started ({STATUSES.get(t['state'], t['state'])}); only a task not started yet can be scheduled.")
     t["state"], t["scheduled_for"] = "scheduled", at
@@ -446,6 +449,8 @@ def cmd_show(args):
         if t["state"] == "queued":
             v["reason"] = queue_reason(s, t)
         v["settings"] = task_settings(s, t)
+        if outsiders.quoted(t):
+            v["outsider_text"] = outsiders.quoted(t)  # as its agent gets it, for whoever reads this
         on, rounds = review_limits(s, t)
         if on:
             v["review_rounds"] = {"used": rounds_used(t), "of": rounds, "added": int(t.get("review_rounds_added") or 0)}
@@ -479,6 +484,8 @@ def cmd_show(args):
             text.append(f"plan: {p['key']} {p['url']}" if p.get("issue") else "plan: waiting to be added")
         if p.get("delegated") and t["state"] in ("todo", "scheduled"):
             text.append("Delegated in the plan: only the person starts it, never on your own.")
+    if t.get("outsider"):
+        text.append(outsiders.said(t, v["ref"]))
     if t.get("plan_note"):
         text.append(f"plan note: {t['plan_note']['text']} (herdr-task plan --seen {v['ref']} clears it)")
     text += [f"log: {x['text']}" for x in t.get("plan_log") or []]
@@ -526,6 +533,8 @@ def cmd_show(args):
         text.append(f"agent: {k['address']} {k['status'] or ''}")
     if v.get("prompt"):
         text.append("\n" + v["prompt"].strip())
+    if v.get("outsider_text"):
+        text.append("\n" + v["outsider_text"])
     text.append("\n" + block)
     say(args, v, "\n".join(text))
 
@@ -550,6 +559,7 @@ def begin(s, t, argv, space, parent=None):
 
 
 def _begin(s, t, argv, space, parent, was):
+    outsiders.guard(s, t)
     if t.get("mode") == "worktree" and not t.get("worktree") and not worktrees_on(s, space):
         t["mode"] = "here"
     folder_for(s, t)  # first: it may take long, and be cut short with the task still as it was
@@ -633,6 +643,7 @@ def cmd_start(args):
             raise Fail(f"{s.ref(t)} is already running ({live[0]['address']}). Use switch or resume.")
         if t["state"] == "done":
             raise Fail(f"{s.ref(t)} is done. Reopen it first.")
+        outsiders.guard(s, t)
         if args.here:
             t["mode"] = "here"
         elif args.worktree and worktrees_on(s):
@@ -1523,6 +1534,7 @@ def start_again(s, t, space, key=None, argv_json=None, message=None, parent=None
     and the session is known; else a fresh one with a handoff. `message` goes after either; `nudge`
     is a resumed session's first message when no `message` is given (a handoff needs none). was: the
     task before this command changed it (attempt(), around every call of this)."""
+    outsiders.guard(s, t)
     was = copy.deepcopy(t) if was is None else was
     unarchive(s, t)
     prev = last_agent(t)
@@ -1610,6 +1622,7 @@ def cmd_switch(args):
         if getattr(args, "record", False):
             return record_switch(args, s, t)
         settle_start(s, t)
+        outsiders.guard(s, t)  # before its old agent ends
         live = [k for k in map(detail, live_agents(s.key(t))) if agent_running(k)]
         refresh_sessions(s, t, live)
         old = live[-1] if live else None

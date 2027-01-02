@@ -10,7 +10,7 @@ export type PlanList = { machine: string | null; /** the machine's name, as the 
 export type Row = {
   id: string; list: PlanList; ref: string; title: string; label: string; url: string | null; priority: Task['priority'] | null
   due: string | null; after: string[]; held: boolean; own: boolean; wait: string | null; known: boolean; ahead: number
-  colleague: boolean; pending: boolean; add: boolean; bucket: string; section: string
+  outsider: Task['outsider'] | null; colleague: boolean; pending: boolean; add: boolean; bucket: string; section: string
   /** the snapshot's task behind it */
   task: { taskId: string; scheduled_for?: number; words?: string }
 }
@@ -70,6 +70,7 @@ export function listsOf(snap: Snapshot, done: PlanData['done'] = []): PlanList[]
     list.tasks.push({
       id: Number(m[2]), taskId: t.id, title: t.name, state: t.taskState ?? t.state, space: t.space ?? null,
       priority: t.priority, goal: t.goal, archived: !!t.archived, done_at: t.doneAt,
+      outsider: t.outsider,
       planner: t.planIssue ? { issue: true, key: t.planIssue.key, url: t.planIssue.url, colleague: t.planIssue.colleague } : t.planPending ? { pending: true } : undefined,
       // already only what it still waits for, this machine's without the leading ":" (service/compat.ts)
       after_ext: (t.after ?? []).map((ref) => ({ ref: ref.includes(':') ? ref : `:${ref}`, state: 'todo' })),

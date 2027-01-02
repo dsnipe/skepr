@@ -26,6 +26,7 @@ const { renderToStaticMarkup } = await import('react-dom/server')
 const { listsOf, planModel, settled } = await import('./model.ts')
 const { PlanFrame, endOf } = await import('./view.tsx')
 const { SendView } = await import('./send.tsx')
+const { ReadView } = await import('./read.tsx')
 const { screenOf, screenOfUrl, urlOf, decide, stepKey } = await import('../../src/nav.ts')
 
 const task = (n: number, name: string, more: Partial<Task> = {}): Task => ({ id: `SF-${n}`, name, status: 'todo', state: 'todo', place: 'sp1', on: 'mini', created: '', age: '', taskFolder: '/r/shop', listName: 'shop', ...more })
@@ -48,7 +49,7 @@ const data = (more: Partial<PlanData> = {}): PlanData => ({ view, via: null, err
 const draw = (o: { phone?: boolean; open?: string | null; more?: Record<string, boolean>; busy?: Map<string, string>; d?: PlanData | null; s?: Snapshot; scope?: string; goal?: string } = {}) => {
   const model = planModel(o.s ?? snap(), o.d === undefined ? data() : o.d, o.scope ?? '', { now })
   return renderToStaticMarkup(<PlanFrame model={model} phone={!!o.phone} open={o.open ?? null} now={now} busy={o.busy ?? new Map()} scope={null}
-    more={o.more ?? {}} onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onShow={noop} onTasks={noop} onMore={noop} goal={o.goal} onGoal={noop} onNew={noop} />)
+    more={o.more ?? {}} onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onRead={noop} onShow={noop} onTasks={noop} onMore={noop} goal={o.goal} onGoal={noop} onNew={noop} />)
 }
 const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 const count = (html: string, what: string) => html.split(what).length - 1
@@ -407,8 +408,44 @@ describe('Add to plan (SF-324)', () => {
   test('it takes the rows’ place in the Plan, and Back is back to them', () => {
     const model = planModel(snap(), data(), '', { now })
     const html = renderToStaticMarkup(<PlanFrame model={model} phone open={null} now={now} busy={new Map()} scope={<i>scope</i>} more={{}} sending={<b>the card</b>} onBack={noop}
-      onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onShow={noop} onTasks={noop} onMore={noop} onGoal={noop} onNew={noop} />)
+      onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onRead={noop} onShow={noop} onTasks={noop} onMore={noop} onGoal={noop} onNew={noop} />)
     expect(text(html)).toContain('the card')
     for (const gone of ['Login fails', 'scope', 'Open the board']) expect(text(html)).not.toContain(gone)
+  })
+})
+
+describe("an outsider's card (SF-325)", () => {
+  const from = (read: string) => ({ outsider: { who: 'mira-k', read } }) as Partial<Task>
+  const name = 'mira-k (outsider): “Login page is slow”'
+  const rowWith = (more: Partial<Task>) => rowOf(draw({ s: snap([task(1, name, { ...linked('#4'), ...more })]) }), 'Login page is slow')
+
+  test('unread or changed it offers Read in place of Start, also when it has a time; read, Start', () => {
+    for (const more of [from('no'), { ...from('no'), status: 'scheduled', state: 'scheduled', taskState: 'scheduled' } as Partial<Task>]) {
+      expect(rowWith(more)).toContain('data-act="read"')
+      expect(text(rowWith(more))).not.toContain('Start')
+    }
+    expect(text(rowWith(from('changed')))).toContain('changed since you read it')
+    expect(rowWith(from('yes'))).not.toContain('data-act="read"')
+    expect(text(rowWith(from('yes')))).toContain('Start')
+  })
+
+  const card = (more = {}) => ({ ref: 'SF-1', who: 'mira-k', known: true, key: '#4', url: 'https://p/4', rev: 'r1', read: 'no', title: [{ kind: 'text', text: 'Login page is slow' }],
+    text: [{ kind: 'text', text: 'See [the log](https://p/log) <b>now</b>\n' }, { kind: 'hidden', text: '<!-- a note -->' }], left_out: '', hidden: 1, changes: null, read_at: null, todo: '', ...more }) as never
+  const view = (c: never | null, more = {}) => renderToStaticMarkup(<ReadView row={{ ref: 'SF-1', title: name } as never} card={c} todo="" error="" busy={false}
+    onTodo={noop} onConfirm={noop} onCancel={noop} {...more} />)
+
+  test('the whole text as plain words, with what its page hides marked', () => {
+    const html = view(card())
+    for (const said of ['mira-k is an outsider', '1 hidden or invisible part', 'What to do, in your own words', 'Confirm starts nothing']) expect(text(html)).toContain(said)
+    expect(html).toContain('See [the log](https://p/log) &lt;b&gt;now&lt;/b&gt;')
+    expect(html).toMatch(/<mark data-hidden="hidden"[^>]*>&lt;!-- a note --&gt;<\/mark>/)
+    for (const gone of ['<a ', '<b>', '<img', 'data-read-changes']) expect(html).not.toContain(gone)
+  })
+  test('a change is shown beside the whole text; a refusal is said; nothing to confirm before it is read', () => {
+    const html = view(card({ read: 'changed', again: 'It changed while you read it.', changes: [{ kind: 'gone', pieces: [{ kind: 'text', text: 'old line' }] }, { kind: 'new', pieces: [{ kind: 'text', text: 'new line' }] }] }))
+    for (const said of ['read it again', 'It changed while you read it.', 'old line', 'new line', 'What changed since you read it']) expect(text(html)).toContain(said)
+    expect(view(null)).not.toContain('data-read-go')
+    expect(text(view(null, { error: 'vm is offline' }))).toContain('vm is offline')
+    expect(view(card(), { busy: true })).toMatch(/<button[^>]*disabled[^>]*>Confirm/)
   })
 })

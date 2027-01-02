@@ -10,6 +10,7 @@ import sys
 
 from . import board, card, column_for, PlannerError, passes, tasks
 from . import config
+from .. import outsiders
 from ..base import Fail, now
 from ..output import say
 from ..store import locate, open_store
@@ -175,13 +176,57 @@ def preview_words(d):
     return "\n".join(lines + ["Nothing was sent."])
 
 
+def cmd_read(args, who):
+    """plan <ref> --read: an outsider's card, whole, and with --shown <its version> --todo "…" the person's word that they
+    read that version, and what to do: the task's brief from then on. It starts nothing. Not for agents: theirs is the
+    quotation in the brief."""
+    again = None
+    with open_store(args) as s:
+        t = s.find(args.id)
+        ref, o = s.ref(t), t.get("outsider")
+        if not o:
+            raise Fail(f"{ref} isn't from an outsider's card: there is nothing to read first.")
+        if who != "person":
+            raise Fail(f"Only the person reads and confirms {ref}'s card: in the Plan (window or web app) they press Read on {ref}. "
+                       f"Once they have, herdr-task show {ref} has it as a quotation. (In a Herdr terminal Skepr can't tell a person from an agent.)")
+        if args.shown is not None and not outsiders.confirm(t, ref, args.shown, args.todo):
+            again = "Its author changed it just now. Read it again."
+        s.dirty = args.shown is not None and not again
+        waiting = t["state"] in outsiders.WAITING
+    if args.shown is None or again:
+        d = outsiders.reading(t, ref)  # the list is free again: a long card takes a moment
+        text = reading_words(d)
+        say(args, {**d, "again": again} if again else d, f"Not confirmed. {again}\n\n{text}" if again else text)
+        return
+    say(args, {"ref": ref, "confirmed": True}, f"{ref}: read, and your words are its brief." + (f" Nothing was started: herdr-task start {ref}" if waiting else ""))
+
+
+def reading_words(d):
+    """The reading view in a terminal."""
+    show = lambda ps: "".join(f"[hidden: {p['text']}]" if p["kind"] == "hidden" else p["text"] for p in ps)
+    lines = [f"{d['key']} {d['url']} by {d['who']}, " + ("an outsider: they have no say in this project." if d["known"] else
+             "who isn't known to have a say in this project, so they count as an outsider."),
+             f"{d['hidden']} hidden or invisible part{'' if d['hidden'] == 1 else 's'}, shown in [ ]." if d["hidden"] else "No comments or invisible characters in it; any other markup is shown as it was written."]
+    if d["changes"]:
+        lines += ["", "Changed since you read it:", *(f"{'-' if c['kind'] == 'gone' else '+'} {show(c['pieces'])}" for c in d["changes"])]
+    lines += ["", f"Title: {show(d['title'])}", "", show(d["text"]), *([d["left_out"]] if d["left_out"] else []), ""]
+    if d["read"] == "yes":
+        return "\n".join([*lines, "You have read this version. What to do:", d["todo"]])
+    return "\n".join([*lines, "When you have read it, say what to do in your own words (that is the brief; the text goes along as a quotation):",
+                      f"  herdr-task plan {d['ref']} --read --shown {d['rev']} --todo \"…\""])
+
+
 def cmd_plan(args):
     """plan <ref>: "Add to plan", with --title and --text, the words written for it (else the task's title and no text;
     never the brief). Sent at once where only people let in read. Anywhere else it is refused until the person has read
     these very words: the Plan's dialog shows --preview, and sends with --shown, what stood beside them. --unlink keeps
     the task and the issue, drops the link; --seen clears its note; --confirm and --keep answer what the board asks."""
+    from ..launch import caller_who
+    who = os.environ.pop("HERDR_TASK_ADDED_BY", None)  # from another machine; never for an agent started from here
     if args.confirm or args.keep:
         return answer(args)
+    if args.read:
+        return cmd_read(args, who or caller_who())
     config.name_links()
     if args.preview:
         return cmd_preview(args)
@@ -377,6 +422,7 @@ def link(args):
             taken = passes.linked(l, item["id"])
             if taken:
                 raise Fail(f"{item['key']} is already linked to {taken}.")
+            rec = passes.outsider_of(l, project, item, l.client.url(info, item))
             if not args.ref:
                 ref = passes.make_task(l, i, m, info, item)
                 words = f"{ref} is a new To do for {item['key']}; it was not started."
@@ -389,12 +435,16 @@ def link(args):
                 if p.get("issue") or p.get("pending"):
                     raise Fail(f"{ref} is already {p.get('key') or 'waiting to be added'} in the plan.")
                 record = passes.link_record(l, m, info, item)
-                tasks.change(l.machine(m), m["folder"], ref, {"link": record})
+                if rec:
+                    passes.can_keep(row, l.machine(m))
+                tasks.change(l.machine(m), m["folder"], ref, {"link": record, **({"outsider": rec} if rec else {})})
                 passes.link_entry(l, m, row, record, item)
                 if row["state"] in ("todo", "scheduled"):  # push() says nothing of these: the card is put there now
                     at = f"{service}:{item['id']}"
                     board.back_to_new(l, at, l.st["issues"][at])
                 words = f"{ref} is linked to {item['key']}: its column follows the task."
+            if rec and (not args.ref or row["state"] in outsiders.WAITING):
+                words += f" {item['key']} is by an outsider, {rec['who']}: {ref} can't start before you press Read on it in the Plan."
     except PlannerError as e:
         raise Fail(str(e))
     passes.planner_pass({}, force=True)
@@ -405,19 +455,23 @@ def import_(args):
     """planner import <project> [--column t] [--dry-run]: a To do for each open issue not linked yet. None starts."""
     c = link_machine()
     service, project = mapping(c, args.project)
-    added, listed, failed, cut = [], [], [], []
+    added, listed, failed, cut, strangers = [], [], [], [], 0
     try:
         with passes.session(c, service) as (l, infos):
             i, m, info = mapped(l, infos, project)
             found, cut = open_issues(l, info, args.column or "")
+            place = passes.place_known(l, project)
             for x in found:
                 if passes.linked(l, x["id"]):
                     continue
-                listed.append({"key": x["key"], "title": x["title"]})
+                who = x.get("author")
+                listed.append({"key": x["key"], "title": outsiders.marked((who or {}).get("name"), x["title"])
+                               if card.by_outsider(place, who) else x["title"]})
                 if args.dry_run:
                     continue
                 try:
                     added.append(passes.make_task(l, i, m, info, l.client.fetch(x["id"])))
+                    strangers += bool(l.rows[i][-1].get("outsider"))
                 except PlannerError as e:
                     failed.append(f"{x['key']}: {e}")
     except PlannerError as e:
@@ -425,6 +479,8 @@ def import_(args):
     head = (f"{len(listed)} open issues of {project} aren't linked." if args.dry_run else
             f"{len(added)} To dos made of {project}'s {len(listed)} unlinked issues; none was started.")
     lines = [head, *(f"  {x['key']} {x['title']}" for x in listed if args.dry_run), *(f"  {why}" for why in failed)]
+    if strangers:
+        lines.append(f"{strangers} by outsiders: each can't start before you press Read on it in the Plan.")
     lines += [f"{name}: only the 500 most recently changed issues were looked at (the planner gives no more)." for name in cut]
     if args.dry_run and listed:
         lines.append(f"Without --dry-run, each becomes a To do in {m['folder']}; none is started.")

@@ -7,7 +7,7 @@ import sys
 import time
 
 from . import PlannerError
-from .. import base
+from .. import base, outsiders
 from ..base import Fail, run, retitle, STORE, title_line, with_title_text
 from ..archive import unarchive
 from ..link import PENDING
@@ -46,7 +46,8 @@ def rows_of(folder):
         archived = s.archived()     # first: one that comes back meanwhile joins the live ones
         return [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
                  # never the brief: the link has no use for it, and another machine's stays there
-                 "plan_text": t.get("plan_text"), "priority": t.get("priority") or "none", "planner": t.get("planner"), "summary": t.get("summary"), "space": t.get("space"),
+                 "plan_text": t.get("plan_text"), "priority": t.get("priority") or "none", "planner": t.get("planner"),
+                 "outsider": outsiders.summary(t["outsider"]) if t.get("outsider") else None, "summary": t.get("summary"), "space": t.get("space"),
                  "goal": t.get("goal") or "",
                  "pr": (t.get("pr") or {}).get("url"), "nothing": bool(t.get("nothing_to_merge")),
                  # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
@@ -61,6 +62,8 @@ def apply(folder, ref, data):
     title, prompt, priority: a task not started yet takes them (prompt only over was_prompt, the one the link
     wrote); goal: in any state, only over was_goal (a goal changed here since wins); log: a line kept on the task;
     note: the words that need the person;
+    outsider: the card's text as an outsider's record (outsiders.py), never a brief; on a task that had none, the brief
+    and title the link itself wrote (was_brief, its digest, was_title) are taken back;
     started_note: the same, only for a task already started (its live state decides, here);
     places: who can read the place, as the link found it just now."""
     remember(data.get("places"))
@@ -79,6 +82,13 @@ def apply(folder, ref, data):
                 unarchive(s, t)  # a finished task asked to reopen is back where it is seen
             else:
                 t["planner"].pop("ask", None)
+        if data.get("outsider"):
+            if not t.get("outsider") and t.get("state") in outsiders.WAITING:
+                if data.get("was_brief") and outsiders.digest(t.get("prompt")) == data["was_brief"]:
+                    t["prompt"] = ""
+                if data.get("was_title") and title_line(t.get("title")) == title_line(data["was_title"]):
+                    t["title"] = outsiders.marked(data["outsider"]["who"], data["outsider"]["title"])
+            outsiders.take(t, data["outsider"])
         if t.get("state") in ("todo", "scheduled", "queued"):
             if data.get("prompt"):
                 if with_title_text(t.get("title"), t.get("prompt")).strip() == (data.get("was_prompt") or "").strip():
@@ -150,10 +160,12 @@ def rows(machine, folder, places=None):
         raise PlannerError(str(e), "offline")
 
 
-def add(machine, folder, title, brief, priority, link, goal=""):
-    """A To do task for a delegation; never started."""
+def add(machine, folder, title, brief, priority, link, goal="", outsider=None):
+    """A To do task for a delegation; never started. outsider: its card's text, when that is an outsider's: a herdr-task
+    too old to keep it apart refuses the whole command."""
     argv = ["add", f"--folder={folder}", f"--prompt={brief}", f"--priority={priority}", f"--plan-link={json.dumps(link)}",
-            *([f"--goal={goal}"] if goal else []), "--json", "--", title]
+            *([f"--goal={goal}"] if goal else []),
+            *([f"--plan-outsider={json.dumps(outsider, ensure_ascii=False)}"] if outsider else []), "--json", "--", title]
     return herdr_task(machine, argv)["ref"]
 
 
@@ -169,6 +181,6 @@ def change(machine, folder, ref, data):
     try:
         if not machine:
             return apply(folder, ref, data)
-        herdr_task(machine, ["plan-apply", ref, f"--folder={folder}", f"--data={json.dumps(data)}", "--json"])
+        herdr_task(machine, ["plan-apply", ref, f"--folder={folder}", f"--data={json.dumps(data, ensure_ascii=False)}", "--json"])
     except (Fail, OSError) as e:
         raise PlannerError(str(e), "machine")  # the task's side, not the server's: only this task waits

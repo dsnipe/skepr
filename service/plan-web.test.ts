@@ -186,6 +186,19 @@ describe("Start and Add to plan", () => {
     }
   }, testLimit(60_000));
 
+  test("an outsider's card is read, then confirmed with the version on screen and the person's words (SF-325)", async () => {
+    const card = { ref: "SF-1", who: "mira-k", known: true, key: "#4", rev: "r1", read: "no", title: [], text: [{ kind: "text", text: "Slow" }], hidden: 0, changes: null, todo: "" };
+    say("act.json", card);
+    expect(await go("plan-read")).toEqual({ ok: true, card });
+    // it changed meanwhile: shown again, never said to be confirmed
+    expect(await go("plan-read-confirm", { rev: "r0", todo: "--Look" })).toEqual({ ok: true, card });
+    say("act.json", { ref: "SF-1", confirmed: true });
+    expect(await go("plan-read-confirm", { rev: "r1", todo: "Look" })).toEqual({ ok: true });
+    say("act.json", { error: "Only the person confirms it." });
+    expect(await go("plan-read-confirm", { rev: "r1", todo: "Look" })).toEqual({ ok: false, error: "Only the person confirms it." });
+    expect(ran().slice(0, 2)).toEqual(["plan SF-1 --read --folder /r/shop --json", "plan SF-1 --read --shown=r0 --todo=--Look --folder /r/shop --json"]);
+  });
+
   test("a refusal comes back as an error", async () => {
     say("act.json", { error: "SF-1 is held: after SF-2." });
     expect(await go("plan-start")).toEqual({ ok: false, error: "SF-1 is held: after SF-2." });
@@ -203,10 +216,10 @@ test("the snapshot carries what the plan's rows need beyond the Tasks panel's", 
   const row = (more: object) => ({ section: "todo", ref: "T-1", machine: null, folder: "/a", slug: "x", id: 1, title: "t", ...more });
   const [plain, noted] = c.snapshot({ host: "mini", user: "me", machines: [], sections: [], spaces: [], rows: [
     row({ taskState: "todo" }),
-    row({ ref: "T-2", id: 2, section: "needs", taskState: "todo", planPending: true, lastWords: "Which one?", planIssue: { key: "MKT-2", url: "u", colleague: true } }),
+    row({ ref: "T-2", id: 2, section: "needs", taskState: "todo", planPending: true, lastWords: "Which one?", planIssue: { key: "MKT-2", url: "u", colleague: true }, outsider: { who: "mira-k", read: "no" } }),
   ] }).tasks;
   expect([plain.taskState, plain.planPending, plain.lastWords]).toEqual([undefined, undefined, undefined]);
-  expect(noted).toMatchObject({ taskState: "todo", planPending: true, lastWords: "Which one?", planIssue: { key: "MKT-2", colleague: true } });
+  expect(noted).toMatchObject({ taskState: "todo", planPending: true, lastWords: "Which one?", planIssue: { key: "MKT-2", colleague: true }, outsider: { who: "mira-k", read: "no" } });
 });
 
 test("a space carries its folder: the Plan's current project goes by it (SF-64)", () => {

@@ -46,6 +46,16 @@ def is_private(place):
     return place["visibility"] == "private"
 
 
+def by_outsider(place, author):
+    """Whether a card, a comment or a move (author: it or its "author", with "standing") is by somebody with no right to
+    the project. Where nobody can tell, it is, unless only people let in can read the place."""
+    make = config.SERVICES.get(place["service"])
+    if make and make.writers == "members":
+        return False
+    said = (author or {}).get("standing")
+    return said == "outsider" or said != "member" and not is_private(place)
+
+
 def who_reads(place):
     """One sentence on who can read a place that isn't private."""
     return (f"Anyone can read {place['name']} ({place['service']})." if place["visibility"] == "public" else

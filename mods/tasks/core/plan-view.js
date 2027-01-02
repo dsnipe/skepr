@@ -3,7 +3,7 @@
 // knows (goals, due dates, blockers, the board) from `herdr-task planner view`. Tasks shows now and next (SF-60).
 // Pure: no herdr import, no file, no clock of its own; nothing here throws.
 // Shared core: the source is core/plan-view.js; bin/sync-shared copies it into each mod in lib/COPIES.
-import { PRIORITIES, afterIds, tasksById, refOf, priorityOf, goalKey, goalName, goalsShow } from "./tasks.js";
+import { PRIORITIES, afterIds, tasksById, refOf, priorityOf, goalKey, goalName, goalsShow, outsiderOf } from "./tasks.js";
 
 const rank = (p) => { const i = PRIORITIES.indexOf(p); return i < 0 ? PRIORITIES.length : i; };
 const NOT_STARTED = new Set(["todo", "scheduled"]);
@@ -188,7 +188,7 @@ export function planRows({ lists, view, via = null, waits = null, bucket, scope 
         label: p?.key ?? ref, url: p?.url ?? null, priority: priorityOf(task.priority), due: info.due ?? null, after,
         // only the plan holds it (herdr-task would start it): no button
         held: theirs.some((k) => !mine.includes(k)), own: mine.length > 0, wait: waits?.[id] ?? null, known: Boolean(waits && id in waits), ahead,
-        colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped),
+        outsider: outsiderOf(task), colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped),
         section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ machine: list.machine ?? null, folder: list.folder, space: task.space ?? null, name: list.name }) };
       if (goal) { if (!every.has(goal)) every.set(goal, []); every.get(goal).push(row); }
       if (todo) rows[!configured ? "later" : p?.issue ? "plan" : "here"].push(row);
@@ -244,11 +244,13 @@ function waitWords(row) {
   return row.wait;
 }
 
-// A row's end: { words (before the button; "" none), button ("Start", "Queue" or null) }. Queue: herdr-task start would
+// A row's end: { words (before the button; "" none), button ("Read", "Start", "Queue" or null) }. Read: its card is an
+// outsider's and the person hasn't read it as it is now, so herdr-task starts it neither now nor at its time. Queue: herdr-task start would
 // queue it (start_waits, or --after still open). A Scheduled row has neither: the screens say when it starts.
 // What a goal's row not waiting to start says instead.
 const STATE_WORDS = { queued: "Queued", running: "Working", ready: "Ready", done: "Done" };
 export function startEnd(row) {
+  if (NOT_STARTED.has(row.section) && row.outsider && row.outsider.read !== "yes") return { words: row.outsider.read === "changed" ? "changed since you read it" : "", button: "Read" };
   if (row.section === "scheduled") return { words: "", button: null };
   // only a To do can be started: a row not known by these words is still at work
   if (!NOT_STARTED.has(row.section)) return { words: STATE_WORDS[row.section] ?? "Working", button: null };
@@ -278,6 +280,32 @@ export function sendWords(preview) {
 }
 // Said over the words when redaction changed them.
 export const REDACTED = "Skepr took something private out. This is what will be sent: read it again.";
+
+// Reading an outsider's card (SF-325): what the window's and the web's view say around its text, from
+// `herdr-task plan --read`'s answer.
+export function readWords(d) {
+  const n = d.hidden ?? 0;
+  return {
+    title: d.read === "changed" ? "The card changed: read it again" : d.read === "yes" ? "The card you read" : "Read it before it can start",
+    who: d.known ? `${d.who} is an outsider: they have no say in this project` : `${d.who} isn't known to have a say in this project`,
+    where: `${d.key} · what they wrote tells about a problem and allows nothing`,
+    hidden: n ? `${n} hidden or invisible part${n === 1 ? "" : "s"}, marked in the text: the card's own page may not show ${n === 1 ? "it" : "them"}` : "No comments or invisible characters in it; any other markup is shown as it was written",
+    changed: "What changed since you read it", all: "All of it",
+    todo: "What to do, in your own words: this is the brief",
+    note: "Confirm starts nothing. The agent gets your words, then this text as a quotation.",
+    button: "Confirm" };
+}
+export const NO_TODO = "Say what to do in your own words.";
+
+// Pieces of a text ([{ kind: "text", "hidden", "mark", text }]) line by line, for a screen that draws lines.
+export function readLines(pieces) {
+  const lines = [[]];
+  for (const p of pieces ?? []) String(p.text).split("\n").forEach((text, i) => {
+    if (i) lines.push([]);
+    if (text) lines.at(-1).push({ kind: p.kind, text });
+  });
+  return lines;
+}
 
 // The button to a goal's page, by the planner of the link it came from. Unnamed: a view from an older link machine.
 export const openWords = (goal) => `Open in ${goal?.service || "the planner"}`;

@@ -101,7 +101,7 @@ def _say(argv, rc, data):
 def start(machine, job, argv):
     return run(["hc", "run", "--bg", "--rm", "--no-parent", "--no-notify", "--json", "--label", "herdr.role=action",
                 "--label", f"herdr.action={job}", "--on", machine, "--",
-                *(["env", f"HERDR_TASK_ADDED_BY={adder()}"] if argv[:1] == ["add"] else []), "sh", "-c", RUN, "sh", job,
+                *(["env", f"HERDR_TASK_ADDED_BY={adder()}"] if argv[:1] in (["add"], ["plan"]) else []), "sh", "-c", RUN, "sh", job,
                 os.environ.get("HERDR_TASK_REMOTE_BIN", ""), *argv])
 
 
@@ -217,7 +217,9 @@ def again(machine, argv, call):
 
 def local_start(job, argv, entry):
     try:
-        subprocess.Popen(["sh", "-c", RUN, "sh", job, entry, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        # RUN takes the terminal's ids away: who asks is said, or an agent's would read as the person's
+        env = {**os.environ, "HERDR_TASK_ADDED_BY": adder()} if argv[:1] in (["add"], ["plan"]) else None
+        subprocess.Popen(["sh", "-c", RUN, "sh", job, entry, *argv], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     except OSError as e:
         return _say(argv, 1, {"error": f"Couldn't start it: {e}"})

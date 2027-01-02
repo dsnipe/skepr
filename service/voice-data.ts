@@ -53,6 +53,8 @@ export const NOT_DATA: Record<string, string> = {
   "action:codex-list": "the recent Codex conversations to pick from when the person restarts a Codex in its chat; only the person picks",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
   "action:plan-preview": "the words Add to plan would send, shown to the person before they go: only the person reads and sends them",
+  "action:plan-read": "an outsider's card, whole, for the person to read before its task may start: never read into a call",
+  "action:plan-read-confirm": "the person's word that they read an outsider's card: only the person gives it, on the screen",
   "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",
 };
 

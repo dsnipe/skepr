@@ -131,7 +131,9 @@ belong to the planner; the state of an open task to Skepr; a goal is an initiati
 side follows. The link syncs beside the scheduler's tick
 ([planner](planner.md)). **Add to plan** adds a local task: it first shows the exact title and text
 that will be sent, where, and who can read it there. The brief is never sent. Moving a card on the board asks for a
-step: a start and a send-back are done; accept, cancel, reopen and stop wait for your yes in Skepr.
+step: a start and a send-back are done; accept, cancel, reopen and stop wait for your yes in Skepr. Where anybody can
+write a card, one by an [outsider](planner.md#a-card-by-an-outsider) is marked with their name and can't start before
+you have read it and said what to do.
 
 ## Chat, web, phone, other machines
 
@@ -252,6 +254,7 @@ hp status
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
+| Read an outsider's card | See all of it, hidden parts too, and write what to do; only then can it start. | **Read** in Plan |
 | Share a plan | Read what will be sent, then put a task into the planner. | **Add to plan** in Plan |
 | Chat | Find in a chat, dictate (with an ElevenLabs key, or on this computer on a Mac). | Ctrl+F · Ctrl+Shift+D |
 | Close a chat | As in a terminal: the first press says so by the box, a second within 2 seconds closes the chat's tab (in a tab with other panes, only its pane; a task's thread closes the view, not the worker). It asks what closing the tab asks, so a plain working agent ends without a question. In the window only. Off a Mac, with text selected it copies instead. | Ctrl+C twice |

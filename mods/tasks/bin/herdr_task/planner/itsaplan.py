@@ -55,6 +55,7 @@ class Itsaplan(Planner):
     can = ABILITIES - {"one_list"}  # its lists are light: a linked issue is read on its own
     needs_url = True
     visibility = "private"  # a board opens only to its team's members
+    writers = "members"
     secrets = (("api-key", True), ("basic-auth", False))
     secrets_note = "basic-auth is user:password. "
 

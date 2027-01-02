@@ -4,10 +4,12 @@ The column is Skepr's to set. A move is read by the columns' stateType (never th
 state: a start and a send-back are done at once; accept, cancel, reopen and stop are only asked, on the task, for the
 person to confirm in Skepr; anything else is moved back. The agent member's own moves are never requests. A planner
 that can't say who moved a card (no "history" or no "member" ability) has every step asked, a start and a send-back
-too."""
+too. So has a move by an outsider, who may close or reopen the card they wrote: it is a question at most, their
+comment never what to change, and a card they closed isn't opened again by itself."""
 
-from . import column_for, PlannerError, tasks
+from . import card, column_for, PlannerError, tasks
 from ..base import now
+from ..outsiders import clean_name
 
 HANDS_OFF = "skepr: hands off"  # the label that stops the link for a card; taking it off resumes
 HANDS_OFF_TOO = (HANDS_OFF, "shepherdr: hands off")  # a board that has the label's name from before keeps it
@@ -92,8 +94,14 @@ def stale(l, entry):
     l.st["rows"].pop(f"{entry['machine'] or 'local'}:{entry['folder']}", None)
 
 
+def outside(l, entry, h):
+    """Whether a move or a comment in the card's history is by somebody with no right to the project."""
+    from .passes import place_known
+    return card.by_outsider(place_known(l, entry["project"]), h)
+
+
 def who(l, entry, column):
-    """Who moved the card to `column`: (kind, name, when in ms). Where the history can't say, a person (as before
+    """Who moved the card to `column`: (kind, name, when in ms, whether an outsider). Where the history can't say, a person (as before
     SF-66, any column the link did not set was one's)."""
     try:
         history = l.client.history(entry["issue"])
@@ -103,11 +111,11 @@ def who(l, entry, column):
         history = []
     hit = next((h for h in history if h["type"] == "move" and h["to"] == column), None)
     if not hit:
-        return "person", "", now()
+        return "person", "", now(), outside(l, entry, None)
     name, at = hit["name"], hit["at"] or now()
     if hit["user"] and hit["user"] == l.st["agents"].get(l.service):
-        return "agent", name, at
-    return ("automation" if hit["automation"] or not hit["user"] else "person"), name, at
+        return "agent", name, at, False
+    return ("automation" if hit["automation"] or not hit["user"] else "person"), name, at, outside(l, entry, hit)
 
 
 def lost(l, entry, e):
@@ -120,7 +128,8 @@ def comment_since(l, entry, since):
     """The newest words a person wrote on the card since `since`, else None."""
     mine = l.st["agents"].get(l.service)
     for h in l.client.history(entry["issue"]):
-        if h["type"] == "comment" and h["user"] and h["user"] != mine and not h["automation"] and h["at"] >= since and h["body"].strip():
+        if h["type"] == "comment" and h["user"] and h["user"] != mine and not h["automation"] and h["at"] >= since and h["body"].strip() \
+                and not outside(l, entry, h):
             return h
     return None
 
@@ -134,9 +143,26 @@ def clear_request(l, entry):
     entry.pop("request", None)
 
 
+def by_words(req):
+    if req.get("outside"):
+        return f" by {clean_name(req['by'])} (an outsider)." if req.get("by") else ", and Skepr can't tell by whom."
+    return f" by {req['by']}." if req.get("by") else "."
+
+
+def closed_outside(l, entry, row, phase):
+    """Whether an outsider closed the card and the person hasn't said yet what to do: the card stays closed while its task
+    goes on, and "keep" will put it where the task is by then."""
+    req = entry.get("request") or {}
+    info = l.st["projects"].get(f"{l.service}:{entry['project']}")
+    if not (req.get("outside") and req["kind"] == "cancel" and info) or ((row.get("planner") or {}).get("ask") or {}).get("answer"):
+        return False
+    entry["phase"], req["back"] = phase, column_for(info, phase, review_of(l, entry).get("review_column"))
+    return True
+
+
 def ask(l, entry, req):
     """Puts the request on its task, where it needs the person."""
-    words = f"{ASKS[req['kind']]} {entry['key']} was moved on the board" + (f" by {req['by']}." if req.get("by") else ".")
+    words = f"{ASKS[req['kind']]} {entry['key']} was moved on the board" + by_words(req)
     data = {"kind": req["kind"], "key": entry["key"], "text": words, "at": now(), "to": req.get("to")}
     tasks.change(entry["machine"], entry["folder"], entry["ref"], {"ask": data})
     req["asked"] = True
@@ -170,31 +196,35 @@ def moved(l, info, key, entry, item, was, phases):
         clear_request(l, entry)
         return
     knows = knows_who(l)
-    by, name, at = who(l, entry, column) if knows else ("person", "", now())
+    by, name, at, stranger = who(l, entry, column) if knows else ("person", "", now(), outside(l, entry, None))
     # only now: a read that failed above leaves what waits to be sent as it was
     drop(l, key, "move", "return")  # the person's wins over the link's own pending move
     if by == "agent":
         clear_request(l, entry)
         return move_back(l, key, entry, goes)
     types = {c["id"]: c["type"] for c in info["columns"]}
-    if by == "automation":
+    closing = stranger and types.get(column) in ("completed", "canceled")
+    if by == "automation" and not closing:
         clear_request(l, entry)
         return move_back(l, key, entry, goes, f"Moved back: {name or 'a planner automation'} is an automation, and "
                                               "Skepr sets this column.")
-    if m.get("board") == "readonly":
+    if m.get("board") == "readonly" and not closing:
         clear_request(l, entry)
         return move_back(l, key, entry, goes, NOT_A_STEP)
     reviewing = column_for(info, "review", m.get("review_column"))
     verdict = rule(state, types.get(column), column == reviewing != column_for(info, "working"))
+    if closing:  # never opened again, or taken as more than a wish, by itself
+        verdict = "adopt" if state == "done" else verdict if verdict == "accept" and not knows else "cancel"
+    sure = knows and not stranger
     clear_request(l, entry)
     if verdict == "back":
         move_back(l, key, entry, goes, NOT_A_STEP)
-    elif verdict == "start" and knows:
+    elif verdict == "start" and sure:
         start(l, key, entry, row, goes)
     elif verdict != "adopt":
-        req = entry["request"] = {"kind": verdict, "back": goes, "to": types.get(column), "at": now(), "since": at, "by": name}
+        req = entry["request"] = {"kind": verdict, "back": goes, "to": types.get(column), "at": now(), "since": at, "by": name, **({"outside": True} if stranger else {})}
         # a send-back with no comments to wait for asks at once: nothing else would
-        if verdict in CONFIRM or not knows or (verdict == "sendback" and "comments" not in l.can):
+        if verdict in CONFIRM or not sure or (verdict == "sendback" and "comments" not in l.can):
             from .passes import enqueue
             ask(l, entry, req)
             enqueue(l, key, entry, "comment", text=WAITING)

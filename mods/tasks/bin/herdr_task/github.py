@@ -11,7 +11,7 @@ import shutil
 from .base import Fail, GH, git, hc_json, now, run, STORE, title_line, TimedOut
 from .agents import agent_running, detail, live_agents, live_helpers, mid_turn_agents
 from .after_accept import start as after_accept
-from . import tokens
+from . import outsiders, tokens
 
 
 # ---- GitHub ---------------------------------------------------------------------------------
@@ -276,7 +276,7 @@ def pr_title(s, task):
     if task.get("pr_title"):
         return task["pr_title"]
     ref = s.ref(task)
-    title = title_line(task.get("title"))
+    title = outsiders.public_title(task)
     rest = re.sub(rf"^{re.escape(ref)}\b[:\s-]*", "", title, flags=re.I)
     return f"{ref}: {rest or ref}"
 

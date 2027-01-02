@@ -1,0 +1,236 @@
+{
+ "about": "The three files the version before SF-325 left behind: one delegated task, one Ready with two writes still waiting. Written by that version's own code; @TMP@, @URL@ and @SLUG@ are the test's.",
+ "list": {
+  "version": 1,
+  "folder": "@TMP@/shop",
+  "kind": "repo",
+  "name": "shop",
+  "slug": "@SLUG@",
+  "next": 3,
+  "tasks": [
+   {
+    "id": 1,
+    "title": "Cart",
+    "prompt": "Cart\n\nTotals are wrong.\n\nPlan issue MKT-1: @URL@/acme/issue/MKT-1",
+    "mode": "worktree",
+    "state": "todo",
+    "created": 1798880326178,
+    "created_at": 1798880326178,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 101,
+     "key": "MKT-1",
+     "url": "@URL@/acme/issue/MKT-1",
+     "delegated": true
+    }
+   },
+   {
+    "id": 2,
+    "title": "Coupon",
+    "prompt": "Coupon\n\nTotals are wrong.\n\nPlan issue MKT-2: @URL@/acme/issue/MKT-2",
+    "mode": "worktree",
+    "state": "ready",
+    "created": 1798880327577,
+    "created_at": 1798880327577,
+    "agents": [],
+    "added_by": "person",
+    "priority": "high",
+    "planner": {
+     "service": "itsaplan",
+     "project": "MKT",
+     "issue": 102,
+     "key": "MKT-2",
+     "url": "@URL@/acme/issue/MKT-2",
+     "delegated": true
+    },
+    "summary": "Totals add up"
+   }
+  ],
+  "project_id": "5cb8f1d1-ac2f-4ed1-862a-42865a316a0e",
+  "prefix": "SHOP"
+ },
+ "planner": {
+  "issues": {
+   "itsaplan:101": {
+    "project": "MKT",
+    "issue": 101,
+    "key": "MKT-1",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-1",
+    "phase": null,
+    "column": 2,
+    "snap": {
+     "title": "Cart",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   },
+   "itsaplan:102": {
+    "project": "MKT",
+    "issue": 102,
+    "key": "MKT-2",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "phase": "review",
+    "column": 2,
+    "snap": {
+     "title": "Coupon",
+     "description": "Totals are wrong.",
+     "priority": "high"
+    },
+    "info": {
+     "due": null,
+     "after": [],
+     "unsure": []
+    },
+    "goal": "",
+    "snap_goal": "",
+    "closed": false
+   }
+  },
+  "outbox": [
+   {
+    "n": 1,
+    "issue": "itsaplan:102",
+    "op": "move",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "tries": 0,
+    "at": 1798880328875,
+    "phase": "review"
+   },
+   {
+    "n": 2,
+    "issue": "itsaplan:102",
+    "op": "comment",
+    "service": "itsaplan",
+    "project": "MKT",
+    "folder": "@TMP@/shop",
+    "machine": "",
+    "ref": "SHOP-2",
+    "tries": 0,
+    "at": 1798880328875,
+    "text": "Ready for review. Totals add up"
+   }
+  ],
+  "health": {
+   "itsaplan": {
+    "unread": {},
+    "failed": {},
+    "ok": false,
+    "at": 1798880328933,
+    "last_sync": 1798880327593,
+    "error": "GET /projects/MKT: HTTP 503 (down)"
+   }
+  },
+  "marks": {
+   "itsaplan:runs:7": {
+    "mark": "2",
+    "at": 1798880327592
+   },
+   "itsaplan:board:7": {
+    "mark": "2",
+    "at": 1798880327593
+   }
+  },
+  "projects": {
+   "itsaplan:MKT": {
+    "id": 7,
+    "key": "MKT",
+    "name": "Project MKT",
+    "team": "acme",
+    "columns": [
+     {
+      "id": 1,
+      "name": "Backlog",
+      "type": "backlog",
+      "position": 1
+     },
+     {
+      "id": 2,
+      "name": "Todo",
+      "type": "unstarted",
+      "position": 2
+     },
+     {
+      "id": 3,
+      "name": "In Progress",
+      "type": "started",
+      "position": 3
+     },
+     {
+      "id": 4,
+      "name": "In review",
+      "type": "started",
+      "position": 4
+     },
+     {
+      "id": 5,
+      "name": "Done",
+      "type": "completed",
+      "position": 5
+     },
+     {
+      "id": 6,
+      "name": "Canceled",
+      "type": "canceled",
+      "position": 6
+     }
+    ],
+    "labels": [],
+    "at": 1798880327164
+   }
+  },
+  "rows": {},
+  "goals": {
+   "itsaplan:MKT": {
+    "mark": "2",
+    "at": 1798880327594,
+    "list": []
+   }
+  },
+  "agents": {
+   "itsaplan": "agent-1"
+  },
+  "lost": {},
+  "n": 2,
+  "ran": 1798880328860
+ },
+ "settings": {
+  "planner": {
+   "itsaplan": {
+    "url": "@URL@"
+   },
+   "named": true,
+   "projects": [
+    {
+     "service": "itsaplan",
+     "project": "MKT",
+     "folder": "@TMP@/shop",
+     "machine": "",
+     "new_tasks": false,
+     "review_column": "",
+     "board": ""
+    }
+   ]
+  },
+  "version": 1
+ }
+}

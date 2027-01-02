@@ -11,6 +11,7 @@ import { planModel, settled, type Busy, type Part, type Row } from './model.ts'
 import { menuOrder } from '../tasks/panel.tsx'
 import { startEnd } from '@core/plan-view.js'
 import { PlanFrame } from './view.tsx'
+import { ReadPanel } from './read.tsx'
 import { SendPanel } from './send.tsx'
 import { isAdded, openNewTask, useAdded } from '../tasks/new.tsx'
 import { FIRST, GOAL_FIRST } from '@core/plan-view.js'
@@ -85,6 +86,8 @@ function PlanScreen() {
   const now = useNow()
   // Add to plan pressed: what would go out is shown in the Plan's place first (SF-324)
   const [sending, setSending] = useState<Row | null>(null)
+  // Read pressed: an outsider's card in the Plan's place (SF-325)
+  const [reading, setReading] = useState<Row | null>(null)
   const sent = (row: Row, yes: boolean) => {
     setSending(null)
     if (!yes) return
@@ -136,8 +139,9 @@ function PlanScreen() {
       onOpen={(id) => { const next = open === id ? null : id; setOpen(next); keep(OPEN, next ?? '') }}
       onStart={(row) => void start(row)}
       onAdd={(row) => { if (!busy.has(row.task.taskId)) setSending(row) }}
-      sending={sending ? <SendPanel key={sending.id} row={sending} onDone={(yes) => sent(sending, yes)} /> : null}
-      onBack={() => setSending(null)}
+      onRead={(row) => { if (!busy.has(row.task.taskId)) setReading(row) }}
+      sending={reading ? <ReadPanel key={reading.id} row={reading} onDone={() => setReading(null)} /> : sending ? <SendPanel key={sending.id} row={sending} onDone={(yes) => sent(sending, yes)} /> : null}
+      onBack={() => { setSending(null); setReading(null) }}
       onShow={(row) => openTask(row.task.taskId)}
       onNew={() => openNewTask({ key: model.scope }, true)}
       isNew={isNew}

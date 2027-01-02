@@ -23,7 +23,7 @@ from . import archive_file, copies, store
 from .archive_file import ending, lost_log
 from .store import Busy, Damaged, locate, skipping, number_queue, queue_order, read_list, Store, store_files
 from .queues import machine_hold, refresh_ext, running_count, set_hold, waiting_ext, waiting_for
-from . import overload
+from . import outsiders, overload
 from .pause import near_limit, pause_pass, plan_hold, wants_tick
 from .archive import archive_pass
 from .browsers import browser_pass
@@ -525,6 +525,10 @@ def tick_store(s, report):
         if there:
             n += 1
             report["started"].append({"folder": s.loc["folder"], "id": t["id"], "ref": s.ref(t), "terminal": there["address"]})
+            continue
+        if outsiders.unread(t):
+            outsiders.hold(t)
+            s.dirty = True
             continue
         if held:
             if overload.held_words(held):

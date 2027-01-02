@@ -354,6 +354,7 @@ def main():
     notes_opts(c)
     priority_opt(c)
     c.add_argument("--plan-link", help=argparse.SUPPRESS)  # the planner link's own add (planner/tasks.py)
+    c.add_argument("--plan-outsider", help=argparse.SUPPRESS)  # the same, for a card by an outsider (outsiders.py)
     c.add_argument("--plan-text", help="its card's short text, for other people's eyes: one or two sentences, sent with the title "
                                        "where this repo's new tasks go to the plan, else kept for \"Add to plan\" (the brief is never sent)")
     c.add_argument("--queue", action="store_true", help="start it at once, or queue it if it has to wait (--after, or "
@@ -483,10 +484,13 @@ def main():
     g.add_argument("--confirm", action="store_true", help="do what the planner board asks of the task (accept, cancel, reopen, stop, send back)")
     g.add_argument("--keep", action="store_true", help="don't: its card goes back where it was")
     g.add_argument("--preview", action="store_true", help="only show what would be sent and where, word for word; nothing is sent")
+    g.add_argument("--read", action="store_true", help="a card by an outsider: show its whole text, hidden parts too; with --shown and --todo, "
+                                                       "confirm that you read it. Only the person does this, never an agent")
+    c.add_argument("--todo", help="with --read: what to do, in the person's own words; that is the brief")
     c.add_argument("--title", help="the card's title, for other people's eyes (default: the task's)")
     c.add_argument("--text", help="the card's short text, for other people's eyes (default: none; the brief is never sent). Where "
                                   "anyone can read the plan, the words are kept and the person sends them from the Plan")
-    c.add_argument("--shown", help=argparse.SUPPRESS)  # the Plan's dialog: what the person saw beside these words
+    c.add_argument("--shown", help=argparse.SUPPRESS)  # what the person saw: beside these words, or of the card (--read)
     c.add_argument("--note", help="with --confirm on a send-back: what to change")
     c.add_argument("--asked", help="with --confirm or --keep: when the question shown was asked; refused if it has changed since")
     c.add_argument("--from-link", action="store_true", help=argparse.SUPPRESS)  # the link's own send-back (planner/board.py)
