@@ -11,7 +11,8 @@ import { MarkdownWords } from '@plugins/chat/markdown.tsx'
 
 export type WaitWords = { text?: string; source?: string; suggest?: string; rounds?: { used: number; of: number }; findings?: string; want?: string; browser?: boolean }
 type Says = { rule: string; head: string; findings: string; text: string; from: string; suggest: string; chip: string; whole: string }
-const boardSays = WT.boardSays as (ask: { kind: string; text: string } | undefined) => { text: string; yes: string | null; no: string; note: boolean }
+type BoardAsk = Task['planAsk']
+const boardSays = WT.boardSays as (ask: BoardAsk) => { text: string; yes: string | null; no: string; note: boolean; buttons: { id: string; label: string }[] | null }
 const cardSays = WT.cardSays as (ref: string, kind: string, w: WaitWords | null | undefined, said?: string) => Says
 
 /** What the person's words to a card do (SF-75): a review card's yes adds the round itself, as One more round does (round),
@@ -111,11 +112,13 @@ export function WordsRow({ need, t, kind, onDone }: { need: Need; t: Task; kind:
 }
 
 /** what the planner board asks: the yes and the no, or (a send-back with no comment) the words to send back with */
-export function BoardCard({ ask, taskRef, chat, busy, error, text, onText, onYes, onNo, onOpen }: {
-  ask: { kind: string; text: string } | undefined; taskRef: string; chat?: string; busy?: boolean; error?: string
+export function BoardCard({ ask, taskRef, chat, busy, error, text, onText, onYes, onNo, onPick, onOpen }: {
+  ask: BoardAsk; taskRef: string; chat?: string; busy?: boolean; error?: string
   text: string; onText: (v: string) => void
   /** note: what to change, for a send-back */
   onYes: (note?: string) => void; onNo: () => void; onOpen: () => void
+  /** one of the question's own answers */
+  onPick: (id: string) => void
 }) {
   const says = boardSays(ask)
   const typed = text.trim()
@@ -129,8 +132,10 @@ export function BoardCard({ ask, taskRef, chat, busy, error, text, onText, onYes
       <div className="flex flex-wrap items-center justify-end gap-2">
         {error ? <span role="alert" className="mr-auto text-[0.75rem] text-need phone:text-[0.8125rem]">{error}</span> : null}
         <LinkButton onClick={onOpen}>Open chat</LinkButton>
-        <Primary soft disabled={busy} onClick={onNo}>{says.no}</Primary>
-        {says.note ? <Primary disabled={busy || !typed} onClick={() => onYes(typed)}>Send back</Primary>
+        {/* the main one last, as everywhere on the web */}
+        {says.buttons?.map((b, i) => <Primary key={b.id} soft={i > 0} disabled={busy} onClick={() => onPick(b.id)}>{b.label}</Primary>).reverse()}
+        {says.buttons ? null : <Primary soft disabled={busy} onClick={onNo}>{says.no}</Primary>}
+        {says.buttons ? null : says.note ? <Primary disabled={busy || !typed} onClick={() => onYes(typed)}>Send back</Primary>
           : says.yes ? <Primary disabled={busy} onClick={() => onYes()}>{says.yes}</Primary> : null}
       </div>
     </div>
@@ -141,11 +146,11 @@ export function BoardRow({ t, onDone }: { t: Task; onDone: () => void }) {
   const [text, setText] = useDraft(`card-reply:${t.id}:board`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const answer = async (keep: boolean, note?: string) => {
+  const answer = async (said: { keep: boolean; note?: string } | { answer: string }) => {
     setBusy(true)
     setError('')
     try {
-      const r = await act({ type: 'plan-answer', task: t.id, keep, ...(note ? { note } : {}), ...(t.planAsk?.at ? { asked: t.planAsk.at } : {}) })
+      const r = await act({ type: 'plan-answer', task: t.id, ...said, ...(t.planAsk?.at ? { asked: t.planAsk.at } : {}) })
       if (r?.ok === false) setError(r.error ?? "That didn't go through.")
       else {
         setText('')
@@ -159,6 +164,6 @@ export function BoardRow({ t, onDone }: { t: Task; onDone: () => void }) {
   }
   return (
     <BoardCard chat={`${t.id}/worker`} ask={t.planAsk} taskRef={t.id.split(':').pop()!} busy={busy} error={error} text={text} onText={setText}
-      onOpen={() => openTask(t.id)} onYes={(note) => void answer(false, note)} onNo={() => void answer(true)} />
+      onOpen={() => openTask(t.id)} onYes={(note) => void answer({ keep: false, ...(note ? { note } : {}) })} onNo={() => void answer({ keep: true })} onPick={(id) => void answer({ answer: id })} />
   )
 }

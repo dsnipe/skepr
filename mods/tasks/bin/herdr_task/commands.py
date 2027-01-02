@@ -40,6 +40,7 @@ from .queues import after_refs, machine_hold, parse_after, queue_reason, refresh
 from .archive import unarchive
 from .planner import card as planner_card, config as planner_config
 from .planner.passes import project_now
+from .planner.tasks import canceled
 from .output import line, minutes, say, view
 from .answers import describe as describe_wait
 from .ask import answered, clear, leave, suggestion, SUGGEST_MAX, TEXT_MAX
@@ -412,7 +413,7 @@ def to_plan(s, t, link, text=None):
         t["plan_text"] = {"text": text.strip()}
     c = planner_config.load()
     m = planner_config.mirrored(s.loc["folder"], c)
-    if not m or not m["new_tasks"] or planner_config.reads_only(m["service"]):
+    if not m or not m["new_tasks"] or planner_config.reads_only(m) or not planner_config.makes(m["service"]):
         return None
     place = planner_card.place_of(m["service"], m["project"], project_now(c, m["service"], m["project"], ask="unknown"))
     if not planner_card.is_private(place):
@@ -1520,8 +1521,9 @@ def cmd_config(args):
 def cmd_rm(args):
     with open_store(args) as s:
         t = s.find(args.id)
+        card = canceled(s, t) or ""
         s.drop(t)
-    note = f" Its worktree {t['worktree']} is still there." if t.get("worktree") and os.path.isdir(t["worktree"]) else ""
+    note = card + (f" Its worktree {t['worktree']} is still there." if t.get("worktree") and os.path.isdir(t["worktree"]) else "")
     say(args, {"id": t["id"], "removed": True}, f"{s.ref(t)} removed.{note}")
 
 

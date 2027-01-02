@@ -7,10 +7,14 @@ that can't say who moved a card (no "history" or no "member" ability) has every 
 too. So has a move by an outsider, who may close or reopen the card they wrote: it is a question at most, their
 comment never what to change, and a card they closed isn't opened again by itself.
 
-Where the link only reads (Planner.writes), the column is the people's: nothing puts a card back, and only a move that
-is a step by itself asks for one (noticed)."""
+Where the link only reads (writing.reads), the column is the people's: nothing puts a card back, and only a move that
+is a step by itself asks for one (noticed).
 
-from . import card, column_for, PlannerError, tasks
+On a code host (Planner.code_host, GitHub) every move is asked about (hosted), for nobody there says who made it, save
+those the host itself makes with the task's own pull request (by_itself). A closed card is never opened without the
+person's yes, and how it was closed is asked of the host: by the task's own pull request it is no question."""
+
+from . import card, column_for, config, PlannerError, tasks, writing
 from ..base import now
 from ..outsiders import clean_name
 
@@ -19,6 +23,9 @@ HANDS_OFF_TOO = (HANDS_OFF, "shepherdr: hands off")  # a board that has the labe
 # the task states each question still fits; a task changed to another in Skepr drops it
 FITS = {"start": ("todo", "scheduled"), "accept": ("ready",), "sendback": ("ready",), "stop": ("queued", "running"), "reopen": ("done",),
         "cancel": ("todo", "scheduled", "queued", "running", "ready")}
+FITS.update({k: FITS["cancel"] for k in ("closed", "opened", "moved")})
+SHUT = ("completed", "canceled")
+SLACK_MS = 120000  # a pull request's event this long before the card was last looked at may still be what moved it: clocks differ
 SAY_MS = 120000   # a send-back waits this long for its comment before asking what to change
 CONFIRM = ("accept", "cancel", "reopen", "stop")   # asked even when the link knows who moved the card
 WAITING = "Waiting for confirmation in Skepr."
@@ -59,6 +66,17 @@ def rule(state, to, review):
 def knows_who(l):
     """Whether a move can be told to be a person's and not the link's own: else nothing is done by itself."""
     return {"history", "member"} <= l.can
+
+
+def shut(info, column):
+    """Whether a column holds closed cards."""
+    return next((c["type"] for c in info["columns"] if c["id"] == column), None) in SHUT
+
+
+def opened(entry):
+    """The card is open: what was said of it while it was closed is over."""
+    entry.pop("stay", None)
+    entry.pop("merged", None)
 
 
 def review_of(l, entry):
@@ -165,8 +183,8 @@ def closed_outside(l, entry, row, phase):
 
 def ask(l, entry, req):
     """Puts the request on its task, where it needs the person."""
-    words = f"{ASKS[req['kind']]} {entry['key']} was moved on the board" + by_words(req)
-    data = {"kind": req["kind"], "key": entry["key"], "text": words, "at": now(), "to": req.get("to")}
+    words = req.get("text") or f"{ASKS[req['kind']]} {entry['key']} was moved on the board" + by_words(req)
+    data = {"kind": req["kind"], "key": entry["key"], "text": words, "at": now(), "to": req.get("to"), **({"choices": req["choices"]} if req.get("choices") else {})}
     tasks.change(entry["machine"], entry["folder"], entry["ref"], {"ask": data})
     req["asked"] = True
     row = row_of(l, entry)
@@ -185,6 +203,136 @@ def move_back(l, key, entry, column, words=None):
         enqueue(l, key, entry, "comment", text=words)
 
 
+def own_pull(row):
+    """(address, (its code's repository or None when not known, its branch)) of the task's pull request. Its agent may have opened it before Ready: seen on a look every few
+    minutes, and until then only the branch tells."""
+    return row.get("pr") or row.get("pr_seen"), (row.get("repo"), row["branch"]) if row.get("branch") else None
+
+
+def by_itself(l, entry, row, column):
+    """Whether the code host put the card there for the task's own pull request: opened, ready or opened again, In review;
+    a draft again or closed unmerged, In progress. Each such event explains one move, and only one since the last look."""
+    pull = own_pull(row) != (None, None) and l.client.pull(*own_pull(row), entry["issue"])
+    if not pull or pull["column"] != column or pull["at"] <= entry.get("pull_at", 0) or pull["at"] < entry.get("seen_at", 0) - SLACK_MS:
+        return False
+    entry["pull_at"] = pull["at"]
+    return True
+
+
+def closing(entry, who, site):
+    """How a card was closed, in words."""
+    by = f"by pull request {who['pull']}" if who["pull"] else f"by {clean_name(who['by'])}{' (an outsider)' if who.get('outside') else ''}" if who["by"] else "by hand"
+    return f"{entry['key']} was closed on {site} {by}"
+
+
+def ask_closed(l, entry, row, said, was, to, outside=False):
+    """A card closed while its task isn't finished: the work goes on, and the person says what becomes of the two."""
+    state = state_of(row)
+    going = {"ready": ("accept", "Accept"), "todo": ("go", "Keep the task"), "scheduled": ("go", "Keep the task")}.get(state, ("go", "Keep working"))
+    stays = "" if going[0] == "accept" else f" {going[1]} leaves it closed."
+    req = entry["request"] = {"kind": "closed", "back": was, "to": to, "at": now(), "since": now(), "by": "", "state": state, "said": said,
+                              "text": f"{said}, and {entry['ref']} isn't {'accepted' if state == 'ready' else 'finished'}. What now?{stays}",
+                              "choices": [{"id": i, "label": x} for i, x in (going, ("open", "Open the issue again"), ("cancel", "Cancel task"))],
+                              **({"outside": True} if outside else {})}
+    ask(l, entry, req)
+
+
+def still_closed(l, entry, op):
+    """The task is at work and its card is closed: opening it is the person's. Said once, and not where its own pull request
+    closed it or the person left it closed."""
+    row = row_of(l, entry)
+    if not row or entry.get("request") or not op.get("again") and (entry.get("stay") or entry.get("merged")):
+        return
+    info = l.st["projects"][f"{l.service}:{entry['project']}"]
+    to = next(c["type"] for c in info["columns"] if c["id"] == entry["column"])
+    if not op.get("again"):
+        return ask_closed(l, entry, row, f"{entry['key']} is closed on {config.label(l.service)}", entry["column"], to)
+    req = entry["request"] = {"kind": "opened", "back": entry["column"], "to": to, "at": now(), "since": now(), "by": "", "text":
+                              f"{entry['ref']} is open again, and {entry['key']} is still closed on {config.label(l.service)}. Open the issue too?"}
+    ask(l, entry, req)
+
+
+def held_closed(l, entry, phase):
+    """Whether the card is closed and the person is asked what to do: its task goes on, and nothing is written till they say."""
+    if (entry.get("request") or {}).get("kind") not in ("closed", "opened"):
+        return False
+    entry["phase"] = phase
+    return True
+
+
+def hosted(l, info, key, entry, item, was, row, phases):
+    """A card of a code host is in a column Skepr did not set."""
+    from .passes import drop
+    m, state, column, req = review_of(l, entry), state_of(row), item["column"], entry.get("request")
+    types, names = {c["id"]: c["type"] for c in info["columns"]}, {c["id"]: c["name"] for c in info["columns"]}
+    site = config.label(l.service)
+    if shut(info, column):
+        if shut(info, was):
+            return  # closed either way, and whatever was asked still is
+        who = None if state == "done" else l.client.closed_by(entry["issue"], *own_pull(row))  # before anything is dropped: it may not answer
+        drop(l, key, "move", "return")
+        clear_request(l, entry)
+        if not who or who["mine"]:
+            entry["merged"] = True
+            return
+        stranger = not who["pull"] and bool(who["by"]) and outside(l, entry, who)
+        return ask_closed(l, entry, row, closing(entry, {**who, "outside": stranger}, site), was, types.get(column), stranger)
+    if shut(info, was):  # opened again
+        drop(l, key, "move", "return")
+        back = (req or {}).get("back")
+        clear_request(l, entry)
+        if state == "done":
+            req = entry["request"] = {"kind": "reopen", "back": None, "to": "started", "at": now(), "since": now(), "by": "",
+                                      "text": f"{entry['key']} was opened again on {site}. Reopen {entry['ref']}? Keep done leaves the issue open."}
+            return ask(l, entry, req)
+        goes = home(info, m, state, back or column, phases)
+        if state not in ("todo", "scheduled") and column != goes:
+            move_back(l, key, entry, goes)
+        return
+    goes = home(info, m, state, req["back"] if req else was, phases)
+    if column == goes or req and column == req["back"]:
+        drop(l, key, "move", "return")
+        return clear_request(l, entry)
+    planning = ("backlog", "unstarted")
+    if not req and types.get(was) in planning and types.get(column) in planning:
+        return  # planned there before the task started, and only seen now: what its start writes still goes
+    own = by_itself(l, entry, row, column)
+    drop(l, key, "move", "return")
+    clear_request(l, entry)
+    if own:
+        if state == "ready":
+            move_back(l, key, entry, goes)
+        return
+    if m.get("board") == "readonly":
+        return move_back(l, key, entry, goes)
+    reviewing = column_for(info, "review", m.get("review_column"))
+    verdict = rule(state, types.get(column), column == reviewing != column_for(info, "working"))
+    if verdict == "adopt":
+        return
+    req = entry["request"] = {"kind": "moved" if verdict == "back" else verdict, "back": goes, "to": types.get(column), "at": now(), "since": now(), "by": ""}
+    if verdict == "back":
+        req["text"] = f"{entry['key']} was moved to {names[column]} on {site}, and {entry['ref']} isn't there. Put it back to {names[goes]}?"
+    ask(l, entry, req)
+
+
+def answered(l, key, entry, row, answer, phases):
+    """The person's answer to a question about a code host's card."""
+    req, info = entry["request"], l.st["projects"][f"{l.service}:{entry['project']}"]
+    clear_request(l, entry)
+    from .passes import enqueue
+    goes = home(info, review_of(l, entry), state_of(row), req["back"], phases)
+    if req["kind"] in ("closed", "opened"):
+        if answer == "open":
+            enqueue(l, key, entry, "return", column=goes, reopen=True)
+        else:
+            entry["stay"] = True
+    elif req["kind"] == "moved":
+        if answer == "back":
+            move_back(l, key, entry, goes)
+    elif req["kind"] != "reopen" and not writing.reads(l, entry["project"]):  # not wanted: back to where the task is
+        move_back(l, key, entry, goes)
+
+
 def noticed(l, info, entry, item, was, row):
     """A move on a board the link only reads. The card isn't where the task is, so only where it went from and to counts: a
     card moved from Backlog to Todo beside a running task is no "stop it". Each step is asked, as a question by nobody."""
@@ -194,6 +342,9 @@ def noticed(l, info, entry, item, was, row):
     types = {c["id"]: c["type"] for c in info["columns"]}
     reviewing = column_for(info, "review", m.get("review_column"))
     left, to, stranger = types.get(was), types.get(column), outside(l, entry, None)
+    if l.code_host and state != "done":  # what its own pull request did is no question here either
+        if to in SHUT and left not in SHUT and own_pull(row) != (None, None) and l.client.closed_by(entry["issue"], *own_pull(row))["mine"] or to not in SHUT and by_itself(l, entry, row, column):
+            return clear_request(l, entry)
     verdict = rule(state, to, column == reviewing != column_for(info, "working"))
     if to in ("completed", "canceled"):  # closed before the work here is ready: is it still wanted?
         verdict = "adopt" if state == "done" else verdict if verdict == "accept" else "cancel"
@@ -214,8 +365,10 @@ def moved(l, info, key, entry, item, was, phases):
     row = row_of(l, entry, fresh=True)
     if not row:
         raise PlannerError(f"{entry['ref']}: its task can't be read now.", "machine")
-    if not l.writes:
+    if writing.reads(l, entry["project"]):
         return noticed(l, info, entry, item, was, row)
+    if l.code_host:
+        return hosted(l, info, key, entry, item, was, row, phases)
     m, state, column = review_of(l, entry), state_of(row), item["column"]
     req = entry.get("request")
     goes = home(info, m, state, req["back"] if req else was, phases)
@@ -299,6 +452,10 @@ def settle(l, phases):
                 clear_request(l, entry)  # it moved on here: push() never says To do or Scheduled
                 if state_of(row) in ("todo", "scheduled"):
                     back_to_new(l, key, entry)
+            elif unanswered and req["kind"] == "closed" and req["state"] != state_of(row):
+                ask_closed(l, entry, row, req["said"], req["back"], req["to"], bool(req.get("outside")))  # what can be answered changed
+            elif l.code_host and req.get("asked") and (pending or {}).get("answer"):
+                answered(l, key, entry, row, pending["answer"], phases)
             elif req.get("asked") and (pending or {}).get("answer") == "keep":
                 clear_request(l, entry)
                 move_back(l, key, entry, req["back"])

@@ -348,12 +348,12 @@ describe("Tasks: a wait answered in its row", () => {
 // SF-39: the minimal panel. A list with two projects: A's two slots taken (one task queues), B runs one of three.
 // what the planner board asks of a task (SF-66): the card in its row, with or without an agent
 describe("Tasks: a board row", () => {
-  const asked = (kind: string, state: string) => [{ machine: null, folder: "/f", slug: "f", prefix: "SF", name: "f", automations: [], tasks: [{ id: 7, title: "Fix the form", state,
-    needs_since: 5000, planner: { issue: 1, key: "M-7", ask: { kind, key: "M-7", at: 4000, text: "Asked: M-7 was moved on the board." } } }] }];
-  const openBoard = async (kind: string, state: string) => {
+  const asked = (kind: string, state: string, more = {}) => [{ machine: null, folder: "/f", slug: "f", prefix: "SF", name: "f", automations: [], tasks: [{ id: 7, title: "Fix the form", state,
+    needs_since: 5000, planner: { issue: 1, key: "M-7", ask: { kind, key: "M-7", at: 4000, text: "Asked: M-7 was moved on the board.", ...more } } }] }];
+  const openBoard = async (kind: string, state: string, more = {}) => {
     needs = [];
-    const t = await panel(asked(kind, state));
-    if (!byId("tk-board-no-t::/f#7")) await click(t, "task-:/f#7");
+    const t = await panel(asked(kind, state, more));
+    if (!byId("tk-board-no-t::/f#7") && !byId("tk-board-go-t::/f#7")) await click(t, "task-:/f#7");
     return t;
   };
   const planRuns = () => execs.filter((e) => e.args.includes("plan")).map((e) => e.args);
@@ -366,6 +366,24 @@ describe("Tasks: a board row", () => {
     const id = built.map((e: any) => e.calls.find(([n]: any) => n === "id")?.[1][0]).find((x: any) => String(x).startsWith("tk-board-yes-"));
     await click(t, id);
     expect(planRuns()[0]).toEqual(expect.arrayContaining(["plan", "SF-7", "--confirm", "--folder", "/f"]));
+  });
+
+  // SF-327: an issue closed on GitHub has three answers, each goes back by its id; Enter gives the first
+  const choices = [{ id: "go", label: "Keep working" }, { id: "open", label: "Open the issue again" }, { id: "cancel", label: "Cancel task" }];
+  test("a closed issue: its own answers instead of a yes and a no", async () => {
+    const t = await openBoard("closed", "running", { choices });
+    for (const c of choices) expect(texts()).toContain(c.label);
+    expect(texts()).not.toContain("Keep");
+    expect([byId("tk-board-yes-t::/f#7"), byId("tk-board-no-t::/f#7")]).toEqual([undefined, undefined]);
+    await click(t, "tk-board-open-t::/f#7");
+    expect(planRuns()[0]).toEqual(expect.arrayContaining(["plan", "SF-7", "--answer=open", "--asked=4000"]));
+    expect([t.boardMain({ kind: "closed", choices }), t.boardMain({ kind: "moved" }), t.boardMain({ kind: "sendback" })]).toEqual(["--answer=go", "--confirm", null]);
+  });
+  test("a repository made public: Go on writing, or Never write there", async () => {
+    const t = await openBoard("public", "running");
+    expect(texts()).toContain("Go on writing");
+    await click(t, "tk-board-no-t::/f#7");
+    expect(planRuns().at(-1)).toEqual(expect.arrayContaining(["plan", "SF-7", "--keep"]));
   });
 });
 

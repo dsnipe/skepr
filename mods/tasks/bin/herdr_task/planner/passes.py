@@ -14,7 +14,7 @@ import os
 from contextlib import contextmanager
 
 from . import ABILITIES, column_for, PlannerError, tasks
-from . import board, card, config
+from . import board, card, config, writing
 from .card import fit_to_leave
 from .. import outsiders
 from ..base import now, STORE
@@ -30,13 +30,14 @@ REMOTE_EVERY = 60000    # another machine's tasks
 FAILED_FOR = 86400000   # how long `planner status` tells of a delegation that could not be added
 TRIES = 5               # a write the server refuses (not one it couldn't get) is given up after this
 FIELDS = ("title", "description", "priority")
+SOON = 60000            # GitHub itself moves a card some seconds after a pull request opened or was merged: waited for, not doubled
 PHASES = {"queued": "working", "running": "working", "ready": "review", "done": "done"}
 
 
 def read_state():
     d = read_list(STATE)
     d = d if isinstance(d, dict) else {}
-    for k, v in (("issues", {}), ("outbox", []), ("health", {}), ("marks", {}), ("projects", {}), ("rows", {}), ("goals", {}), ("agents", {}), ("lost", {}), ("kept", {}), ("n", 0)):
+    for k, v in (("issues", {}), ("outbox", []), ("health", {}), ("marks", {}), ("projects", {}), ("rows", {}), ("goals", {}), ("agents", {}), ("lost", {}), ("kept", {}), ("places", {}), ("n", 0)):
         d.setdefault(k, v)
     return d
 
@@ -115,6 +116,7 @@ class Link:
         make = config.SERVICES.get(service)
         self.can = make.can if make else ABILITIES  # no adapter here: nothing of what waits is left out
         self.writes = make.writes if make else True
+        self.code_host = bool(make) and make.code_host
         self.lost = set()  # projects whose board answered 404 this pass
         self.why = {}  # project -> why, in the planner's own words, where it can tell
 
@@ -145,7 +147,9 @@ def run_service(l):
         look(l, infos, marks)
         note(l, infos)
         board.settle(l, PHASES)
+        writing.settle(l, infos)
         flush(l, infos)
+        writing.settle(l, infos)  # what the look right before a write found
         health(l, None)
         goals(l, infos, marks)  # last: only the Plan window reads them, and nothing waits for them
     except PlannerError as e:
@@ -231,7 +235,7 @@ def read_rows(l):
 
 
 def enqueue(l, key, entry, op, **more):
-    if not l.writes or op == "comment" and "comments" not in l.can:
+    if writing.never(l, entry["project"]) or op == "comment" and "comments" not in l.can:
         return
     l.st["n"] += 1
     l.st["outbox"].append({"n": l.st["n"], "issue": key, "op": op, "service": l.service, "project": entry["project"],
@@ -250,9 +254,14 @@ def record(l):
         if i not in l.rows:
             continue
         machine, folder, seen = l.machine(m), m["folder"], set()
+        if l.code_host and writing.never(l, m["project"]):
+            writing.forget(l, m["project"])
         for row in l.rows[i]:
             p = row.get("planner") or {}
             if p.get("service") != l.service:
+                continue
+            if row["state"] == "canceled":
+                cancel(l, m, row)
                 continue
             if p.get("pending"):
                 key = f"{l.service}:new:{machine}:{row['ref']}"
@@ -264,6 +273,7 @@ def record(l):
                 continue
             key = f"{l.service}:{p['issue']}"
             seen.add(key)
+            drop(l, f"{key}:canceled")  # the card has a task again
             entry = l.st["issues"].setdefault(key, new_entry(l, m, row, p))
             entry.update(ref=row["ref"], folder=folder, machine=machine)
             push_goal(l, key, entry, row)
@@ -277,6 +287,18 @@ def record(l):
                 drop(l, key)
         l.st["outbox"] = [o for o in l.st["outbox"] if not (o["op"] == "create" and l.mine(o["issue"])
                           and (o["machine"], o["folder"]) == (machine, folder) and o["issue"] not in seen)]
+
+
+def cancel(l, m, row):
+    """A task taken off its list before it was done: its card is closed as not planned, unless it says hands off."""
+    p, machine = row["planner"], l.machine(m)
+    key = f"{l.service}:{p['issue']}"
+    if l.code_host and not (l.st["issues"].get(key) or {}).get("off") and not any(o["issue"] == f"{key}:canceled" for o in l.st["outbox"]):
+        enqueue(l, f"{key}:canceled", {"project": m["project"], "folder": m["folder"], "machine": machine, "ref": row["ref"]}, "cancel", card=p["issue"])
+    try:
+        tasks.change(machine, m["folder"], row["ref"], {"closed": p["issue"]})
+    except PlannerError as e:
+        l.error(row["ref"], e)  # seen again at the next pass: a card already closed is left as it is
 
 
 def new_entry(l, m, row, p):
@@ -298,22 +320,26 @@ def words(row, phase, was):
 
 def push(l, key, entry, row):
     phase = PHASES.get(row.get("state"))
-    if not l.writes:  # nothing is sent, and nothing is written down as if it had been
+    if writing.never(l, entry["project"]):  # nothing is sent, and nothing is written down as if it had been
         if phase != "done":
             entry["closed"] = False
+        if l.writes:  # once the person lets it write, what is at work is said; what was finished by then stays as it is
+            entry["phase"] = "done" if phase == "done" else None
         return
     if row.get("state") in ("todo", "scheduled"):
         entry["phase"] = None  # unstarted again: its next start moves the card
     # its agent's own turn after Ready is no send-back; done always goes
     if not phase or phase == entry["phase"] or entry.get("off") or (phase == "working" and row.get("auto_back")):
         return
-    if phase != "done" and board.closed_outside(l, entry, row, phase):
+    if phase != "done" and (board.closed_outside(l, entry, row, phase) or board.held_closed(l, entry, phase)):
         return
     board.clear_request(l, entry)  # the task moved on
     text, was = words(row, phase, entry["phase"]), entry["phase"]
     entry.update(phase=phase, closed=False)
+    # the person's yes to opening a closed card still waits to be sent: it goes with the latest column
+    opens, again = (phase != "done" and any(o["issue"] == key and o.get(k) for o in l.st["outbox"]) for k in ("reopen", "again"))
     drop(l, key, "move", "return")  # only the latest column matters; comments all go
-    enqueue(l, key, entry, "move", phase=phase)
+    enqueue(l, key, entry, "move", phase=phase, **({"reopen": True} if opens else {}), **({"again": True} if l.code_host and (was == "done" or again) else {}))
     if text:
         enqueue(l, key, entry, "comment", text=text)
 
@@ -543,33 +569,39 @@ def session(c, service):
 
 def renamed(service, key, was, info, removed=False):
     """A project just linked (info) or taken out. was: the name it was linked by, when it is the same one under a new name: its
-    tasks and what is known of them go with it. What could not be changed, in words."""
+    tasks, what waits to be sent and what is known of them go with it. What could not be changed, in words. Called under the
+    pass's lock, with the settings' change: a pass between the two would throw away what waits under the old name."""
     said = []
-    with pass_lock(True):
-        st = read_state()
-        names = [x.lower() for x in (was, key if removed else None) if x]
-        kept = st["kept"].get(service) or {}
-        for x in [*names, *([info["key"].lower()] if info else [])]:
-            (kept.get("lost") or {}).pop(x, None)  # it was just read
-        for x in names:
-            (kept.get("repos") or {}).pop(x, None)  # what had this name before doesn't count when it is linked again
-        if removed:
-            st["projects"].pop(f"{service}:{key}", None)
-        if info:
-            st["projects"][f"{service}:{info['key']}"] = {**info, "at": 0}  # read again at the next pass
-        if was:
-            st["projects"].pop(f"{service}:{was}", None)
-            for key, e in st["issues"].items():
-                if not key.startswith(f"{service}:") or e["project"] != was:
-                    continue
-                e["project"] = info["key"]
-                url = config.SERVICES[service].pages("").url(info, {"seq": e["key"].lstrip("#")})
-                try:
-                    tasks.change(e["machine"], e["folder"], e["ref"], {"link": {"project": info["key"], "url": url}, "readdressed": True})
-                except PlannerError as why:
-                    said.append(f"{e['ref']} still shows the old address: {why}")
-            said.insert(0, f"It was linked as {was}: its tasks have the new address.")
-        save_state(st)
+    st = read_state()
+    names = [x.lower() for x in (was, key if removed else None) if x]
+    kept = st["kept"].get(service) or {}
+    for x in [*names, *([info["key"].lower()] if info else [])]:
+        (kept.get("lost") or {}).pop(x, None)  # it was just read
+    for x in names:
+        (kept.get("repos") or {}).pop(x, None)  # what had this name before doesn't count when it is linked again
+    if removed:
+        for part in ("projects", "places"):
+            st[part].pop(f"{service}:{key}", None)
+    if info:
+        st["projects"][f"{service}:{info['key']}"] = {**info, "at": 0}  # read again at the next pass
+    if was:
+        st["projects"].pop(f"{service}:{was}", None)
+        if f"{service}:{was}" in st["places"]:
+            st["places"][f"{service}:{info['key']}"] = st["places"].pop(f"{service}:{was}")
+        for o in st["outbox"]:
+            if (o["service"], o["project"]) == (service, was):
+                o["project"] = info["key"]  # what waits goes on waiting, under the new name
+        for key, e in st["issues"].items():
+            if not key.startswith(f"{service}:") or e["project"] != was:
+                continue
+            e["project"] = info["key"]
+            url = config.SERVICES[service].pages("").url(info, {"seq": e["key"].lstrip("#")})
+            try:
+                tasks.change(e["machine"], e["folder"], e["ref"], {"link": {"project": info["key"], "url": url}, "readdressed": True})
+            except PlannerError as why:
+                said.append(f"{e['ref']} still shows the old address: {why}")
+        said.insert(0, f"It was linked as {was}: its tasks have the new address.")
+    save_state(st)
     return said
 
 
@@ -719,7 +751,7 @@ def observe(l, info, key, entry, item):
     if entry.pop("off", None):  # the label is off: the card follows its task again, with no words said twice
         entry["column"] = item["column"]
         row = board.row_of(l, entry, fresh=True) or {}
-        phase = PHASES.get(board.state_of(row)) if l.writes else None
+        phase = PHASES.get(board.state_of(row)) if not writing.never(l, entry["project"]) else None
         entry["phase"] = phase
         if phase:
             enqueue(l, key, entry, "move", phase=phase)
@@ -730,6 +762,10 @@ def observe(l, info, key, entry, item):
     if entry["column"] is not None and item["column"] != entry["column"]:
         if item["column"] not in ours:
             board.moved(l, info, key, entry, item, entry["column"], PHASES)
+    if l.code_host:
+        entry["seen_at"] = now()
+        if not board.shut(info, item["column"]):
+            board.opened(entry)
     was, fields = entry["snap"], {f: item[f] for f in FIELDS}
     changed = [f for f in FIELDS if was and was[f] != fields[f]]
     if changed:
@@ -754,7 +790,7 @@ def observe(l, info, key, entry, item):
                 data["note"] = said  # its brief was written here: never replaced by the issue's redacted copy
         tasks.change(machine, folder, ref, {**data, "started_note": said})
     entry["column"], entry["snap"] = item["column"], fields
-    done = entry["phase"] == "done" if l.writes else (board.row_of(l, entry) or {}).get("state") == "done"
+    done = entry["phase"] == "done" if not writing.never(l, entry["project"]) else (board.row_of(l, entry) or {}).get("state") == "done"
     entry["closed"] = done and not entry.get("request") and not any(o["issue"] == key for o in l.st["outbox"])
 
 
@@ -775,10 +811,18 @@ def flush(l, infos):
         if not info or op["project"] in l.lost:
             continue
         try:
-            send(l, info, op)
+            if l.code_host:  # as it is right now: who reads it, and whether this sign-in may write
+                if writing.never(l, op["project"]) or board_lost(l, op["project"]) or writing.stopped(l, op["project"]):
+                    continue
+                info = infos[op["project"]] = l.st["projects"][f"{l.service}:{op['project']}"]
+            if send(l, info, op) == "wait":
+                continue
         except PlannerError as e:
             if e.kind == "missing" and board_lost(l, op["project"]):
                 continue  # it waits, and this was no try
+            if e.kind == "denied":
+                l.st["projects"][f"{l.service}:{op['project']}"].update(may_write=False, why_not=str(e))
+                continue  # the same: what is missing is a right
             op["tries"] += 1
             op["error"] = str(e)
             if e.kind in ("offline", "auth"):
@@ -798,9 +842,15 @@ def flush(l, infos):
 
 
 def send(l, info, op):
+    """"wait": not now, and it was no try."""
     key = op["issue"]
     if op["op"] == "create":
         return create(l, info, op)
+    if op["op"] == "cancel":  # its task is gone: only the card itself says whether there is anything left to close
+        item = l.client.fetch(op["card"])
+        if not hands_off(l, info, op["project"], item) and not board.shut(info, item["column"]):
+            l.client.move(op["card"], column_for(info, "canceled"))
+        return
     entry = l.st["issues"].get(key)
     if not entry or entry.get("off"):
         return
@@ -827,10 +877,28 @@ def send(l, info, op):
         column = column_for(info, op["phase"], m.get("review_column"))
         if column is None:
             raise PlannerError(f"{op['project']} has no column for {op['phase']}.", "refused")
+    if l.code_host and column != entry["column"]:
+        if board.shut(info, entry["column"]) and not op.get("reopen"):
+            if not board.shut(info, column):
+                board.still_closed(l, entry, op)
+            return
+        if op["op"] == "move" and not op.get("reopen") and comes_by_itself(l, entry, column):
+            return "wait"
     if column != entry["column"]:
         entry["column"] = l.client.move(entry["issue"], column)
+        if l.code_host:
+            entry["seen_at"] = now()
+            if not board.shut(info, entry["column"]):
+                board.opened(entry)
         if board.knows_who(l):
             learn_agent(l, entry, column)
+
+
+def comes_by_itself(l, entry, column):
+    """Whether the task's pull request was opened or merged a moment ago, and the code host is about to put the card there."""
+    row = board.row_of(l, entry) or {}
+    pull = board.own_pull(row) != (None, None) and l.client.pull(*board.own_pull(row), entry["issue"])
+    return bool(pull) and pull["column"] == column and now() - pull["at"] < SOON
 
 
 def place_now(l, op):

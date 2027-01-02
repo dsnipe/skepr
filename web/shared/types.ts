@@ -344,7 +344,7 @@ export interface Task {
   /** its card is by an outsider (SF-325): who, and whether the person read it as it is now; it can't start before */
   outsider?: { who: string; read: 'no' | 'changed' | 'yes' }
   /** what the planner board asks of it, waiting for the person (core/waits.js boardSays) */
-  planAsk?: { kind: string; text: string; at?: number }
+  planAsk?: { kind: string; text: string; at?: number; choices?: { id: string; label: string }[] }
   /** SF-71: its pull request's checks sit queued on GitHub: what's queued, and the checks page */
   stuck?: { detail: string; url: string | null; ready: boolean } | null
   /** the Plan screen's (core/plan-view.js): the list's own state where the row's differs (not started, yet Needs you),
@@ -1413,8 +1413,9 @@ export type Action =
   | { type: 'waits' | 'review-more'; task: string }
   /** an open task's Brief tab (SF-292): { shown } is `herdr-task show`'s answer for that task */
   | { type: 'brief'; task: string }
-  /** a board row's card: the person's yes (with what to change, for a send-back) or no (the card goes back) */
-  | { type: 'plan-answer'; task: string; keep?: boolean; note?: string; asked?: number }
+  /** a board row's card: the person's yes (with what to change, for a send-back), no (the card goes back), or the id of
+   *  one of the question's own answers (planAsk.choices) */
+  | { type: 'plan-answer'; task: string; keep?: boolean; answer?: string; note?: string; asked?: number }
   /** what the restart sheet shows for a coordinator (chat: its place id) or a task's agent (ID/Agent): RestartInfo */
   | { type: 'restart-info'; chat: string }
   | { type: 'new-session'; chat: string }

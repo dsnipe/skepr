@@ -395,7 +395,7 @@ export class Model {
         outsider: T.outsiderOf(task), // who wrote its card and whether the person read it, never the text
         // a question it asked (herdr-task ask) and nobody answered yet: the Assistant's chat keeps its line red with its button (SF-72)
         ask: task.ask ? { to: task.ask.to ?? null, want: task.ask.want ?? null, at: task.ask.at ?? null } : null,
-        planAsk: task.planner?.ask && !task.planner.ask.answer ? { kind: task.planner.ask.kind, text: task.planner.ask.text, at: task.planner.ask.at } : null,
+        planAsk: task.planner?.ask && !task.planner.ask.answer ? { kind: task.planner.ask.kind, text: task.planner.ask.text, at: task.planner.ask.at, ...(task.planner.ask.choices?.length ? { choices: task.planner.ask.choices } : {}) } : null,
         // where a ready one really is (core readyIn), for the Tasks summary
         readyIn: T.readyIn(p),
         // the Plan screen (core/plan-view.js): the list's own state (a not-started task can show as Needs you), an add

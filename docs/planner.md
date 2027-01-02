@@ -24,7 +24,8 @@ herdr-task planner check      # reads only: reached, and which column each state
 
 Options of `project add`: `--machine <name>` (the repo is on another machine), `--new-tasks` (tasks added in that
 repo go to the plan too, their title and short text, never the brief; off by default, and only for a place that says it
-is private: [what leaves this computer](#what-leaves-this-computer)), `--review-column "In review"`. `planner project remove <planner> <key>` stops
+is private: [what leaves this computer](#what-leaves-this-computer)), `--review-column "In review"`, and `--board` (what a [person's move](#moving-a-card-asks-for-a-step) does: `requests`, `readonly`, and for GitHub
+`never`). `planner project remove <planner> <key>` stops
 mirroring it. `planner machine <name>` moves the link to another machine (`""`: the hub).
 
 With `--me "<your name in the planner>"` on `planner connect`, a delegation made by anyone else is marked
@@ -62,8 +63,8 @@ link without a name after that is not mirrored, and `planner status` says how to
 
 ## GitHub Issues (unfinished)
 
-**This isn't finished.** Skepr reads a repository's issues and writes nothing to GitHub. Nothing in Skepr offers it yet: only
-these commands turn it on.
+**This isn't finished.** Skepr brings a repository's issues in and sets the status of the ones it has a task for. It writes nothing
+else to GitHub. Nothing in Skepr offers it yet: only these commands turn it on.
 
 ```bash
 gh auth status                # the login it uses is the one gh already has
@@ -74,7 +75,7 @@ herdr-task planner import mira/shop-site --issue 12 --issue 15
 
 A folder is linked to one repository, which need not be the one its code is in. A folder has one plan: one that is linked to
 another planner, or another repository, is refused until that link is removed. Skepr keeps and prints no token: every request goes
-through `gh`, and each one is a GET.
+through `gh`. Linking says what will be written there and who can read it.
 
 - **Issues come in only as you pick them:** with **Bring in issues…** in the Plan, or `--issue`. Each picked one becomes a To do;
   nothing comes in, and nothing starts, by itself. The list has the newest 500 open ones; pull requests are left out. Keys look like `#12`.
@@ -93,20 +94,58 @@ through `gh`, and each one is a GET.
   | closed as not planned, or as a duplicate | Canceled |
   | a category Skepr doesn't know | no move is read |
 
-- **A status changed there** asks for a step here, as a question: GitHub's list doesn't say who changed it, and Skepr uses your own account,
-  so a start waits for your yes too ("Start it from the planner?"). An issue closed before the work here is ready, in any way, asks whether to cancel the task. Keep leaves the issue where it is. A title or text changed
-  there reaches a task not started, as [below](#who-owns-what).
+- **Its status follows its task,** and a status changed there by hand is a question here: [the next part](#what-happens-at-each-step). A
+  title or text changed there reaches a task not started, as [below](#who-owns-what).
 - **What is missing is said:** no issue statuses in the repository, an archived one, issues turned off, a repository this login can't
   read, `gh` missing or not signed in. Tasks already here stay.
 - **A new address is shown, not followed.** A renamed repository stops being read, and the footer says its new name; `planner project
-  add github <new name>` follows it and keeps the links. An issue moved to another repository, or deleted, is a note on its task with
+  add github <new name>` follows it and keeps the links and the writes that wait. An issue moved to another repository, or deleted, is a note on its task with
   the new address. That one is noticed within an hour, or at `planner sync`.
 - **GitHub away:** the footer says since when. Nothing is lost.
 - **The hourly limit.** The list is asked for once a minute at most, never each card, with the mark of the answer before it; an
   unchanged answer costs nothing of the limit. Measured on the tests' fake GitHub: an hour with no change, three linked issues, is 70
   requests and 0 of them are charged. A change costs one list. A repository that can't be read is asked about every 5 minutes. At the limit Skepr asks nothing until it is over, and says so.
 
-Not there yet: Add to plan, moving or commenting on an issue, `--new-tasks`, goals, GitHub Projects, servers other than github.com.
+### What happens at each step
+
+Skepr reads the issue right before it writes, and writes only when GitHub says something else. The one thing it ever sends is the
+status.
+
+| What happened | On GitHub | In Skepr |
+|---|---|---|
+| The task is queued or at work | Skepr sets In progress | |
+| Ready, its pull request open | GitHub sets In review itself, when the pull request says it closes the issue | sees it, writes nothing |
+| The pull request opened before Ready | In review already | no question, nothing written |
+| Ready, with no pull request or one that doesn't close the issue | Skepr sets In review | |
+| Its pull request is made a draft, or closed unmerged | GitHub sets In progress | a Ready task's issue is put back to In review |
+| Sent back | Skepr sets In progress | |
+| Merged, by Accept or with the button on GitHub | GitHub closes it: Done | no question, nothing written |
+| Accepted, and GitHub doesn't close it (another branch, closing turned off, no "Closes") | Skepr sets Done after a minute | |
+| Closed by hand or by another pull request while the task isn't finished | stays closed | the work goes on, and the task asks: **Keep working** (for a Ready task **Accept**), **Open the issue again**, or **Cancel task** |
+| Opened again after the task was Done | stays open | asks whether to **reopen** the task; Keep done leaves the issue open |
+| You reopen the task here | stays closed | asks whether to **open the issue too** |
+| Moved to another column by hand | stays there while asked | a [step](#moving-a-card-asks-for-a-step), or "Put it back?": **Put it back** or **Leave it there** |
+| A task that was started is canceled or deleted | Skepr closes it as Not planned | a To do that never started just leaves, its issue stays open |
+
+- **A closed issue is never opened without your answer.** Keep working leaves it closed, and Skepr writes nothing more to it, until
+  somebody opens it again.
+- **Every move by hand is asked about,** a start too: GitHub's list doesn't say who moved an issue, and Skepr uses your own account. Only
+  what GitHub does with the task's own pull request is no question. For an issue in another repository than its pull request,
+  GitHub sets no In review: Skepr does.
+- **Who closed it** is said in the question (by pull request #7, by sam-k, by lee (an outsider)). While GitHub can't say, nothing is asked.
+- **Who can read the repository** is looked at before every write and whenever the project is read. It became public, or GitHub no longer says:
+  writing stops, what waits is kept in order, and one of its tasks asks: **Go on writing** or **Never write there**. Private
+  again, and it goes on by itself. A repository that was public when you linked it is written to.
+- **Never write:** `--board never` on `planner project add github …`. Nothing is sent, whatever happens; moves and closings are still
+  questions where your answer changes the task. `--board requests` turns writing on. `--board readonly` is less: there Skepr still writes, and moves every
+  move back.
+- **No right to write** is named: changing a status takes the repository's Triage role or higher. What waits is kept, and goes out once the right is there.
+- **A broken connection** doubles nothing: the issue is read again before the write is repeated, and the others wait behind it in order.
+- **A folder linked before Skepr could write** stays as it was, only read. Only `--board requests` turns writing on, and `planner status` shows that command.
+
+### Not there yet
+
+Add to plan, commenting on an issue, `--new-tasks`, goals, GitHub Projects, servers other than github.com.
 
 ## What moves
 
@@ -171,6 +210,7 @@ Every way a task's words could leave:
 | Comments at Ready and Done: the summary and the pull request's link | sent, redacted | never |
 | The answer to a card somebody handed to Skepr there ("Queued as SF-41") | fixed words with the task's id | the same |
 | Other comments (moved back, waiting for your yes) | fixed words | never |
+| The status of a linked issue on GitHub | the status, no words | the same; asked once more when a repository becomes public |
 | A task renamed or its brief edited here | never: the planner owns the card's words | never |
 | A question an agent asks you | never | never |
 
@@ -197,12 +237,14 @@ The column is Skepr's to set. A person's move on the board is read as a request,
 
 - While a yes is waited for, the card stays where it was put, with the comment "Waiting for confirmation in
   Skepr". Keep moves it back. Only the yes in Skepr (the card under the task in Waits on you, window or web,
-  or `herdr-task plan SF-41 --confirm` / `--keep`) changes anything: a misclick or a phone changes nothing by itself.
+  or `herdr-task plan SF-41 --confirm` / `--keep`; a question with more answers takes `--answer <one of them>`, and names them when it
+  gets none) changes anything: a misclick or a phone changes nothing by itself.
   A button answers only the question it showed: if the card was moved again meanwhile, nothing happens and the new
   question is said.
 - A **reopen** asked by dragging the card to backlog or to do puts the task in To do; otherwise it goes back to work.
 - **Cancel** ends the task's agents and takes the task off the list; its worktree and branch stay on disk. **Stop**
   ends the agents and returns the task to To do, its worktree kept for the next start.
+- On GitHub some moves are [asked about in other words](#what-happens-at-each-step), and none gets a comment.
 - Only the column the card is in at the next look counts, however often it moved. A move made while the link's own
   move still waits wins over it. A task that changes state in Skepr drops what the board asked once it no longer fits.
 - **Who moved it** is read from the issue's history. The agent member's own moves are never requests (moved back
@@ -377,7 +419,7 @@ doesn't run the link, `.planner-places.json` keeps what it was told of who can r
 An adapter is a `Planner` subclass (`planner/__init__.py` has the plain dicts it speaks), listed in `config.SERVICES`.
 It must read a project's columns, its change marks and its cards (`project`, `marks`, `fetch`, `find`, `find_created`,
 `issues`, `changed`), create and move a card, and give a card's and a board's address. Errors are `PlannerError` with
-a kind: `offline`, `auth`, `missing` or `refused`. Answer `missing` for "not found" from any call, `project` included:
+a kind: `offline`, `auth`, `missing`, `denied` (this sign-in lacks the right: the write waits) or `refused`. Answer `missing` for "not found" from any call, `project` included:
 the link tells a lost board from a deleted card by it, so never turn one into an empty list. `plain=True` says the words are whole
 as they are; `gone` carries a card's new address, or says it was deleted.
 
@@ -403,6 +445,10 @@ Everything else it declares, and the link asks before it uses it. itsaplan has a
 | `visibility` | who can read a place: `"public"`, `"private"`, or `"unknown"` when each one differs; `project` then answers `visibility`, and `account` when it knows whom it posts as | unknown, which counts as public |
 | `writers` | who can write its cards: `"members"`, or `"unknown"` when each card says so | unknown: a card that doesn't say is an outsider's unless the place is private |
 | `"one_list"` | `cards(project, only)`: a project's cards, each whole, in one request (`only`: the linked ones, when nothing else is wanted) | one request per linked card |
+| `code_host = True` | its projects are repositories, its cards close and move with pull requests. It is written to only once the person said so, who can read it is looked at before each write, and a closed card is never opened without a yes. It answers `closed_by` (who closed a card) and `pull` (what a pull request does to one by itself) | a card goes wherever its task is |
+| `makes = False` | it changes cards that are there and makes none: no Add to plan, no `--new-tasks` | it makes them |
+| `label` | what people call it ("GitHub") | its name |
+| `may_write`, `why_not` in `project` | this sign-in can't change a card there, and why, in one sentence | it can |
 | `writes = False` | it is only read: no write is ever queued for it, and commands that would write refuse | its cards are moved and made |
 | `picked_only = True` | issues come in only as the person picks them; the Plan has "Bring in issues…" | `import` brings in all |
 | `unfinished = True` | no help, list or message offers it; `connect` and `project add` take its name | it is offered |

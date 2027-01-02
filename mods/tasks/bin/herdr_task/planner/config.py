@@ -5,7 +5,10 @@ secrets, which live only in the macOS Keychain.
               "itsaplan": {"url": "https://host"},
               "named": true,                       every link names its planner: none is filled in again
               "projects": [{"service": "itsaplan", "project": "MKT", "folder": "~/dev/shop", "machine": "",
-                            "new_tasks": false, "review_column": "In review", "board": ""}]}     board: "" (a move is a request) or "readonly"
+                            "new_tasks": false, "review_column": "In review", "board": ""}]}     board: "" (a move is a request), "readonly" or "never"
+
+A link to a code host is written to only once the person said so: its board then says "requests", with "told": {"at": when,
+"as": who could read it then}. One without that word is read as "never".
 
 No planner is chosen by default. Links saved without a "service" (before there was a choice) get "itsaplan" written
 into them once (name_links, which sets "named"); a link without one after that names none and is not mirrored. An
@@ -32,9 +35,17 @@ def load(d=None):
     projects = [p for p in c.get("projects") or [] if isinstance(p, dict) and p.get("project") and p.get("folder")]
     if not c.get("named"):  # a copy pushed here by a machine not updated yet can't be written: read as it will be
         projects = [p if p.get("service") else {**p, "service": BEFORE_NAMES} for p in projects]
-    full = [{"machine": "", "new_tasks": False, "review_column": "", "board": "", **p} for p in projects]
+    full = [board_of({"machine": "", "new_tasks": False, "review_column": "", "board": "", **p}) for p in projects]
     return {**c, "projects": [p for p in full if p.get("service")], "unnamed": [p for p in full if not p.get("service")],
             "here": d.get("here") or "", "pushed": bool(d.get("pushed_from"))}
+
+
+def board_of(p):
+    """A link's board as the rules read it. A code host's was linked when Skepr only read it, whatever board it was given
+    then, unless the person said since that it may write ("told")."""
+    if is_code_host(p.get("service")) and not p.get("told") and p["board"] != "never":
+        return {**p, "board": "never", "untold": True}
+    return {**p, "board": "" if p["board"] == "requests" else p["board"]}
 
 
 def name_in(c):
@@ -110,14 +121,30 @@ def names():
     return ", ".join(k for k, make in SERVICES.items() if not make.unfinished)
 
 
-def reads_only(service):
+def reads_only(m):
+    """Whether nothing is written to what a link is to: its planner is only read, or the person said never."""
+    make = SERVICES.get(m["service"])
+    return bool(make) and not make.writes or m.get("board") == "never"
+
+
+def makes(service):
+    """Whether Skepr can make a card there."""
     make = SERVICES.get(service)
-    return bool(make) and not make.writes
+    return not make or make.writes and make.makes
+
+
+def is_code_host(service):
+    make = SERVICES.get(service)
+    return bool(make) and make.code_host
+
+
+def label(service):
+    return (SERVICES[service].label if service in SERVICES else "") or service
 
 
 def same_project(service, a, b):
     """Whether two keys name one project: GitHub's don't care about capital letters."""
-    return a == b or reads_only(service) and a.lower() == b.lower()
+    return a == b or is_code_host(service) and a.lower() == b.lower()
 
 
 def open_planner(service, c) -> Planner:

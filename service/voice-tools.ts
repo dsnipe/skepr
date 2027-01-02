@@ -776,7 +776,11 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       case "resume": ask = `Start ${n}'s agent again where it left off?`; body = { type: "task-resume", chat }; said = `${spoken(t.id)}'s agent is starting again.`; break;
       case "done": ask = `Mark ${n} done without merging anything?`; body = { type: "close", chat }; said = `${spoken(t.id)} is done.`; break;
       case "reopen": ask = `Reopen ${n}?`; body = { type: "reopen", chat }; said = `${spoken(t.id)} is open again.`; break;
-      case "delete": ask = `Delete ${n}: its agent, branch and chat? This can't be undone.`; body = { type: "delete", chat }; said = `Deleted ${spoken(t.id)}.`; break;
+      case "delete": {
+        // a started task's issue on GitHub is closed with it (SF-327), and the person hears so before they say yes
+        const started = !["todo", "scheduled", "done"].includes(t.status), closes = started && t.planIssue?.url.startsWith("https://github.com/");
+        ask = `Delete ${n}: its agent, branch and chat?${closes ? ` Its issue ${t.planIssue!.key} on GitHub is then closed as Not planned, if Skepr sets its status.` : ""} This can't be undone.`; body = { type: "delete", chat }; said = `Deleted ${spoken(t.id)}.`; break;
+      }
       case "pin": case "unpin": ask = `${action === "pin" ? "Pin" : "Unpin"} ${n}?`; body = { type: "pin", chat, on: action === "pin" }; said = `${action === "pin" ? "Pinned" : "Unpinned"} ${spoken(t.id)}.`; break;
     }
   } else if (SPACE.includes(action)) {

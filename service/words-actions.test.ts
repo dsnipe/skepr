@@ -49,8 +49,9 @@ test("a board card's answer is herdr-task plan --confirm or --keep on the task's
   expect(await run("plan-answer")).toEqual({ ok: true });
   expect(await run("plan-answer", { keep: true, asked: 1765 })).toEqual({ ok: true });
   expect(await run("plan-answer", { note: " Round the totals " })).toEqual({ ok: true });
+  expect(await run("plan-answer", { answer: "open", asked: 1765 })).toEqual({ ok: true });
   expect(calls()).toEqual(["--on m1 plan SF-7 --confirm --folder /f --json", "--on m1 plan SF-7 --keep --asked=1765 --folder /f --json",
-    "--on m1 plan SF-7 --confirm --note=Round the totals --folder /f --json"]);
+    "--on m1 plan SF-7 --confirm --note=Round the totals --folder /f --json", "--on m1 plan SF-7 --answer=open --asked=1765 --folder /f --json"]);
   writeFileSync(join(dir, "no"), "");
   expect(await run("plan-answer")).toEqual({ ok: false, error: "herdr-task: SF-7 has nothing to add" });
 });

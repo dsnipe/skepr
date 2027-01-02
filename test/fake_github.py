@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """A fake gh in front of a fake GitHub, for the GitHub planner's tests: run as HERDR_TASK_GH, it answers `gh api -i` the
 way gh 2.98 and GitHub's REST do. Its GitHub is the JSON file $FAKE_GITHUB (Board writes it). Every call is logged with
-what it cost of the hourly limit: a 304 costs nothing. Anything but a GET is answered and logged as a write, which no
-test allows. No network, no token."""
+what it cost of the hourly limit: a 304 costs nothing. It knows three ways in: a GET, the two GraphQL questions, and a PATCH of
+an issue's status, logged as a "write". It does what the try on real repositories saw GitHub do (docs/planner.md): a status
+closes or opens its issue, and a pull request that closes an issue moves it. No network, no token."""
 import hashlib
 import json
 import os
@@ -11,7 +12,9 @@ import time
 from urllib.parse import parse_qs
 
 API = "https://api.github.com"
-START = {"me": "mira", "down": False, "signed_out": False, "remaining": 5000, "limit_until": 0, "slow": 0, "moved": {}, "gone": [], "can": {}, "repos": {}, "log": []}
+START = {"me": "mira", "down": False, "signed_out": False, "remaining": 5000, "limit_until": 0, "slow": 0, "moved": {}, "gone": [], "can": {}, "repos": {}, "log": [],
+         "cut": 0, "cut_before": 0, "graphql_down": False}  # cut: that many writes are done and their answer is lost; cut_before: they never arrive
+STATUSES = {"Backlog": "backlog", "Todo": "planned", "In progress": "started", "In review": "started", "Done": "completed", "Not planned": "not_planned"}
 
 
 def clock():
@@ -22,8 +25,80 @@ def iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
+def put_status(i, name):
+    """A status as GitHub sets it: Done and Not planned close the issue, any other one opens it."""
+    was = i["state"]
+    i["status"] = [name, STATUSES[name]]
+    if name in ("Done", "Not planned"):
+        i.update(state="closed", state_reason="completed" if name == "Done" else "not_planned")
+    else:
+        i.update(state="open", state_reason="reopened" if was == "closed" else i["state_reason"])
+
+
+def newest(d):
+    return max([i["updated_at"] for r in d["repos"].values() for i in r["issues"].values()] or [iso(0)])
+
+
+def after(stamp, seconds):
+    import calendar
+    return iso(calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")) + seconds)
+
+
 class Board:
     """What people do on GitHub, for a test."""
+    later = 0  # seconds the test's clock is ahead
+
+    def close(self, repo, number, name="Done", by="mira", closer=None):
+        """Closed by hand, or (closer: "owner/repo#7") by a pull request."""
+        d = self.load()
+        i = d["repos"][repo]["issues"][str(number)]
+        put_status(i, name)
+        i.update(closer=closer, actor=by, updated_at=after(newest(d), 1))
+        self.save(d)
+
+    def reopen(self, repo, number):
+        self.put(repo, number, "Backlog")
+
+    def put(self, repo, number, name):
+        """A card dragged by hand."""
+        d = self.load()
+        i = d["repos"][repo]["issues"][str(number)]
+        put_status(i, name)
+        i["updated_at"] = after(newest(d), 1)
+        self.save(d)
+
+    def status(self, repo, number):
+        i = self.load()["repos"][repo]["issues"][str(number)]
+        return (i["status"] or ["none"])[0]
+
+    def pull(self, repo, closes=(), number=None, event="opened", lag=False, branch="", fork=False):
+        """A pull request opened, or what happens to one: opened, draft, ready, closed, reopened, merged. GitHub moves the issues
+        it closes: In review and In progress only in its own repository, Done anywhere. lag: not yet. branch: its own, in a
+        fork with `fork`. Its address."""
+        d = self.load()
+        pulls = d["repos"][repo].setdefault("pulls", {})
+        if number is None:
+            number = 100 + len(pulls)
+            pulls[str(number)] = {"closes": list(closes), "events": [], "branch": branch, "fork": fork}
+        p = pulls[str(number)]
+        at = max(time.time() + self.later, p.get("t", 0) + 1)
+        p.update(t=at, state={"closed": "CLOSED", "merged": "MERGED"}.get(event, "OPEN"), draft=event == "draft")
+        p["events"].append([event, iso(at)])
+        for x in p["closes"]:
+            at_repo, _, n = x.partition("#")
+            i = d["repos"][at_repo]["issues"][n]
+            if lag or event != "merged" and (at_repo != repo or i["state"] == "closed"):
+                continue
+            put_status(i, "Done" if event == "merged" else "In progress" if event in ("draft", "closed") else "In review")
+            i["updated_at"] = after(newest(d), 1)
+            if event == "merged":
+                i.update(closer=f"{repo}#{number}", actor=d["me"])
+        self.save(d)
+        return f"https://github.com/{repo}/pull/{number}"
+
+    def writes(self, since=0):
+        """Every write that reached GitHub: (issue number, status asked for)."""
+        return [(int(c["path"].rsplit("/", 1)[1]), c["write"]) for c in self.calls(since) if c.get("write")]
 
     def __init__(self, path):
         self.path, self.tick = path, time.time() - 86400
@@ -58,6 +133,8 @@ class Board:
         """A new issue, or a change of one. status: (name, category), None for none."""
         d, self.tick = self.load(), self.tick + 60
         issues = d["repos"][repo]["issues"]
+        while iso(self.tick) <= newest(d):
+            self.tick += 60
         number = number or max([int(n) for n in issues] or [0]) + 1
         had = issues.get(str(number)) or {"number": number, "title": "Issue", "body": "", "user": "mira", "state": "open", "state_reason": None,
                                           "status": None, "labels": [], "created_at": iso(self.tick)}
@@ -96,6 +173,60 @@ def shown(repo, i):
     return out
 
 
+def may_triage(repo):
+    return bool(repo["push"] or repo.get("triage"))
+
+
+def graphql(d, fields):
+    """The three questions Skepr asks, by what is in them."""
+    q = fields["query"]
+    assert q.startswith("query("), q  # a mutation would be a write
+    repo = next((r for r in d["repos"].values() if r["full_name"].lower() == f"{fields['owner']}/{fields['name']}".lower() and not r.get("hidden")), None)
+    if not repo:
+        return {"data": {"repository": None}, "errors": [{"type": "NOT_FOUND"}]}
+    if "pullRequest(number" in q:
+        p = (repo.get("pulls") or {}).get(fields["number"])
+        return {"data": {"repository": {"pullRequest": p and {
+            "state": p["state"], "isDraft": p["draft"], "createdAt": p["events"][0][1], "mergedAt": p["events"][-1][1] if p["state"] == "MERGED" else None,
+            "closingIssuesReferences": {"nodes": [{"number": int(x.split("#")[1]), "repository": {"nameWithOwner": x.split("#")[0]}} for x in p["closes"]]},
+            "timelineItems": {"nodes": [{"createdAt": p["events"][-1][1]}] if len(p["events"]) > 1 and p["state"] != "MERGED" else []}}}}}
+    def facts(name, number):
+        p = (d["repos"].get(name) or {}).get("pulls", {}).get(str(number)) or {}
+        return {"number": int(number), "url": f"https://github.com/{name}/pull/{number}", "state": p.get("state"), "headRefName": p.get("branch") or "", "isCrossRepository": bool(p.get("fork")),
+                "repository": {"nameWithOwner": name}}
+    if "closedByPullRequestsReferences" in q:
+        want = f"{repo['full_name']}#{fields['number']}"
+        return {"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"nodes": [
+            facts(r["full_name"], n) for r in d["repos"].values() for n, p in (r.get("pulls") or {}).items() if want in p["closes"]]}}}}}
+    i = repo["issues"].get(fields["number"])
+    closer, actor = (i or {}).get("closer"), (i or {}).get("actor") or d["me"]
+    node = {"actor": {"__typename": "User", "login": actor}, "closer": None}
+    if closer:
+        pull = facts(*closer.lstrip("@").split("#"))
+        # "@owner/repo#7": the merge's message said "Closes" too, and GitHub names its commit
+        node["closer"] = {"__typename": "Commit", "associatedPullRequests": {"nodes": [pull]}} if closer[0] == "@" else {"__typename": "PullRequest", **pull}
+    return {"data": {"repository": {"issue": i and {"timelineItems": {"nodes": [node] if i["state"] == "closed" else []}}}}}
+
+
+def patch(d, path, fields):
+    """(status, answer) of a change of one issue."""
+    status, body = answer(d, path)
+    if status != 200:
+        return status, body
+    _, owner, name, _, number = path.split("/")
+    repo = next(r for r in d["repos"].values() if r["full_name"].lower() == f"{owner}/{name}".lower())
+    if repo["archived"] or not may_triage(repo):
+        return 403, {"message": "Must have triage rights to Repository."}
+    i = repo["issues"][number]
+    if "status" in fields and fields["status"] not in STATUSES:
+        return 422, {"message": "Validation Failed"}
+    name = fields["status"] if "status" in fields else "Backlog" if fields["state"] == "open" else "Not planned" if fields.get("state_reason") == "not_planned" else "Done"
+    if i["status"] != [name, STATUSES[name]]:
+        put_status(i, name)
+        i.update(updated_at=after(newest(d), 1), closer=None, actor=d["me"])
+    return 200, shown(repo, i)
+
+
 def answer(d, path):
     """(status, body) of a GET."""
     path, _, query = path.partition("?")
@@ -111,8 +242,9 @@ def answer(d, path):
     if not repo or repo.get("hidden"):
         return 404, {"message": "Not Found"}
     if not rest:
-        return 200, {"id": repo["id"], "full_name": repo["full_name"], "private": repo["private"], "visibility": "private" if repo["private"] else "public",
-                     "archived": repo["archived"], "has_issues": repo["has_issues"], "permissions": {"push": repo["push"], "pull": True}}
+        seen = {"private": repo["private"], "visibility": "private" if repo["private"] else "public"} if not repo.get("mute") else {}
+        return 200, {"id": repo["id"], "full_name": repo["full_name"], **seen, "archived": repo["archived"], "has_issues": repo["has_issues"],
+                     "permissions": {"admin": False, "maintain": False, "push": repo["push"], "triage": may_triage(repo), "pull": True}}
     if rest[0] == "collaborators":
         if not repo["push"]:
             return 403, {"message": "Must have push access to view collaborator permission."}
@@ -141,7 +273,7 @@ def main(argv):
     path = os.environ["FAKE_GITHUB"]
     board = Board(path)
     d = board.load()
-    args, headers, method, fields, where = argv[1:], {}, "", False, None
+    args, headers, method, fields, where = argv[1:], {}, "", {}, None
     while args:
         a = args.pop(0)
         if a == "-H":
@@ -152,8 +284,8 @@ def main(argv):
         elif a == "--hostname":
             args.pop(0)
         elif a in ("-f", "-F", "--field", "--raw-field", "--input"):
-            fields = True
-            args.pop(0)
+            k, _, v = args.pop(0).partition("=")
+            fields[k] = v
         elif a != "-i":
             where = a
     method = method or ("POST" if fields else "GET")
@@ -184,14 +316,30 @@ def main(argv):
         board.save(d)
         sys.stderr.write("error connecting to api.github.com\n")
         return 1
-    if method != "GET":
-        return out(403, {"message": "a write"})
     if d["slow"]:
         return out(429, {"message": "You have exceeded a secondary rate limit."}, [f"Retry-After: {d['slow']}"])
     if d["limit_until"] and clock() >= d["limit_until"]:
         d.update(limit_until=0, remaining=5000)
     if d["remaining"] <= 0:
         return out(403, {"message": "API rate limit exceeded"})
+    if (method, where) == ("POST", "graphql"):
+        return out(502) if d["graphql_down"] else out(200, graphql(d, fields))
+    if method == "PATCH":
+        if d["cut_before"]:
+            d["cut_before"] -= 1
+            board.save(d)
+            sys.stderr.write("error connecting to api.github.com\n")
+            return 1
+        row["write"] = fields.get("status") or fields["state"]
+        status, body = patch(d, where, fields)
+        if d["cut"]:
+            d["cut"] -= 1
+            board.save(d)
+            sys.stderr.write("unexpected EOF\n")
+            return 1
+        return out(status, body)
+    if method != "GET":
+        return out(403, {"message": "a write"})
     status, body = answer(d, where)
     if status != 200:
         return out(status, body)

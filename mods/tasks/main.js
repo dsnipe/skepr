@@ -2413,7 +2413,8 @@ export default class Tasks extends View {
         cx.stop_propagation();
         const spec = this.replyBoxes.get(this.openKey)?.spec;
         // none open: a key still held after its card went is heard, and does nothing (giveBack())
-        if (spec?.type === "board" && boardSays(spec.ask).yes) this.mainPress(e, this.openKey, () => this.boardAnswer(this.openKey, spec, cx, "--confirm"));
+        const main = spec?.type === "board" ? this.boardMain(spec.ask) : null;
+        if (main) this.mainPress(e, this.openKey, () => this.boardAnswer(this.openKey, spec, cx, main));
         else this.cards.main.press(e, null, () => {});
         cx.notify();
       }
@@ -2497,7 +2498,13 @@ export default class Tasks extends View {
     if (focus) cx.timer.after(0, (cx) => this.give(cx, spec.ask.kind === "sendback" ? r.box : this.cardFocus, moved));
   }
 
-  // The yes or the no, by herdr-task plan on the task's machine and folder.
+  // What Enter answers a board question with, as herdr-task plan takes it; null: nothing to press.
+  boardMain(ask) {
+    const says = boardSays(ask);
+    return says.buttons ? `--answer=${says.buttons[0].id}` : says.yes ? "--confirm" : null;
+  }
+
+  // The yes, the no or one of the question's own answers, by herdr-task plan on the task's machine and folder.
   boardAnswer(key, spec, cx, how, note = null) {
     const r = this.replyBoxes.get(key);
     if (!r || r.busy) return;
@@ -2532,11 +2539,12 @@ export default class Tasks extends View {
       .when(says.note && Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
       .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
-      .child(h_flex().gap(12).items_center()
-        .when(Boolean(says.yes), (el) => el.child(button("yes", says.yes, "primary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--confirm"))))
+      .child(h_flex().gap(12).items_center().flex_wrap()
+        .children((says.buttons ?? []).map((b, i) => button(b.id, b.label, i ? "secondary" : "primary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, `--answer=${b.id}`))))
+        .when(Boolean(says.yes) && !says.buttons, (el) => el.child(button("yes", says.yes, "primary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--confirm"))))
         .when(says.note, (el) => el.child(button("send", "Send back", "primary", !r || r.busy || !r.box.value().trim(),
           (cx) => this.boardAnswer(key, spec, cx, "--confirm", r.box.value().trim()))))
-        .child(button("no", says.no, "secondary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--keep")))
+        .when(!says.buttons, (el) => el.child(button("no", says.no, "secondary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--keep"))))
         .when(Boolean(spec.terminal), (el) => el.child(button("chat", "Open chat", "secondary", false, () => this.toWorker(spec.terminal)))));
   }
 
