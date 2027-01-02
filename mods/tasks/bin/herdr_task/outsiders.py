@@ -24,7 +24,8 @@ WAITING = ("todo", "scheduled", "queued")
 HIDDEN = [re.compile(x, re.S) for x in (r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)")]
 # And link definitions and footnotes. Markdown's own rules for them are many, so none is followed: wherever in a line one seems
 # to start, all from there to the paragraph's end is marked. A mark too many does no harm, and every word is shown in any case
-DEFINED = re.compile(r"\[(\^?)(?:\\.|[^\[\]\\]){1,999}\]:", re.S)
+BRACKETS = re.compile(r"\\.|\[\^?|\]:?", re.S)  # what is escaped, and a label's ends: read once from the start, whatever the card holds
+LABEL_MAX = 1_001    # a label with its brackets
 BLANK_LINE = re.compile(r"\n(?: {0,3}>)*[ \t]*(?=\n|\Z)")
 GOES_ON = re.compile(r"(?:\n[ \t>]*(?=\n))*\n(?=[ \t>]*(?:\t|  ))[ \t>]*[^\s>]")  # a footnote's next paragraph, set in
 COMPARED = 200_000  # lines of one version times lines of the other: more are shown as all gone and all new
@@ -88,19 +89,24 @@ def spelled(text):
 
 def defined(text):
     """[(start, end)] of the paragraphs that hold a link definition or a footnote, from it on."""
-    out, end = [], 0
-    for m in DEFINED.finditer(text):
-        if m.start() < end:
+    out, end, label = [], 0, None
+    for m in BRACKETS.finditer(text):
+        if m.group()[0] == "[":
+            label = m
+        if m.group()[0] != "]":
+            continue
+        opened, label = label, None
+        if m.group() != "]:" or not opened or opened.start() < end or m.start() - opened.start() > LABEL_MAX:
             continue
         at = m.end()
         while True:
             blank = BLANK_LINE.search(text, at)
             end = blank.start() if blank else len(text)
-            more = GOES_ON.match(text, end) if m.group(1) and blank else None
+            more = GOES_ON.match(text, end) if opened.group() == "[^" and blank else None
             if not more:
                 break
             at = more.end()
-        out.append((m.start(), end))
+        out.append((opened.start(), end))
     return out
 
 
