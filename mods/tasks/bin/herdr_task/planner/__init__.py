@@ -169,7 +169,7 @@ class Planner:
         raise NotImplementedError  # (not asked of one that only reads; nor are create and comment)
 
     def closed_by(self, issue, pull, branch):
-        """Who closed a card (code_host): {"mine": whether it was the pull request with the address `pull`, or from `branch`, "pull": another
+        """Who closed a card (code_host): {"mine": whether it was the pull request with the address `pull`, or from `branch` (its repository or None, its name), "pull": another
         one's short name or None, "by": a name, "" for this sign-in's own or where nobody can tell, "standing"}."""
         raise NotImplementedError
 

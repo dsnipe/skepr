@@ -46,7 +46,7 @@ QUERIES = {
               "closer{__typename ... on PullRequest{number headRefName isCrossRepository repository{nameWithOwner}} "
               "... on Commit{associatedPullRequests(first:5){nodes{number headRefName isCrossRepository repository{nameWithOwner}}}}}}}}}}}",
     "pulls": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){"
-             "closedByPullRequestsReferences(first:20,includeClosedPrs:true){nodes{number url headRefName isCrossRepository}}}}}",
+             "closedByPullRequestsReferences(first:20,includeClosedPrs:true){nodes{number url state headRefName isCrossRepository repository{nameWithOwner}}}}}}",
     "pull": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
             "state isDraft createdAt mergedAt closingIssuesReferences(first:50){nodes{number repository{nameWithOwner}}} "
             "timelineItems(last:1,itemTypes:[CLOSED_EVENT,REOPENED_EVENT,CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT]){nodes{"
@@ -64,9 +64,11 @@ def ms_of(iso):
         return None
 
 
-def ours(pull, branch):
-    """Whether a pull request is from the task's own branch: never one from a fork, whose branch anybody can name."""
-    return bool(branch) and pull.get("headRefName") == branch and pull.get("isCrossRepository") is False
+def ours(pull, branch, repo):
+    """Whether a pull request is from the task's own branch, (the repository of its code, the name): in that repository (not
+    known: the issue's own), and never from a fork, whose branch anybody can name."""
+    at = (pull.get("repository") or {}).get("nameWithOwner") or ""
+    return bool(branch) and pull.get("headRefName") == branch[1] and pull.get("isCrossRepository") is False and at.lower() == (branch[0] or repo["name"]).lower()
 
 
 def column_of(d):
@@ -495,7 +497,7 @@ class GitHub(Planner):
         pulls = [closer] if closer.get("__typename") == "PullRequest" else (closer.get("associatedPullRequests") or {}).get("nodes") or []
         for p in pulls:
             at = (p.get("repository") or {}).get("nameWithOwner") or ""
-            if m and f"{m.group(1)}/{m.group(2)}".lower() == at.lower() and int(m.group(3)) == p.get("number") or ours(p, branch):
+            if m and f"{m.group(1)}/{m.group(2)}".lower() == at.lower() and int(m.group(3)) == p.get("number") or ours(p, branch, repo):
                 return {"mine": True, "pull": None, "by": "", "standing": "member"}
             other = other or f"{'' if at.lower() == repo['name'].lower() else at}#{p.get('number')}"
         mine = not login or login.lower() == (self.me() or "").lower()
@@ -507,7 +509,8 @@ class GitHub(Planner):
         repo = self.repo(rid)
         if not url and branch:
             found = self.query("pulls", *repo["name"].split("/"), number).get("issue") or {}
-            url = next((p.get("url") for p in (found.get("closedByPullRequestsReferences") or {}).get("nodes") or [] if ours(p, branch)), None)
+            own = [p for p in (found.get("closedByPullRequestsReferences") or {}).get("nodes") or [] if ours(p, branch, repo)]
+            url = max(own, key=lambda p: (p.get("state") == "OPEN", p.get("number") or 0), default={}).get("url")  # one may have been closed for another
         m = PULL.fullmatch(url or "")
         if not m:
             return None

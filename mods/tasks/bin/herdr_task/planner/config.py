@@ -41,9 +41,9 @@ def load(d=None):
 
 
 def board_of(p):
-    """A link's board as the rules read it. A code host's was linked when Skepr only read it, unless the person said since
-    that it may write ("requests")."""
-    if is_code_host(p.get("service")) and not p["board"]:
+    """A link's board as the rules read it. A code host's was linked when Skepr only read it, whatever board it was given
+    then, unless the person said since that it may write ("told")."""
+    if is_code_host(p.get("service")) and not p.get("told") and p["board"] != "never":
         return {**p, "board": "never", "untold": True}
     return {**p, "board": "" if p["board"] == "requests" else p["board"]}
 

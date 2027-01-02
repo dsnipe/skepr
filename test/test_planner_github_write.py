@@ -132,6 +132,24 @@ class Writes(Case):
         self.sync()
         self.assertEqual(self.asked(ref)["kind"], "moved")
 
+    def test_the_same_branch_name_in_another_repository_is_not_it_either(self):
+        self.connect()
+        self.hub.repo("mira/other", private=True)
+        n, ref = self.at_work(branch="task/cart", mode="worktree")
+        url = self.hub.pull("mira/other", [f"{REPO}#{n}"], branch="task/cart")
+        self.hub.close(REPO, n, closer=f"mira/other#{url.rsplit('/', 1)[1]}")
+        self.sync()
+        self.assertIn("by pull request mira/other#", self.asked(ref)["text"])
+
+    def test_a_second_pull_request_in_place_of_a_closed_one_is_the_tasks(self):
+        self.connect()
+        n, ref = self.at_work(branch="task/cart", mode="worktree")
+        first = self.hub.pull(REPO, [f"{REPO}#{n}"], branch="task/cart")
+        self.hub.pull(REPO, number=int(first.rsplit("/", 1)[1]), event="closed")
+        self.hub.pull(REPO, [f"{REPO}#{n}"], branch="task/cart")
+        self.sync()
+        self.calm(ref, n, "In review", [(n, "In progress")])
+
     def test_planned_on_github_just_before_its_start_here_asks_nothing(self):
         self.connect()
         for state in ("running", "ready"):
@@ -611,6 +629,12 @@ class Before(Case):
     only_reads = Writes.only_reads
 
     def test_it_goes_on_only_reading_until_the_person_says_otherwise(self):
+        self.goes_on_reading("")
+
+    def test_so_does_one_whose_moves_were_to_be_put_back(self):
+        self.goes_on_reading("readonly")
+
+    def goes_on_reading(self, board):
         base.GitHub.setUp(self)
         store = self.json("where", folder=self.repo)["store"]
         self.add("x")
@@ -621,6 +645,7 @@ class Before(Case):
         for a, b in (("@TMP@", self.tmp), ("@URL@", self.server.url), ("@SLUG@", slug)):
             old = old.replace(a, b)
         old = json.loads(old)
+        old["settings"]["planner"]["projects"][0]["board"] = board
         for name, path in (("list", store), ("planner", os.path.join(self.tmp, "store", ".planner.json")), ("settings", self.settings)):
             with open(path, "w") as f:
                 json.dump(old[name], f)

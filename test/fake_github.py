@@ -192,7 +192,7 @@ def graphql(d, fields):
             "timelineItems": {"nodes": [{"createdAt": p["events"][-1][1]}] if len(p["events"]) > 1 and p["state"] != "MERGED" else []}}}}}
     def facts(name, number):
         p = (d["repos"].get(name) or {}).get("pulls", {}).get(str(number)) or {}
-        return {"number": int(number), "url": f"https://github.com/{name}/pull/{number}", "headRefName": p.get("branch") or "", "isCrossRepository": bool(p.get("fork")),
+        return {"number": int(number), "url": f"https://github.com/{name}/pull/{number}", "state": p.get("state"), "headRefName": p.get("branch") or "", "isCrossRepository": bool(p.get("fork")),
                 "repository": {"nameWithOwner": name}}
     if "closedByPullRequestsReferences" in q:
         want = f"{repo['full_name']}#{fields['number']}"

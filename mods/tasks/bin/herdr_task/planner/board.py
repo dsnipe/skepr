@@ -204,9 +204,9 @@ def move_back(l, key, entry, column, words=None):
 
 
 def own_pull(row):
-    """(address, branch) of the task's pull request. Its agent may have opened it before Ready: seen on a look every few
+    """(address, (its code's repository or None when not known, its branch)) of the task's pull request. Its agent may have opened it before Ready: seen on a look every few
     minutes, and until then only the branch tells."""
-    return row.get("pr") or row.get("pr_seen"), row.get("branch")
+    return row.get("pr") or row.get("pr_seen"), (row.get("repo"), row["branch"]) if row.get("branch") else None
 
 
 def by_itself(l, entry, row, column):
