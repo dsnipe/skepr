@@ -206,7 +206,7 @@ def reading_words(d):
     show = lambda ps: "".join(f"[hidden: {p['text']}]" if p["kind"] == "hidden" else p["text"] for p in ps)
     lines = [f"{d['key']} {d['url']} by {d['who']}, " + ("an outsider: they have no say in this project." if d["known"] else
              "who isn't known to have a say in this project, so they count as an outsider."),
-             f"{d['hidden']} hidden or invisible parts, shown in [ ]." if d["hidden"] else "No comments or invisible characters in it; any other markup is shown as it was written."]
+             f"{d['hidden']} hidden or invisible part{'' if d['hidden'] == 1 else 's'}, shown in [ ]." if d["hidden"] else "No comments or invisible characters in it; any other markup is shown as it was written."]
     if d["changes"]:
         lines += ["", "Changed since you read it:", *(f"{'-' if c['kind'] == 'gone' else '+'} {show(c['pieces'])}" for c in d["changes"])]
     lines += ["", f"Title: {show(d['title'])}", "", show(d["text"]), *([d["left_out"]] if d["left_out"] else []), ""]
