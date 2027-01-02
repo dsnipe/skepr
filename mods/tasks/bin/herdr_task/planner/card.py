@@ -81,6 +81,10 @@ def moved_on(card, place):
         return f"they were confirmed for {was['name']} ({was['service']}), and this folder now goes to {place['name']} ({place['service']})"
     if is_private(was) and not is_private(place):
         return f"{place['name']} was private when they were confirmed. {who_reads(place)}"
+    if was["visibility"] == "unknown" and place["visibility"] == "public":
+        return f"Skepr couldn't tell who can read {place['name']} when they were confirmed. {who_reads(place)}"
+    if place["account"] and not was["account"]:
+        return f"nobody was told they would go as {place['account']}"
     if was["account"] and was["account"] != place["account"]:
         return f"they were confirmed to go as {was['account']}, and would now go as {place['account'] or 'somebody else'}"
     return None

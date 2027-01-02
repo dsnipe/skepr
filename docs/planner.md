@@ -104,8 +104,9 @@ Each planner says who can read a place:
 For a public place `herdr-task plan SF-41` is refused in the command itself and says what to do: an agent may propose the
 words (`herdr-task plan SF-41 --title "…" --text "…"`, or `--plan-text "…"` on `add`), and they wait for you in the
 Plan. `--new-tasks` can't be turned on there. If a place becomes public later, new tasks stay here and `add` says so. The
-link looks at the place once more right before it sends: a card nobody confirmed, or one confirmed for a place that has since
-gone public or for another account, stays here with a note on the task. A yes to one text allows no other text and no other task.
+link looks at the place once more right before it sends: a card nobody confirmed, or one confirmed when the place was not
+known to be public, or for another account or none, stays here with a note on the task. Its machine is told what the link
+found, so the next look shows it; a machine that doesn't run the link knows a place by what the link last told it. A yes to one text allows no other text and no other task.
 
 `herdr-task plan SF-41 --preview` prints what would go and sends nothing.
 
@@ -119,7 +120,8 @@ Every way a task's words could leave:
 | Priority | with a new card | never |
 | A goal's name | with the card, and when it changes, redacted | never |
 | Comments at Ready and Done: the summary and the pull request's link | sent, redacted | never |
-| Other comments (queued as SF-41, moved back, waiting for your yes) | fixed words with the task's id | never |
+| The answer to a card somebody handed to Skepr there ("Queued as SF-41") | fixed words with the task's id | the same |
+| Other comments (moved back, waiting for your yes) | fixed words | never |
 | A task renamed or its brief edited here | never: the planner owns the card's words | never |
 | A question an agent asks you | never | never |
 

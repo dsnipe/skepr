@@ -163,7 +163,7 @@ def cmd_preview(args):
     m = config.mirrored(folder, c)
     if not m:
         raise not_mirrored(folder)
-    d = card.preview(t, ref, card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"])), args.title, args.text)
+    d = card.preview(t, ref, card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown")), args.title, args.text)
     say(args, d, preview_words(d))
 
 
@@ -214,7 +214,7 @@ def cmd_plan(args):
             if given:
                 raise Fail(f"{ref} already waits to be added to the plan: its words stay as they are (--unlink takes it back).")
         else:
-            place = card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"]))
+            place = card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown"))
             now_ = card.preview(t, ref, place, args.title, args.text)
             if not now_["title"]:
                 raise Fail("Give the card a title.")
@@ -262,6 +262,7 @@ def read_shown(text):
 
 
 def cmd_plan_tasks(args):
+    tasks.remember(json.loads(args.places) if args.places else None)
     # archived: they are in it. An older herdr-task doesn't say so, and leaves out those in a file of their own
     print(json.dumps({"tasks": tasks.rows_of(args.folder), "archived": True}))
 
@@ -579,7 +580,7 @@ def project(args):
     named_planner(args.service, how)
     here = config.load()
     if args.do == "add" and args.new_tasks:
-        place = card.place_of(args.service, args.key, passes.project_now(here, args.service, args.key, fresh=True))
+        place = card.place_of(args.service, args.key, passes.project_now(here, args.service, args.key, ask="always"))
         if not card.is_private(place):
             raise Fail(f"--new-tasks can't be on here. {card.who_reads(place)} There each new card waits until the person has read "
                        "its exact words: \"Add to plan\" in the Plan, task by task. Nothing was changed.")

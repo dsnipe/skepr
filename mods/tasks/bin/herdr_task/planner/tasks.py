@@ -2,6 +2,7 @@
 writes of them."""
 
 import json
+import os
 import sys
 import time
 
@@ -10,9 +11,33 @@ from .. import base
 from ..base import Fail, run, retitle, title_line, with_title_text
 from ..archive import unarchive
 from ..link import PENDING
-from ..store import locate, Store
+from ..store import locate, read_list, Store
 
 ACT_TIMEOUT = 180  # a start or a resume on another machine launches an agent
+
+
+# What the link's machine told this one of the places its folders go to: "<planner>:<project>" -> name, visibility,
+# account. Only for planners whose places differ in who can read them.
+PLACES = os.path.join(base.STORE, ".planner-places.json")
+
+
+def remember(places):
+    if not places:
+        return
+    d = read_list(PLACES)
+    d = d if isinstance(d, dict) else {}
+    if all(d.get(k) == v for k, v in places.items()):
+        return
+    os.makedirs(base.STORE, exist_ok=True)
+    tmp = f"{PLACES}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump({**d, **places}, f)
+    os.replace(tmp, PLACES)
+
+
+def remembered(key):
+    d = read_list(PLACES)
+    return (d.get(key) if isinstance(d, dict) else None) or {}
 
 
 def rows_of(folder):
@@ -36,7 +61,9 @@ def apply(folder, ref, data):
     title, prompt, priority: a task not started yet takes them (prompt only over was_prompt, the one the link
     wrote); goal: in any state, only over was_goal (a goal changed here since wins); log: a line kept on the task;
     note: the words that need the person;
-    started_note: the same, only for a task already started (its live state decides, here)."""
+    started_note: the same, only for a task already started (its live state decides, here);
+    places: who can read the place, as the link found it just now."""
+    remember(data.get("places"))
     with Store(locate(folder)) as s:
         t = s.find(ref)
         if "link" in data:
@@ -100,11 +127,12 @@ def herdr_task(machine, argv, timeout=20):
     return d
 
 
-def rows(machine, folder):
+def rows(machine, folder, places=None):
+    """places: what that machine should know of where the folder's cards go, for its own "Add to plan"."""
     try:
         if not machine:
             return rows_of(folder)
-        got = herdr_task(machine, ["plan-tasks", f"--folder={folder}", "--json"])
+        got = herdr_task(machine, ["plan-tasks", f"--folder={folder}", *([f"--places={json.dumps(places)}"] if places else []), "--json"])
         if not got.get("archived"):
             # An older herdr-task there, sent by a machine not updated yet: it leaves out the archived tasks (SF-172), and
             # their issues would be let go of and closed a second time. Ours goes there again; until then, unread.

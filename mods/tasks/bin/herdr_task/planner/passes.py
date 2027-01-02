@@ -40,13 +40,20 @@ def read_state():
     return d
 
 
-def project_now(c, service, project, fresh=False):
-    """What a project last said of itself: the link machine's own memory of it, or asked now (fresh). {} where this
-    machine can't know."""
+def says_itself(service):
+    """Whether who can read a planner's places is known only place by place."""
+    make = config.SERVICES.get(service)
+    return bool(make) and make.visibility == "unknown"
+
+
+def project_now(c, service, project, ask="never"):
+    """What a project last said of itself, as the link machine remembers it, or as it told this one (tasks.remember).
+    ask, on the link machine: "unknown" asks the planner where that matters and nothing is known yet; "always" asks now."""
     if not config.is_link_machine(c):
-        return {}
-    if not fresh:
-        return read_state()["projects"].get(f"{service}:{project}") or {}
+        return tasks.remembered(f"{service}:{project}")
+    known = read_state()["projects"].get(f"{service}:{project}") or {}
+    if ask == "never" or ask == "unknown" and (known or not says_itself(service)):
+        return known
     try:
         return config.open_planner(service, c).project(project)
     except PlannerError:
@@ -173,6 +180,13 @@ def health(l, e):
         h.pop("error", None)
 
 
+def place_facts(l, project):
+    """What another machine needs to show who can read this project and who posts there, or None."""
+    key = f"{l.service}:{project}"
+    info = l.st["projects"].get(key)
+    return {key: {k: info.get(k) for k in ("name", "visibility", "account")}} if info and says_itself(l.service) else None
+
+
 def read_rows(l):
     for i, m in enumerate(l.maps):
         machine, folder = l.machine(m), m["folder"]
@@ -182,7 +196,7 @@ def read_rows(l):
             l.rows[i] = cache["rows"]
             continue
         try:
-            l.rows[i] = tasks.rows(machine, folder)
+            l.rows[i] = tasks.rows(machine, folder, place_facts(l, m["project"]))
         except PlannerError as e:
             l.unread[where] = str(e)
             l.error(where, e)
@@ -703,7 +717,7 @@ def place_now(l, op):
 
 def withhold(l, op, why):
     """A card that may not go as it is: taken out of the queue, and the task asks the person to look again."""
-    tasks.change(op["machine"], op["folder"], op["ref"], {"link": {"pending": False}, "note":
+    tasks.change(op["machine"], op["folder"], op["ref"], {"link": {"pending": False}, "places": place_facts(l, op["project"]), "note":
                  f"Not added to the plan: {why}. Nothing was sent. Press Add to plan in the Plan to read it again."})
     l.st["rows"].pop(f"{op['machine'] or 'local'}:{op['folder']}", None)
 
@@ -724,11 +738,12 @@ def create(l, info, op):
     """"Add to plan": an issue made for a local task, then linked; its column follows the task from there. Its words are
     the ones the person confirmed, as they stand; where only people let in read, also the title and the short text
     written for it. The brief is not among what this reads (tasks.rows_of)."""
-    row = next((r for i, m in enumerate(l.maps) for r in l.rows.get(i, [])
-                if r["ref"] == op["ref"] and m["folder"] == op["folder"] and l.machine(m) == op["machine"]), None)
-    unread = any(i not in l.rows for i, m in enumerate(l.maps) if m["folder"] == op["folder"] and l.machine(m) == op["machine"])
-    if not row and unread:  # kept, with its try counted: the next one looks for what a lost answer made
+    try:  # read now, not as the pass began or a minute ago: words taken back since never go
+        rows = tasks.rows(op["machine"], op["folder"])
+    except PlannerError:  # kept, with its try counted: the next one looks for what a lost answer made
         raise PlannerError(f"{op['ref']}: its tasks can't be read now.", "machine")
+    l.rows.update({i: rows for i, m in enumerate(l.maps) if m["folder"] == op["folder"] and l.machine(m) == op["machine"]})
+    row = next((r for r in rows if r["ref"] == op["ref"]), None)
     if not row or not (row.get("planner") or {}).get("pending"):
         return
     place, confirmed = place_now(l, op), row["planner"].get("card")

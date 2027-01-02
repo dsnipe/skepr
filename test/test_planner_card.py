@@ -5,6 +5,7 @@ import home_guard  # noqa: F401  (first: every test on a throwaway home, never t
 import json
 import os
 import unittest
+from unittest import mock
 
 import fake_itsaplan
 import test_planner
@@ -239,6 +240,40 @@ class Public(Board):
         self.assertEqual(self.made(), [])
         self.assertIn("confirmed to go as mira-shop, and would now go as sam-shop", self.task(other)["plan_note"]["text"])
 
+    def test_confirmed_before_the_place_was_known_to_be_public_or_whose_account_it_is_asks_again(self):
+        ref, other = self.add(TITLE), self.add("Second")
+        for r, place in ((ref, {"visibility": "unknown"}), (other, {"account": None})):
+            d = self.show(r)
+            d["shown"]["place"].update(place)
+            self.set(r, planner={"service": "poor", "project": "SHOP", "pending": True,
+                                 "card": {"title": d["title"], "text": "", "shown": d["shown"], "at": 1}})
+        self.sync()
+        self.assertEqual(self.made(), [])
+        self.assertIn("couldn't tell who can read SHOP when they were confirmed. Anyone can read SHOP", self.task(ref)["plan_note"]["text"])
+        self.assertIn("nobody was told they would go as mira-shop", self.task(other)["plan_note"]["text"])
+
+    def test_the_link_machine_asks_who_reads_a_board_it_has_not_seen_yet(self):
+        os.remove(os.path.join(self.tmp, "store", ".planner.json"))
+        self.assertEqual(self.show(self.add(TITLE))["shown"]["place"]["visibility"], "public")
+
+    def test_a_machine_that_does_not_run_the_link_is_told_by_it(self):
+        ref = self.add(TITLE)
+        with open(self.settings) as f:
+            d = json.load(f)
+        d.update(pushed_from="herdr-app", here="vm-demo")  # a copy of the hub's: all it knows is what the link tells it
+        d["planner"]["projects"][-1]["machine"] = "vm-demo"
+        with open(self.settings, "w") as f:
+            json.dump(d, f)
+        self.assertEqual(self.show(ref)["shown"]["place"]["visibility"], "unknown")
+        told = {"poor:SHOP": {"name": "Shop board", "visibility": "public", "account": "mira-shop"}}
+        self.run_cli("plan-tasks", "--places", json.dumps(told), "--json", folder=self.repo)
+        place = self.show(ref)["shown"]["place"]
+        self.assertEqual((place["name"], place["visibility"], place["account"]), ("Shop board", "public", "mira-shop"))
+        # and by the note of a card held back
+        told["poor:SHOP"]["account"] = "sam-shop"
+        self.run_cli("plan-apply", ref, "--data", json.dumps({"places": told}), folder=self.repo)
+        self.assertEqual(self.show(ref)["shown"]["place"]["account"], "sam-shop")
+
     def test_a_board_that_cannot_say_counts_as_public(self):
         self.say(visibility=None)
         self.sync()
@@ -290,6 +325,41 @@ class PublicTalks(Board):
         self.assertEqual((b.get("said"), b.get("groups"), b["cards"]["1"]["priority"], b["cards"]["1"]["column"]), (None, None, "none", 5))
         self.assertNotIn("Acme", json.dumps(b))
         self.assertEqual(self.state()["outbox"], [])
+
+
+class OtherMachine(unittest.TestCase):
+    """The link's side for a folder on another machine, in this process."""
+    def link(self, rows):
+        import fake_poor_planner  # noqa: F401  (registers it)
+        from herdr_task.planner import passes
+        st = {"projects": {"poor:SHOP": {"id": "SHOP", "key": "SHOP", "name": "SHOP", "visibility": "private", "columns": []}}, "rows": {}, "issues": {}, "outbox": [],
+              "lost": {}, "agents": {}, "health": {}, "n": 0}
+        c = {"projects": [{"service": "poor", "project": "SHOP", "folder": "/w/shop", "machine": "vm-demo"}], "machine": "", "here": ""}
+        l = passes.Link(c, "poor", st, {"added": [], "sent": 0, "errors": {}}, False)
+        l.client = mock.Mock()
+        l.rows[0] = rows
+        return passes, l
+
+    def test_words_taken_back_there_since_do_not_go(self):
+        old = {"ref": "SHOP-1", "title": TITLE, "state": "todo", "priority": "none", "planner": {"service": "poor", "project": "SHOP", "pending": True}}
+        passes, l = self.link([old])
+        op = {"op": "create", "ref": "SHOP-1", "folder": "/w/shop", "machine": "vm-demo", "project": "SHOP", "tries": 0, "at": 1}
+        with mock.patch.object(passes.tasks, "rows", return_value=[{**old, "planner": None}]) as read:
+            passes.create(l, {}, op)
+        self.assertEqual(read.call_args.args[:2], ("vm-demo", "/w/shop"))
+        l.client.create.assert_not_called()
+
+    def test_it_tells_that_machine_who_reads_the_board_and_says_nothing_of_itsaplan(self):
+        import fake_poor_planner
+        passes, l = self.link([])
+        with mock.patch.object(fake_poor_planner.Poor, "visibility", "unknown"):
+            self.assertEqual(passes.place_facts(l, "SHOP"), {"poor:SHOP": {"name": "SHOP", "visibility": "private", "account": None}})
+            with mock.patch.object(passes.tasks, "rows", return_value=[]) as read:
+                passes.read_rows(l)
+            self.assertEqual(read.call_args.args, ("vm-demo", "/w/shop", passes.place_facts(l, "SHOP")))
+        l.service = "itsaplan"
+        l.st["projects"]["itsaplan:SHOP"] = {"name": "SHOP"}
+        self.assertIsNone(passes.place_facts(l, "SHOP"))
 
 
 if __name__ == "__main__":
