@@ -1305,6 +1305,7 @@
         "files": [
           "plugins/plan/client.tsx",
           "plugins/plan/view.tsx",
+          "plugins/plan/bring.tsx",
           "plugins/plan/model.ts"
         ]
       },

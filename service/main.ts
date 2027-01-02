@@ -843,8 +843,8 @@ async function doAction(body: any): Promise<Response> {
     const r = await act(hub, body, compat);
     // a switch flipped: shown at once, on another machine's space too (its file read again there)
     if (body?.type === "mode" && typeof body.place === "string") await model.readPilot(body.place);
-    // the Plan screen's Start, Add or Confirm: the row shows what became of it without waiting for the next look
-    if (["plan-start", "plan-add", "plan-read-confirm"].includes(body?.type) && (body.machine === null || typeof body.machine === "string")) await model.reread(body.machine);
+    // the Plan screen's Start, Add, Confirm or issues brought in: the rows show what became of it without waiting for the next look
+    if (["plan-start", "plan-add", "plan-read-confirm", "plan-bring"].includes(body?.type) && (body.machine === null || typeof body.machine === "string")) await model.reread(body.machine);
     return json(r);
   } catch (err) { return new Response((err as Error).message, { status: 400 }); }
 }

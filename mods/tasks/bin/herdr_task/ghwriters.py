@@ -10,6 +10,7 @@ KNOWN_MS = 3600000   # how long GitHub's answer about a writer is kept
 LOOKS = 10           # writers asked about in one pass at most: the rest wait for the next
 TRIES = 3            # looks without an answer before a comment stays with the outsiders'
 OUTSIDE_KEPT = 50    # comments by outsiders remembered on a task
+PUSHES = ("admin", "write")  # GitHub's words for it: "maintain" comes as write, "triage" as read
 LOGIN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
@@ -28,7 +29,7 @@ def may_push(repo, login):
     its own account is known. None: no answer this time."""
     word, settled = asked(f"repos/{repo}/collaborators/{login}/permission", ".permission")
     if word is not None:
-        return word in ("admin", "write")  # "maintain" comes as write, "triage" as read
+        return word in PUSHES
     if not settled:
         return None
     me, settled = asked("user", ".login")

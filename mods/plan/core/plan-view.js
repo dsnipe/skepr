@@ -188,7 +188,7 @@ export function planRows({ lists, view, via = null, waits = null, bucket, scope 
         label: p?.key ?? ref, url: p?.url ?? null, priority: priorityOf(task.priority), due: info.due ?? null, after,
         // only the plan holds it (herdr-task would start it): no button
         held: theirs.some((k) => !mine.includes(k)), own: mine.length > 0, wait: waits?.[id] ?? null, known: Boolean(waits && id in waits), ahead,
-        outsider: outsiderOf(task), colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped),
+        outsider: outsiderOf(task), colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped) && !mapped.reads_only, gone: info.gone ?? null,
         section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ machine: list.machine ?? null, folder: list.folder, space: task.space ?? null, name: list.name }) };
       if (goal) { if (!every.has(goal)) every.set(goal, []); every.get(goal).push(row); }
       if (todo) rows[!configured ? "later" : p?.issue ? "plan" : "here"].push(row);
@@ -307,8 +307,41 @@ export function readLines(pieces) {
   return lines;
 }
 
+// "Bring in issues…" (SF-326): the projects in the scope whose issues come in only as the person picks them
+// (`planner view`'s picks): [{ project, name, service, machine (where the link runs, as herdr-task is asked; null: here) }].
+export function picksOf(view, scope, lists, bucket, via = null) {
+  return (view?.projects ?? []).filter((m) => m.picks).filter((m) => {
+    if (!scope) return true;
+    const list = lists.find((l) => mappingOf({ ...view, projects: [m] }, l, via));
+    // no task there yet: its folder names it
+    return bucket(list ? { machine: list.machine ?? null, folder: list.folder, space: null, name: list.name }
+      : { machine: viewMachine(m.machine, view, via), folder: m.folder, space: null, name: m.folder.split("/").filter(Boolean).pop() ?? m.name }) === scope;
+  }).map((m) => ({ project: m.project, name: m.name, service: serviceName(m.service), machine: via }));
+}
+
+// What the window's and the web's picker say, from `herdr-task planner import <project> --dry-run`'s answer.
+export const BRING = {
+  button: "Bring in issues…", title: "Bring in issues",
+  note: "Each one picked becomes a To do. Nothing starts, and nothing is written to the repository.",
+  reading: "Reading the open issues…", none: "No open issue that isn't here already.", noMatch: "No issue with these words.",
+  cut: "There are more open issues than are listed: only the newest are here.", find: "Find an issue" };
+// By whom an issue is: tone "warn" where its author isn't known to have a say in the project.
+export const byWords = (i) => (!i.outsider ? { text: i.who, tone: "plain" } : i.known ? { text: `${i.who} · outsider`, tone: "warn" } : { text: `${i.who} · may be an outsider`, tone: "warn" });
+export const bringButton = (n) => (n ? `Bring in ${n}` : "Bring in");
+// Said once one of them is picked: what happens to it.
+export const pickedWords = (issues) => {
+  const n = issues.filter((i) => i.outsider).length;
+  return n ? `${n === 1 && issues.length === 1 ? "It is" : n === issues.length ? "They are" : `${n} of them ${n === 1 ? "is" : "are"}`} by an outsider: you read ${n === 1 ? "it" : "each"} before it can start.` : "";
+};
+// The listed issues that have all these words (key, title, author).
+export function foundIssues(issues, q) {
+  const words = String(q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? issues.filter((i) => { const text = `${i.key} ${i.words} ${i.who}`.toLowerCase(); return words.every((w) => text.includes(w)); }) : issues;
+}
+
 // The button to a goal's page, by the planner of the link it came from. Unnamed: a view from an older link machine.
-export const openWords = (goal) => `Open in ${goal?.service || "the planner"}`;
+const serviceName = (id) => (id === "github" ? "GitHub" : id);
+export const openWords = (goal) => `Open in ${serviceName(goal?.service) || "the planner"}`;
 
 // "Open the board": the scope's one mirrored project's board, else the planner's front page (all projects).
 export function boardUrl(view, scope, lists, bucket, via = null) {
@@ -330,6 +363,12 @@ export const ago = (ms) => (ms < 90000 ? `${Math.max(0, Math.round(ms / 1000))} 
 // Older than this, a sync that says ok is not current: the link's pass is not running.
 export const STALE_MS = 5 * 60000;
 
+// A time of today as "14:05", of another day with the day.
+export function sinceWords(ms, now = Date.now()) {
+  const d = new Date(ms), two = (n) => String(n).padStart(2, "0"), at = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  return d.toDateString() === new Date(now).toDateString() ? at : `${d.getDate()} ${MONTHS[d.getMonth()]} ${at}`;
+}
+
 // The footer: { tone ("ok", "warn", "bad", "none"), text }.
 export function linkHealth(view, error, now = Date.now()) {
   if (error) return { tone: "bad", text: error };
@@ -337,7 +376,7 @@ export function linkHealth(view, error, now = Date.now()) {
   if (!view.configured) return { tone: "none", text: "No planner linked: the plan is this list." };
   const h = view.health ?? {}, since = h.last_sync ? ago(now - h.last_sync) : null;
   const waiting = view.outbox ? ` · ${view.outbox} waiting to send` : "";
-  if (h.ok === false) return { tone: "bad", text: `Planner: ${h.error ?? "failing"}${since ? ` · synced ${since} ago` : ""}${waiting}` };
+  if (h.ok === false) return { tone: "bad", text: `Planner${h.since ? ` since ${sinceWords(h.since, now)}` : ""}: ${h.error ?? "failing"}${since ? ` · synced ${since} ago` : ""}${waiting}` };
   if (!since) return { tone: "warn", text: `Planner not synced yet${waiting}` };
   if (now - h.last_sync > STALE_MS) return { tone: "warn", text: `Planner not synced for ${since}${waiting}` };
   return { tone: "ok", text: `Planner synced ${since} ago${waiting}` };

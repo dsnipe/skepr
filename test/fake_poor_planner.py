@@ -77,7 +77,7 @@ class Poor(Planner):
     def history(self, issue):
         return read(os.environ["POOR_FILE"]).get("history", {}).get(str(issue), [])
 
-    def cards(self, project):
+    def cards(self, project, only=None):
         return self.call("cards", lambda d: list(d["cards"].values()))
 
     def comment(self, issue, text):  # asked for only with "comments" in POOR_CAN

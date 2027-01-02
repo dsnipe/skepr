@@ -57,7 +57,8 @@ def rows_of(folder):
 
 
 def apply(folder, ref, data):
-    """One task changed as the planner says (also `herdr-task plan-apply`). link: merged into its planner record;
+    """One task changed as the planner says (also `herdr-task plan-apply`). link: merged into its planner record (readdressed:
+    its card has another address now, which goes into the brief too);
     ask: what the board asks of it, waiting for the person (None: no longer asked);
     title, prompt, priority: a task not started yet takes them (prompt only over was_prompt, the one the link
     wrote); goal: in any state, only over was_goal (a goal changed here since wins); log: a line kept on the task;
@@ -71,6 +72,8 @@ def apply(folder, ref, data):
         t = s.find(ref)
         if "link" in data:
             link = {**(t.get("planner") or {}), **data["link"]}
+            if data.get("readdressed"):
+                readdress(t, (t.get("planner") or {}).get("url"), link.get("url"))
             if "issue" in data["link"]:
                 for k in ("pending", "card"):
                     link.pop(k, None)
@@ -113,6 +116,16 @@ def apply(folder, ref, data):
         if data.get("log"):
             t.setdefault("plan_log", []).append({"at": base.now(), "text": data["log"]})
         s.dirty = True
+
+
+def readdress(t, old, new):
+    """The card's new address where the link wrote the old one: the end of a brief not started yet, and an outsider's record."""
+    if not old or not new:
+        return
+    if t.get("state") in outsiders.WAITING and (t.get("prompt") or "").endswith(f": {old}"):
+        t["prompt"] = t["prompt"][:-len(old)] + new
+    if (t.get("outsider") or {}).get("url") == old:
+        t["outsider"]["url"] = new
 
 
 def herdr_task(machine, argv, timeout=20):

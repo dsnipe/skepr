@@ -24,6 +24,8 @@ let gate: Promise<void> | null = null; // holds a read of the task lists back
 let listGate: Promise<void> | null = null; // holds a `list --all` back
 let preview: any = {}; // plan --preview's answer
 let card: any = {}; // plan --read's answer
+let issues: any = {}; // planner import --dry-run's answer
+let brought: any = {}; // planner import --issue's
 let real = ""; // a herdr-task to run for real (plan-stage.ts)
 // a text field: what it holds, and its change when the window or the person sets it
 class Box {
@@ -56,7 +58,7 @@ const herdr = {
         const [stdout, stderr] = await Promise.all([new Response(r.stdout).text(), new Response(r.stderr).text()]);
         return { code: await r.exited, stdout, stderr };
       }
-      const out = args.includes("view") ? view : args.includes("list") ? listed : args.includes("--preview") ? preview
+      const out = args.includes("view") ? view : args.includes("list") ? listed : args.includes("import") ? (args.includes("--dry-run") ? issues : brought) : args.includes("--preview") ? preview
         : args.includes("--read") && !args.some((a) => a.startsWith("--shown=")) ? card : answer;
       return { code: out.error ? 1 : 0, stdout: JSON.stringify(out), stderr: "" };
     }
@@ -622,5 +624,56 @@ describe("the Plan window", () => {
     p.showTask({ ref: "SF-4" });
     p.openInTasks("p:a");
     expect(closed).toEqual(["o1", "o1"]);
+  });
+});
+
+describe("Bring in issues… (SF-326)", () => {
+  const hub = { ...planned, projects: [{ service: "github", project: "mira/shop-site", name: "mira/shop-site", folder: "/r/shop", machine: "", board: "https://g/i", picks: true, reads_only: true }] };
+  const issue = (n: number, words: string, who: string, outsider = false, known = false) => ({ key: `#${n}`, words, title: words, who, outsider, known, column: "Backlog", url: `https://g/i/${n}`, created: n });
+  const imports = () => execs.filter((a) => a.includes("import")).map((a) => a.join(" "));
+  beforeEach(() => {
+    view = hub;
+    issues = { project: "mira/shop-site", issues: [issue(12, "Dark mode", "lee", true, true), issue(9, "Cart totals", "mira")], cut: [] };
+    brought = { added: ["SF-9"], failed: [] };
+  });
+
+  test("the picker lists the open issues, says who wrote each, and brings in only the picked ones", async () => {
+    const p = await open();
+    expect(texts()).not.toContain("Add to plan");
+    await click(p, "plan-bring-open");
+    for (const said of ["Bring in issues", "mira/shop-site · GitHub", "#12", "Dark mode", "lee · outsider", "Cart totals", "mira", "Backlog"]) expect(texts()).toContain(said);
+    expect(texts()).not.toContain("From the plan");
+    await click(p, "plan-bring-#12");
+    expect(texts()).toContain("It is by an outsider: you read it before it can start.");
+    await click(p, "plan-bring-#9");
+    await click(p, "plan-bring-#12"); // not that one after all
+    expect(texts()).toContain("Bring in 1");
+    const before = reads;
+    await click(p, "plan-bring-go");
+    expect(imports()).toEqual(["--detach planner import mira/shop-site --dry-run --json", "--detach planner import mira/shop-site --issue=#9 --json"]);
+    expect([byId("plan-bring"), Boolean(byId("plan-body"))]).toEqual([undefined, true]);
+    expect(reads).toBeGreaterThan(before); // the lists again: the new To dos are in them
+  });
+
+  test("what couldn't come in is said, and the list is read again", async () => {
+    const p = await open();
+    brought = { added: [], failed: ["#9 is closed."] };
+    await click(p, "plan-bring-open");
+    await click(p, "plan-bring-#9");
+    await click(p, "plan-bring-go");
+    expect(texts()).toContain("Not brought in: #9 is closed.");
+    expect(imports().filter((x) => x.includes("--dry-run")).length).toBe(2);
+    await click(p, "plan-bring-cancel");
+    expect(byId("plan-bring")).toBeFalsy();
+  });
+
+  test("why there is no list is said; no button without such a planner", async () => {
+    issues = { error: "GitHub doesn't answer." };
+    const p = await open();
+    await click(p, "plan-bring-open");
+    expect(texts()).toContain("GitHub doesn't answer.");
+    view = planned;
+    await open();
+    expect(byId("plan-bring-open")).toBeFalsy();
   });
 });

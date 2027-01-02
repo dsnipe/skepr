@@ -17,6 +17,7 @@ import os
 import subprocess
 
 from . import Planner, PlannerError
+from .ghissues import GitHub
 from .itsaplan import check_url, Itsaplan
 from ..base import Fail
 from ..settings import read_settings, SETTINGS
@@ -100,12 +101,23 @@ def how_to_store(service):
     return "\n".join(f"security add-generic-password -U -s {KEYCHAIN} -a {service}-{what} -w" for what, _ in SERVICES[service].secrets)
 
 
-SERVICES = {"itsaplan": Itsaplan}
+SERVICES = {"itsaplan": Itsaplan, "github": GitHub}
 BEFORE_NAMES = "itsaplan"  # the only planner there was when a link could be saved without naming one
 
 
 def names():
-    return ", ".join(SERVICES)
+    """The planners Skepr offers: one not finished yet is left out, and works when it is named."""
+    return ", ".join(k for k, make in SERVICES.items() if not make.unfinished)
+
+
+def reads_only(service):
+    make = SERVICES.get(service)
+    return bool(make) and not make.writes
+
+
+def same_project(service, a, b):
+    """Whether two keys name one project: GitHub's don't care about capital letters."""
+    return a == b or reads_only(service) and a.lower() == b.lower()
 
 
 def open_planner(service, c) -> Planner:

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+import time
 
 from . import board, card, column_for, PlannerError, passes, tasks
 from . import config
@@ -90,7 +91,7 @@ def answer(args):
     from ..commands import cmd_accept, cmd_state
     with open_store(args, write=False) as s:
         t = s.find(args.id)
-        ref, ask = s.ref(t), (t.get("planner") or {}).get("ask")
+        ref, ask, linked_to = s.ref(t), (t.get("planner") or {}).get("ask"), (t.get("planner") or {}).get("service")
     note = (args.note or "").strip()
     if args.asked and str((ask or {}).get("at")) != args.asked:  # the button was for another question
         now_ = ask["text"] if ask else "nothing waits on it now."
@@ -100,7 +101,7 @@ def answer(args):
     kind = ask["kind"] if ask else "sendback"
     if args.keep:
         tasks.apply(ref_folder(args), ref, {"ask": {**ask, "answer": "keep"}})
-        words = f"{ref}: kept as it is; its card goes back."
+        words = f"{ref}: kept as it is; its card " + ("stays where it is." if config.reads_only(linked_to) else "goes back.")
     elif kind == "start":
         with open_store(args, write=False) as s:
             space = s.find(args.id).get("space")
@@ -147,6 +148,11 @@ def not_mirrored(folder):
                 f"(planners: {config.names()})")
 
 
+def reads_only(m):
+    """Why nothing goes to a planner Skepr only reads."""
+    return f"Skepr only reads {m['service']} for now: it makes no card in {m['project']} and changes none. Nothing was sent."
+
+
 def refusal(ref, place, kept):
     return Fail(f"Nothing was sent. {card.who_reads(place)} Only the person sends {ref} there, once they have read its exact "
                 f"words: ask them to open the Plan (window or web app), press \"Add to plan\" on {ref}, read the title and the "
@@ -164,6 +170,8 @@ def cmd_preview(args):
     m = config.mirrored(folder, c)
     if not m:
         raise not_mirrored(folder)
+    if config.reads_only(m["service"]):
+        raise Fail(reads_only(m))
     d = card.preview(t, ref, card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown")), args.title, args.text)
     say(args, d, preview_words(d))
 
@@ -254,6 +262,8 @@ def cmd_plan(args):
         m = config.mirrored(folder, c)
         if not m:
             raise not_mirrored(folder)
+        if config.reads_only(m["service"]):
+            raise Fail(reads_only(m))
         given = args.title is not None or args.text is not None
         if p and p.get("pending"):
             if given:
@@ -348,6 +358,8 @@ def link_machine():
 
 def mapping(c, key):
     at = next(((m["service"], m["project"]) for m in c["projects"] if m["project"].lower() == key.lower()), None)
+    if not at and "github.com/" in key.lower():  # its address, as the person has it at hand
+        return mapping(c, config.SERVICES["github"].clean_key(key))
     if not at:
         raise Fail(f"{key} isn't mirrored: {how_to_add(key)}")
     return at
@@ -398,7 +410,7 @@ def open_issues(l, info, column=""):
 def mapped(l, infos, project):
     i, m = next((i, m) for i, m in enumerate(l.maps) if m["project"] == project)
     if project not in infos:
-        raise Fail(f"The planner has no project {project}, or this sign-in lost access to it." if project in l.lost
+        raise Fail(l.why.get(project) or f"The planner has no project {project}, or this sign-in lost access to it." if project in l.lost
                    else f"The planner has no project {project}.")
     if i not in l.rows:
         raise Fail(f"{m['folder']}: its tasks can't be read now.")
@@ -442,7 +454,7 @@ def link(args):
                 if row["state"] in ("todo", "scheduled"):  # push() says nothing of these: the card is put there now
                     at = f"{service}:{item['id']}"
                     board.back_to_new(l, at, l.st["issues"][at])
-                words = f"{ref} is linked to {item['key']}: its column follows the task."
+                words = f"{ref} is linked to {item['key']}: " + ("its column follows the task." if l.writes else f"Skepr reads it, and changes nothing in {service}.")
             if rec and (not args.ref or row["state"] in outsiders.WAITING):
                 words += f" {item['key']} is by an outsider, {rec['who']}: {ref} can't start before you press Read on it in the Plan."
     except PlannerError as e:
@@ -451,41 +463,98 @@ def link(args):
     say(args, {"issue": item["key"], "ref": ref}, words)
 
 
+def picked(l, info, keys, listed, failed):
+    """The cards the person picked by key, each as it is now. One that can't come in is said, and the others still do."""
+    out = []
+    for text in dict.fromkeys(keys):
+        at = l.client.split_key(text)
+        if not at or at[0] and not config.same_project(l.service, at[0], info["key"]):
+            raise Fail(f"{text!r} isn't an issue of {info['key']}, like {l.client.key_example}.")
+        try:
+            item = l.client.find(info["key"], at[1])
+        except PlannerError as e:
+            if e.kind in ("offline", "auth"):
+                raise
+            failed.append(f"{text}: {e}")
+            continue
+        kind = {c["id"]: c["type"] for c in info["columns"]}.get((item or {}).get("column"))
+        taken = item and passes.linked(l, item["id"])
+        if item and any(x["id"] == item["id"] for x in out):
+            continue  # named twice
+        why = (f"isn't an issue of {info['key']}" if not item else f"is now {item['key']}, in another project" if item["project"] != info["id"] else
+               f"is {taken} already" if taken else "is closed" if item["archived"] or kind in ("completed", "canceled") else None)
+        if why:
+            failed.append(f"{text} {why}.")
+        else:
+            out.append(item)
+            listed.append(listing(l, info, item))
+    return out
+
+
+def listing(l, info, x):
+    """A card as the person picks it: never more of it than its title. outsider: whom it is by, when that is no member."""
+    who = x.get("author")
+    stranger = card.by_outsider(passes.place_known(l, info["key"]), who)
+    return {"key": x["key"], "title": outsiders.marked((who or {}).get("name"), x["title"]) if stranger else x["title"],
+            **({"words": outsiders.clean_title(x["title"]), "who": outsiders.clean_name((who or {}).get("name")), "outsider": stranger,
+                "known": (who or {}).get("standing") == "outsider", "status": x.get("status") or "", "url": x["url"], "created": x.get("created"),
+                "column": next((c["name"] for c in info["columns"] if c["id"] == x["column"]), "")} if "url" in x else {})}
+
+
 def import_(args):
-    """planner import <project> [--column t] [--dry-run]: a To do for each open issue not linked yet. None starts."""
+    """planner import <project> [--column t] [--dry-run]: a To do for each open issue not linked yet. None starts.
+    --issue: only these; the one way where a planner's cards come in only as the person picks them."""
     c = link_machine()
-    service, project = mapping(c, args.project)
-    added, listed, failed, cut, strangers = [], [], [], [], 0
+    added, listed, failed, cut, short, notes, strangers = [], [], [], [], [], [], 0
     try:
+        service, project = mapping(c, args.project)
+        make = config.SERVICES[service]
+        if make.picked_only and not args.dry_run and not args.issue:
+            raise Fail(f"Issues of {project} come in only as they are picked: \"Bring in issues…\" in the Plan, or here one by one. List them: "
+                       f"herdr-task planner import {project} --dry-run. Then: herdr-task planner import {project} --issue 12 --issue 15")
         with passes.session(c, service) as (l, infos):
             i, m, info = mapped(l, infos, project)
-            found, cut = open_issues(l, info, args.column or "")
-            place = passes.place_known(l, project)
-            for x in found:
-                if passes.linked(l, x["id"]):
-                    continue
-                who = x.get("author")
-                listed.append({"key": x["key"], "title": outsiders.marked((who or {}).get("name"), x["title"])
-                               if card.by_outsider(place, who) else x["title"]})
-                if args.dry_run:
-                    continue
+            if args.issue:
+                found = picked(l, info, args.issue, listed, failed)
+            elif make.picked_only:
+                types = {x["id"]: x["type"] for x in info["columns"]}
+                found, more = l.client.open_list(project)
+                found = [x for x in found if not passes.linked(l, x["id"]) and (not args.column or types.get(x["column"]) == args.column)]
+                listed = [listing(l, info, x) for x in found]
+                cut, short = ([project], [f"{project} has more open issues: only the newest are listed."]) if more else ([], [])
+                passes.note(l, infos)
+                notes = (info.get("notes") or []) + l.client.list_notes()
+            else:
+                found, cut = open_issues(l, info, args.column or "")
+                found = [x for x in found if not passes.linked(l, x["id"])]
+                listed = [listing(l, info, x) for x in found]
+                short = [f"{name}: only the 500 most recently changed issues were looked at (the planner gives no more)." for name in cut]
+            for x in [] if args.dry_run else found:
                 try:
-                    added.append(passes.make_task(l, i, m, info, l.client.fetch(x["id"])))
+                    added.append(passes.make_task(l, i, m, info, x if args.issue else l.client.fetch(x["id"])))
                     strangers += bool(l.rows[i][-1].get("outsider"))
                 except PlannerError as e:
                     failed.append(f"{x['key']}: {e}")
     except PlannerError as e:
         raise Fail(str(e))
     head = (f"{len(listed)} open issues of {project} aren't linked." if args.dry_run else
-            f"{len(added)} To dos made of {project}'s {len(listed)} unlinked issues; none was started.")
+            f"{len(added)} To dos made of {project}'s {len(listed)} {'picked' if args.issue else 'unlinked'} issues; none was started.")
     lines = [head, *(f"  {x['key']} {x['title']}" for x in listed if args.dry_run), *(f"  {why}" for why in failed)]
     if strangers:
         lines.append(f"{strangers} by outsiders: each can't start before you press Read on it in the Plan.")
-    lines += [f"{name}: only the 500 most recently changed issues were looked at (the planner gives no more)." for name in cut]
+    lines += short + notes
     if args.dry_run and listed:
-        lines.append(f"Without --dry-run, each becomes a To do in {m['folder']}; none is started.")
-    say(args, {"project": project, "issues": listed, "added": added, "failed": failed, "cut": cut, "dry_run": bool(args.dry_run)},
-        "\n".join(lines))
+        lines.append(f"Bring one in: herdr-task planner import {project} --issue {listed[0]['key'].lstrip('#')}. It becomes a To do in {m['folder']}; none is started."
+                     if make.picked_only else f"Without --dry-run, each becomes a To do in {m['folder']}; none is started.")
+    say(args, {"project": project, "issues": listed, "added": added, "failed": failed, "cut": cut, "dry_run": bool(args.dry_run),
+               **({"notes": notes} if notes else {})}, "\n".join(lines))
+
+
+def more_of(st, m):
+    """What is different about a planner Skepr only reads, and what its project said of itself."""
+    info, make = st["projects"].get(f"{m['service']}:{m['project']}") or {}, config.SERVICES.get(m["service"])
+    return {k: v for k, v in (("reads_only", config.reads_only(m["service"])), ("picks", bool(make and make.picked_only)),
+                              ("notes", info.get("notes"))) if v}
 
 
 def status_of():
@@ -499,7 +568,7 @@ def status_of():
         projects.append({**{k: m[k] for k in ("service", "project", "folder", "machine", "new_tasks", "review_column", "board")},
                          "visibility": place["visibility"], "linked": len(entries), "hands_off": sorted(e["ref"] for e in entries if e.get("off")),
                          "waiting": sorted(e["ref"] for e in entries if e.get("request")), "outbox": len(ops),
-                         "error": next((o["error"] for o in ops if o.get("error")), None)})
+                         "error": next((o["error"] for o in ops if o.get("error")), None), **more_of(st, m)})
     services = {s: st["health"].get(s) or {"ok": None} for s in sorted({m["service"] for m in c["projects"]})}
     return {"runs_here": config.is_link_machine(c), "machine": c.get("machine") or "", "services": services,
             "outbox": len(st["outbox"]), "projects": projects,
@@ -511,6 +580,12 @@ def ago(ms):
         return "never"
     s = max(0, (now() - ms) // 1000)
     return f"{s} s ago" if s < 90 else f"{s // 60} min ago" if s < 5400 else f"{s // 3600} h ago"
+
+
+def clock(ms):
+    """When, on this machine's clock: the time alone for today."""
+    t = time.localtime(ms / 1000)
+    return time.strftime("%H:%M" if time.strftime("%F", t) == time.strftime("%F") else "%F %H:%M", t)
 
 
 def shown_folder(folder, machine):
@@ -542,18 +617,19 @@ def view_of():
         if info:
             board = page_of(c, m["service"], "board", info)
         projects.append({"service": m["service"], "project": m["project"], "name": name, "folder": folder, "machine": machine,
-                         "board": board})
+                         "board": board, **more_of(st, m)})
         for g in (st["goals"].get(key) or {}).get("list") or []:
             page = page_of(c, m["service"], "group_url", info, g["id"]) if info and g.get("id") else None
             goals.append({**g, "url": page, "service": m["service"], "project": m["project"], "folder": folder, "machine": machine})
     for e in st["issues"].values():
-        issues[f"{e['machine']}:{shown_folder(e['folder'], e['machine'])}:{e['ref']}"] = {**(e.get("info") or {}), "goal": e.get("snap_goal") or None}
+        issues[f"{e['machine']}:{shown_folder(e['folder'], e['machine'])}:{e['ref']}"] = {**(e.get("info") or {}), "goal": e.get("snap_goal") or None,
+                                                                                                **({"gone": e["gone"]} if e.get("gone") else {})}
     services = sorted({p["service"] for p in c["projects"]})
     health = [st["health"].get(s) or {"ok": None} for s in services]
     worst = next((h for h in health if h.get("ok") is False), health[0])
     return {"configured": True, "runs_here": config.is_link_machine(c), "machine": c.get("machine") or "", "here": c["here"],
             "root": next(((c.get(s) or {}).get("url") for s in services if (c.get(s) or {}).get("url")), None),
-            "health": {"ok": worst.get("ok"), "error": worst.get("error"), "last_sync": worst.get("last_sync")},
+            "health": {"ok": worst.get("ok"), "error": worst.get("error"), "last_sync": worst.get("last_sync"), **({"since": worst["since"]} if worst.get("since") else {})},
             "outbox": len(st["outbox"]), "projects": projects, "goals": goals, "issues": issues}
 
 
@@ -565,7 +641,7 @@ def status_text(d):
                                      "  herdr-task planner project add <planner> <key> --folder <repo>"])
     lines = [] if d["runs_here"] else [f"The link runs on {d['machine'] or 'the hub'}, not here: what is below is what this machine knows."]
     for name, h in d["services"].items():
-        state = "not run yet" if h.get("ok") is None else "ok" if h["ok"] else f"failing: {h.get('error')}"
+        state = "not run yet" if h.get("ok") is None else "ok" if h["ok"] else f"failing{f' since ' + clock(h['since']) if h.get('since') else ''}: {h.get('error')}"
         lines.append(f"{name}: {state} · last sync {ago(h.get('last_sync'))}")
         lines += [f"  {key}: not added as a task: {f['error']}" for key, f in (h.get("failed") or {}).items()]
         lines += [f"  {where}: its tasks can't be read: {why}" for where, why in (h.get("unread") or {}).items()]
@@ -576,10 +652,12 @@ def status_text(d):
                          f", hands off: {', '.join(p['hands_off'])}" if p["hands_off"] else "",
                          f", asked of you: {', '.join(p['waiting'])}" if p["waiting"] else "",
                          ", board read-only" if p["board"] == "readonly" else "",
+                         ", Skepr only reads it" if p.get("reads_only") else "",
                          "" if p["visibility"] == "private" else ", anyone can read it" if p["visibility"] == "public" else ", who can read it isn't known",
                          "" if not p["new_tasks"] else ", new tasks go to the plan" if p["visibility"] == "private" else
                          ", new tasks stay here (each one's words are yours to confirm)"])
         lines.append(f"{p['service']} {p['project']} → {where}: {p['linked']} linked{extra}" + (f" ({p['error']})" if p["error"] else ""))
+        lines += [f"  {x}" for x in p.get("notes") or []]
     return "\n".join(lines + unnamed)
 
 
@@ -624,6 +702,8 @@ def connect(args):
     new = {**({"url": root} if root else {}), **({} if args.me is None else {"me": args.me})}
     config.write(lambda c: c.update({args.service: {**(c.get(args.service) or {}), **new}}))
     words = [f"{args.service}: {root or 'connected'}."]
+    if make.unfinished:
+        words.append(f"It isn't finished: Skepr only reads it. Next: herdr-task planner project add {args.service} <key> --folder <repo>")
     if make.secrets:
         count = {1: "its secret", 2: "its two secrets"}.get(len(make.secrets), "its secrets")
         words = [f"{words[0]} Store {count} on the machine that runs the link (each is typed at its prompt):",
@@ -635,6 +715,9 @@ def project(args):
     how = f"herdr-task planner project {args.do} <planner> <key>" + (" --folder <repo>" if args.do == "add" else "")
     named_planner(args.service, how)
     here = config.load()
+    make, was = config.SERVICES[args.service], None
+    if not make.writes:
+        was, args.key, info = read_first(args, here, make)
     if args.do == "add" and args.new_tasks:
         place = card.place_of(args.service, args.key, passes.project_now(here, args.service, args.key, ask="always"))
         if not card.is_private(place):
@@ -643,7 +726,7 @@ def project(args):
 
     def change(c):
         # a link that names no planner is replaced, or removed, by its key
-        keep = [p for p in c.get("projects") or [] if not (p.get("service") in (args.service, None, "") and p.get("project") == args.key)]
+        keep = [p for p in c.get("projects") or [] if not (p.get("service") in (args.service, None, "") and p.get("project") in (args.key, was or args.key))]
         if args.do == "remove":
             if len(keep) == len(c.get("projects") or []):
                 raise Fail(f"{args.key} isn't mirrored.")
@@ -661,16 +744,56 @@ def project(args):
         if not m["folder"]:
             raise Fail("Which repo takes its tasks? --folder <path>")
         m["board"] = "" if m["board"] == "requests" else m["board"]
+        other = next((p for p in keep if p.get("service") and p.get("machine", "") == m["machine"] and same_folder(p["folder"], m["folder"])
+                      and not (make.writes and not config.reads_only(p["service"]))), None)
+        if other:
+            raise Fail(f"{m['folder']} is linked to {other['project']} ({other['service']}) already, and a folder has one plan. Nothing was changed. "
+                       f"To change it: herdr-task planner project remove {other['service']} {other['project']}, then this again.")
         c["projects"] = keep + [m]
 
     config.write(change)
+    moved = passes.renamed(args.service, args.key, was, info, args.do == "remove") if not make.writes else []
     if args.do == "add":
         from ..scheduler import ensure_scheduler
         try:
             ensure_scheduler(quiet=True)
         except Exception:
             pass
-    say(args, status_of(), f"{args.key} is {'no longer mirrored' if args.do == 'remove' else 'mirrored'}.")
+    say(args, status_of(), f"{args.key} is {'no longer mirrored' if args.do == 'remove' else 'mirrored'}."
+        + ("" if make.writes or args.do == "remove" else
+           f" Skepr only reads it: nothing is written to {args.service}. Issues come in as you pick them: \"Bring in issues…\" in the Plan.")
+        + "".join(f"\n{x}" for x in moved + ((info or {}).get("notes") or [] if not make.writes else [])))
+
+
+def same_folder(a, b):
+    real = lambda p: os.path.realpath(os.path.expanduser(p))
+    return real(a) == real(b)
+
+
+def read_first(args, c, make):
+    """A project of a planner Skepr only reads, before it is linked: (the key it was linked by, when this is the same one under a
+    new name, else None; its key as the planner writes it; what it says of itself). Every reason it can't be read is
+    said now, and then nothing is changed. On a machine that doesn't run the link nobody can look: the link says it."""
+    try:
+        key = make.clean_key(args.key)
+        mine = [p for p in c["projects"] if p["service"] == args.service]
+        linked = next((p["project"] for p in mine if config.same_project(args.service, p["project"], key)), None)
+        if args.do == "remove":
+            return None, linked or key, None
+        if args.new_tasks:
+            raise Fail(reads_only({"service": args.service, "project": key}))
+        if not config.is_link_machine(c):
+            return None, linked or key, None
+        st = passes.read_state()
+        client = config.open_planner(args.service, c)
+        kept = st["kept"].get(args.service) or {}
+        # one not linked now is looked at as if for the first time: whatever had its name before doesn't count
+        client.resume(kept if linked else {k: v for k, v in kept.items() if k != "repos"}, True)
+        info = client.project(key)
+    except PlannerError as e:
+        raise Fail(f"{e} Nothing was changed.")
+    old = next((p["project"] for p in mine if (st["projects"].get(f"{args.service}:{p['project']}") or {}).get("id") == info["id"]), None)
+    return old if old and old != info["key"] else None, info["key"], info
 
 
 def check(args):

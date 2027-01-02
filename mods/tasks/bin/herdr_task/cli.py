@@ -147,7 +147,7 @@ def remote_run(machine, argv, timeout=None):
     if argv[:1] == ["_job"]:
         # an action that was still running there (link.PENDING): its result, waiting again
         return link.follow(machine, argv[1] if len(argv) > 1 else "", argv, time.monotonic() + link.wait_s())
-    if argv[:1] and argv[0] in link.ACTIONS:
+    if link.acts(argv):
         # the person's action: runs there whole even when the link drops, its result read back (SHEP-227, #1055)
         return link.action(machine, argv, install)
     wait = ["--timeout", str(timeout)] if timeout else []
@@ -210,7 +210,7 @@ def main():
     if argv[:1] == ["--detach"]:
         # #1211: the window's way to run an action that may outlast its 30 s (an Accept waiting on GitHub's merge)
         argv = argv[1:]
-        if argv[:1] and argv[0] in link.ACTIONS:
+        if link.acts(argv):
             r = link.local_action(argv, ENTRY)
             sys.stdout.write(r.stdout or "")
             sys.stderr.write(r.stderr or "")
@@ -542,6 +542,8 @@ def main():
     c = pl_cmd("import", "a To do for each open issue of a mirrored project not linked yet; none is started")
     c.add_argument("project")
     c.add_argument("--column", choices=["backlog", "unstarted", "started"], help="only columns of this stateType")
+    c.add_argument("--issue", action="append", help="only this one, as it is now (again for more): 12, \"#12\" or MKT-4. The only way in where issues "
+                                                    "come in as the person picks them")
     c.add_argument("--dry-run", action="store_true", help="only list them")
     c = cmd("tick", cmd_tick, "start queued tasks that can go; mark merged ones done (Herdr runs this)", id=False)
     c.add_argument("--machine", help=argparse.SUPPRESS)  # this machine's name, from Herdr's window (HERD-40)

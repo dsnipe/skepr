@@ -199,6 +199,21 @@ describe("Start and Add to plan", () => {
     expect(ran().slice(0, 2)).toEqual(["plan SF-1 --read --folder /r/shop --json", "plan SF-1 --read --shown=r0 --todo=--Look --folder /r/shop --json"]);
   });
 
+  test("a repository's issues are listed, and only the picked ones brought in (SF-326)", async () => {
+    const issue = { key: "#12", words: "Dark mode", who: "lee", outsider: true, known: true, column: "Backlog", url: "https://g/i/12", created: 1 };
+    const at = { project: "mira/shop-site", machine: null };
+    say("act.json", { project: "mira/shop-site", issues: [issue], cut: [], added: [], failed: [] });
+    expect(await go("plan-issues", { ...at })).toEqual({ ok: true, list: { project: "mira/shop-site", issues: [issue], cut: [], notes: [] } });
+    say("act.json", { added: ["SF-9"], failed: [] });
+    expect(await go("plan-bring", { ...at, machine: "vm", issues: ["#12", "9"] })).toEqual({ ok: true, added: ["SF-9"], failed: [] });
+    expect(ran()).toEqual(["--detach planner import mira/shop-site --dry-run --json", "--on vm planner import mira/shop-site --issue=#12 --issue=9 --json"]);
+    expect(await go("plan-bring", { ...at, issues: [] })).toEqual({ ok: false, error: "Pick an issue first." });
+    for (const bad of [{ project: "--all" }, { machine: "a b" }]) await expect(go("plan-issues", { ...at, ...bad })).rejects.toThrow("bad project");
+    await expect(go("plan-bring", { ...at, issues: ["--column"] })).rejects.toThrow("bad issues");
+    say("act.json", { error: "GitHub doesn't answer." });
+    expect(await go("plan-issues", { ...at })).toEqual({ ok: false, error: "GitHub doesn't answer." });
+  });
+
   test("a refusal comes back as an error", async () => {
     say("act.json", { error: "SF-1 is held: after SF-2." });
     expect(await go("plan-start")).toEqual({ ok: false, error: "SF-1 is held: after SF-2." });

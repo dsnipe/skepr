@@ -2,9 +2,9 @@
 // progress this week, what is later; the only writes are Start (or Queue) and Add to plan. A phone shows a row on two
 // lines, with the buttons at the first one's end.
 import clsx from 'clsx'
-import { dayWords, doneWords, goalCountWords, progressWords, startEnd, openWords, FIRST, GOAL_FIRST } from '@core/plan-view.js'
+import { BRING, dayWords, doneWords, goalCountWords, progressWords, startEnd, openWords, FIRST, GOAL_FIRST } from '@core/plan-view.js'
 import { goalWords } from '@core/tasks.js'
-import { BackIcon, ic, IconButton, NextIcon, OpenIcon, PlusIcon, PriorityMark, RoundButton, XIcon } from '@client/ui.tsx'
+import { BackIcon, DownloadIcon, ic, IconButton, NextIcon, OpenIcon, PlusIcon, PriorityMark, RoundButton, XIcon } from '@client/ui.tsx'
 import type { Counts, Group, Part, PlanModel, Progress, Row } from './model.ts'
 
 const day = dayWords as (iso: string | null | undefined, now?: number) => string
@@ -28,6 +28,8 @@ export type Handlers = {
   onGoal: (key: string) => void
   /** "+ New for later" at the Later heading (SF-67) */
   onNew: () => void
+  /** "Bring in issues…" beside it, where the scope has such a project (SF-326) */
+  onBring?: () => void
   /** the row of the task the form just added: lit */
   isNew?: (row: Row) => boolean
 }
@@ -112,25 +114,32 @@ function Details({ row, now, onShow, onRead }: Props & { row: Row }) {
   return (
     <div data-details className="flex flex-col gap-2 pr-3 pb-2.5 pl-7.5 text-[0.75rem] phone:text-[0.8125rem]">
       <div className="text-fg3">{facts}</div>
+      {row.gone ? <p data-gone className="text-work-fg [overflow-wrap:anywhere]">{row.gone.text}</p> : null}
       {row.task.words ? <p className="text-fg2 [overflow-wrap:anywhere]">{row.task.words}</p> : null}
       <div className="flex flex-wrap gap-2">
         {/* a task finished long ago is no longer in Tasks' list */}
         {row.task.taskId ? <button type="button" data-show className={pill} onClick={() => onShow(row)}>Show in Tasks</button> : null}
         {row.outsider?.read === 'yes' && ['todo', 'scheduled'].includes(row.section) ? <button type="button" data-reread className={pill} onClick={() => onRead(row)}>Read the card again</button> : null}
-        {row.url ? <a data-issue className={pill} href={row.url} target="_blank" rel="noreferrer">Open the issue</a> : null}
+        {row.gone?.url ? <a data-moved className={pill} href={row.gone.url} target="_blank" rel="noreferrer">Open {row.gone.key}</a> : null}
+        {row.url && !row.gone ? <a data-issue className={pill} href={row.url} target="_blank" rel="noreferrer">Open the issue</a> : null}
       </div>
     </div>
   )
 }
 
-function Heading({ text, note, onNew }: { text: string; note: string; onNew?: () => void }) {
+function Heading({ text, note, onNew, onBring }: { text: string; note: string; onNew?: () => void; onBring?: () => void }) {
+  const press = 'press-dim flex shrink-0 items-center gap-1 self-center rounded-row px-1.5 text-[0.75rem] text-fg2 hover:bg-hover hover:text-fg coarse:min-h-11 phone:min-h-11 phone:text-[0.875rem]'
   return (
     <div className="flex min-w-0 items-baseline gap-1.5 px-2 pb-1">
       <h3 className="shrink-0 text-[0.875rem] font-semibold text-fg">{text}</h3>
       <span className="min-w-0 truncate text-[0.75rem] text-fg3">{note}</span>
+      {onBring ? (
+        <button type="button" data-plan-bring-open onClick={onBring} className={clsx(press, 'ml-auto')}>
+          <DownloadIcon aria-hidden className="size-3.5" />{BRING.button}
+        </button>
+      ) : null}
       {onNew ? (
-        <button type="button" data-plan-new onClick={onNew}
-          className="press-dim ml-auto flex shrink-0 items-center gap-1 self-center rounded-row px-1.5 text-[0.75rem] text-fg2 hover:bg-hover hover:text-fg coarse:min-h-11 phone:min-h-11 phone:text-[0.875rem]">
+        <button type="button" data-plan-new onClick={onNew} className={clsx(press, !onBring && 'ml-auto')}>
           <PlusIcon aria-hidden className="size-3.5" />New for later
         </button>
       ) : null}
@@ -143,7 +152,7 @@ function Section({ part, heading, note, rows, empty, add, ...p }: Props & { part
   const shown = open ? rows : rows.slice(0, FIRST)
   return (
     <section data-part={part}>
-      <Heading text={heading} note={note} onNew={add ? p.onNew : undefined} />
+      <Heading text={heading} note={note} onNew={add ? p.onNew : undefined} onBring={add && p.model.picks.length ? p.onBring : undefined} />
       {rows.length ? <ul>{shown.map((r) => <RowLine key={r.id} row={r} {...p} />)}</ul>
         : empty ? <p className="px-2 py-1 text-[0.75rem] text-fg3 phone:text-[0.875rem]">{empty}</p> : null}
       {rows.length > FIRST ? (
@@ -285,7 +294,7 @@ export function PlanBody(p: Props) {
       {model.progress.length ? <ProgressCards progress={model.progress} colours={model.colours} phone={p.phone} onTasks={p.onTasks} /> : null}
       {model.groups ? (
         <>
-          <Heading text="Later" note="grouped by goal" onNew={p.onNew} />
+          <Heading text="Later" note="grouped by goal" onNew={p.onNew} onBring={model.picks.length ? p.onBring : undefined} />
           <GoalList {...p} groups={model.groups} />
         </>
       ) : model.configured ? (
@@ -310,7 +319,7 @@ export function PlanFrame({ onClose, scope, sending, onBack, ...p }: Props & { o
       <OpenIcon aria-hidden className="size-3.5 shrink-0" />
     </a>
   ) : null
-  // "Add to plan" (send.tsx) and an outsider's card (read.tsx) take the rows' place; Back and Cancel return to them
+  // "Add to plan" (send.tsx), an outsider's card (read.tsx) and the issues to bring in (bring.tsx) take the rows' place; Back and Cancel return to them
   return (
     <section data-plan-screen aria-label="Plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className={clsx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'pt-[calc(env(safe-area-inset-top)+6px)] pb-1.5' : 'h-12')}>
@@ -325,9 +334,9 @@ export function PlanFrame({ onClose, scope, sending, onBack, ...p }: Props & { o
       <div className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-1.5 py-3">
         <PlanBody {...p} />
       </div>
-      <footer data-health={model.health.tone} className={clsx('flex shrink-0 items-center gap-2 border-t border-line px-4 text-[0.75rem]', phone ? 'min-h-9 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))]' : 'h-9')}>
+      <footer data-health={model.health.tone} className={clsx('flex shrink-0 items-center gap-2 border-t border-line px-4 text-[0.75rem]', phone ? 'min-h-9 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))]' : 'min-h-9 py-1.5')}>
         <span aria-hidden className={clsx('size-2 shrink-0 rounded-full', TONE[model.health.tone])} />
-        <span className={clsx('min-w-0 flex-1 truncate', model.health.tone === 'bad' ? 'text-need-fg' : 'text-fg3')}>{model.health.text}</span>
+        <span className={clsx('min-w-0 flex-1', model.health.tone === 'bad' ? 'text-need-fg [overflow-wrap:anywhere]' : 'truncate text-fg3')}>{model.health.text}</span>
         {phone ? null : <span className="shrink-0 text-fg3">P to open · Esc to close</span>}
       </footer>
       </>)}

@@ -412,7 +412,7 @@ def to_plan(s, t, link, text=None):
         t["plan_text"] = {"text": text.strip()}
     c = planner_config.load()
     m = planner_config.mirrored(s.loc["folder"], c)
-    if not m or not m["new_tasks"]:
+    if not m or not m["new_tasks"] or planner_config.reads_only(m["service"]):
         return None
     place = planner_card.place_of(m["service"], m["project"], project_now(c, m["service"], m["project"], ask="unknown"))
     if not planner_card.is_private(place):

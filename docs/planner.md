@@ -13,8 +13,8 @@ the plan is this list."
 
 If your team keeps a shared one, Skepr can be the fast layer (the work) under that slow one (backlog, priorities, who
 does what): the link mirrors chosen repos with a planner project. Every command that links names the planner, and one
-that doesn't is refused with the names you can choose. There is one today, [itsaplan](#itsaplan);
-`mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
+that doesn't is refused with the names you can choose. There is one today, [itsaplan](#itsaplan),
+and one being built, [GitHub Issues](#github-issues-unfinished); `mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
 
 ```bash
 herdr-task planner connect <planner> --url <its address>
@@ -59,6 +59,54 @@ task's goal is an **initiative** of the mirrored project.
 A link saved before planners had to be named is an itsaplan link: the name is written into the settings once, and
 nothing else changes (links, waiting writes and cards stay). A machine not updated yet reads the result as before. A
 link without a name after that is not mirrored, and `planner status` says how to name it.
+
+## GitHub Issues (unfinished)
+
+**This isn't finished.** Skepr reads a repository's issues and writes nothing to GitHub. Nothing in Skepr offers it yet: only
+these commands turn it on.
+
+```bash
+gh auth status                # the login it uses is the one gh already has
+herdr-task planner project add github mira/shop-site --folder ~/dev/shop
+herdr-task planner import mira/shop-site --dry-run          # the open issues not here yet
+herdr-task planner import mira/shop-site --issue 12 --issue 15
+```
+
+A folder is linked to one repository, which need not be the one its code is in. A folder has one plan: one that is linked to
+another planner, or another repository, is refused until that link is removed. Skepr keeps and prints no token: every request goes
+through `gh`, and each one is a GET.
+
+- **Issues come in only as you pick them:** with **Bring in issues…** in the Plan, or `--issue`. Each picked one becomes a To do;
+  nothing comes in, and nothing starts, by itself. The list has the newest 500 open ones; pull requests are left out. Keys look like `#12`.
+- **Who wrote it** stands beside each issue. A member is somebody with the right to push, asked of GitHub; the word GitHub
+  shows beside a name ("collaborator", "contributor") decides nothing. Where your login may not ask, and for bots and deleted accounts,
+  the author counts as an [outsider](#a-card-by-an-outsider) in a public repository. An outsider's issue comes in marked, unread and unable to start.
+  At most 25 authors are asked about at a time; when there are more, the list says so, and opening it again checks on.
+- **The status** is GitHub's own issue status, a public preview there, read by its category and not by its name:
+
+  | On GitHub | In Skepr |
+  |---|---|
+  | open, no status or a backlog one | Backlog |
+  | planned | To do |
+  | started | In progress; one whose name says review: In review |
+  | completed, or closed | Done |
+  | closed as not planned, or as a duplicate | Canceled |
+  | a category Skepr doesn't know | no move is read |
+
+- **A status changed there** asks for a step here, as a question: GitHub's list doesn't say who changed it, and Skepr uses your own account,
+  so a start waits for your yes too ("Start it from the planner?"). An issue closed before the work here is ready, in any way, asks whether to cancel the task. Keep leaves the issue where it is. A title or text changed
+  there reaches a task not started, as [below](#who-owns-what).
+- **What is missing is said:** no issue statuses in the repository, an archived one, issues turned off, a repository this login can't
+  read, `gh` missing or not signed in. Tasks already here stay.
+- **A new address is shown, not followed.** A renamed repository stops being read, and the footer says its new name; `planner project
+  add github <new name>` follows it and keeps the links. An issue moved to another repository, or deleted, is a note on its task with
+  the new address. That one is noticed within an hour, or at `planner sync`.
+- **GitHub away:** the footer says since when. Nothing is lost.
+- **The hourly limit.** The list is asked for once a minute at most, never each card, with the mark of the answer before it; an
+  unchanged answer costs nothing of the limit. Measured on the tests' fake GitHub: an hour with no change, three linked issues, is 70
+  requests and 0 of them are charged. A change costs one list. A repository that can't be read is asked about every 5 minutes. At the limit Skepr asks nothing until it is over, and says so.
+
+Not there yet: Add to plan, moving or commenting on an issue, `--new-tasks`, goals, GitHub Projects, servers other than github.com.
 
 ## What moves
 
@@ -224,7 +272,7 @@ you, could open the card in a browser, and could pretend to be you.
   A To do made from an issue (here, by import or by delegation) leaves its card where it is until it starts.
   The issue is looked up by its number; an archived one, or one that moved to another project, is refused and said.
 - `herdr-task planner import MKT --dry-run` lists the project's open issues with no task; without `--dry-run` each
-  becomes a To do. None is started. `--column backlog|unstarted|started` narrows it. Always the dry run first.
+  becomes a To do, or only the ones named with `--issue MKT-4` (again for more). None is started. `--column backlog|unstarted|started` narrows it. Always the dry run first.
   The planner gives at most 500 issues of one column: a column with more is named, and the rest of it is not looked at.
 - Both run on the link machine. Without them: delegate the issues to the agent member (in bulk, on the board).
 
@@ -255,7 +303,10 @@ is not committed: nothing starts it.
   (a blocker in a project that isn't mirrored is named, and Start stays: its state isn't known here). **Only here:**
   the tasks not linked; those of mirrored repos also keep "Add to plan", which shows [what would be
   sent](#what-leaves-this-computer) in the rows' place; Esc or Cancel goes back to them.
-- **Footer:** the link's health; with no planner, "No planner linked: the plan is this list."
+- **Bring in issues…** beside "From the plan", only for a planner whose issues come in as they are picked ([GitHub](#github-issues-unfinished)): the open
+  issues not here yet, in the rows' place, each with its status and author (an outsider's in amber), and a box to find one. Tick some and press
+  **Bring in**; one that changed meanwhile is named and stays out. Esc or Cancel goes back.
+- **Footer:** the link's health, and since when it fails; with no planner, "No planner linked: the plan is this list."
 
 - **Goals** (when they show, see below): Later is one list grouped by goal, and every live goal has a row, even one
   whose tasks all work, wait in the queue or are done. The row has a square in its colour, its name, "N of M" (a
@@ -284,7 +335,7 @@ The web app has the same screen (web/plugins/plan), so the plan is on the phone 
 header (as the window's) or in its menu, `P` while the Tasks list has the keyboard, or `?plan` in the address (keep it
 as a link); Esc or Back closes it. On a desktop it covers the middle column, on a phone the whole screen, a row on two
 lines. Same sections, rows, order and words as the window (both use core/plan-view.js), with the same writes: Start,
-Queue, Add to plan and Read. A phone's Tasks has no scope, so its progress cards have no "open in Tasks". Its scope is its own,
+Queue, Add to plan, Read and Bring in issues. A phone's Tasks has no scope, so its progress cards have no "open in Tasks". Its scope is its own,
 kept in the browser. The service reads `herdr-task planner view` and the lists' `start_waits` only while a page has the
 screen open: every 60 s and when a task list changes.
 
@@ -327,7 +378,8 @@ An adapter is a `Planner` subclass (`planner/__init__.py` has the plain dicts it
 It must read a project's columns, its change marks and its cards (`project`, `marks`, `fetch`, `find`, `find_created`,
 `issues`, `changed`), create and move a card, and give a card's and a board's address. Errors are `PlannerError` with
 a kind: `offline`, `auth`, `missing` or `refused`. Answer `missing` for "not found" from any call, `project` included:
-the link tells a lost board from a deleted card by it, so never turn one into an empty list.
+the link tells a lost board from a deleted card by it, so never turn one into an empty list. `plain=True` says the words are whole
+as they are; `gone` carries a card's new address, or says it was deleted.
 
 **Who wrote it.** Unless only people let in can write its cards (`writers = "members"`, as itsaplan), each card carries
 `author`: a name and a `standing` of `"member"`, `"outsider"` or `"unknown"`, and so does each move and comment in
@@ -350,7 +402,13 @@ Everything else it declares, and the link asks before it uses it. itsaplan has a
 | `"make_goals"` | `create_group` | only goals already there are set; the task says when one is not |
 | `visibility` | who can read a place: `"public"`, `"private"`, or `"unknown"` when each one differs; `project` then answers `visibility`, and `account` when it knows whom it posts as | unknown, which counts as public |
 | `writers` | who can write its cards: `"members"`, or `"unknown"` when each card says so | unknown: a card that doesn't say is an outsider's unless the place is private |
-| `"one_list"` | `cards`: a project's cards, each whole, in one request | one request per linked card |
+| `"one_list"` | `cards(project, only)`: a project's cards, each whole, in one request (`only`: the linked ones, when nothing else is wanted) | one request per linked card |
+| `writes = False` | it is only read: no write is ever queued for it, and commands that would write refuse | its cards are moved and made |
+| `picked_only = True` | issues come in only as the person picks them; the Plan has "Bring in issues…" | `import` brings in all |
+| `unfinished = True` | no help, list or message offers it; `connect` and `project add` take its name | it is offered |
+| `look_at`, `looked` | a linked card's own look, now and then: gone, or moved to another address | what `fetch` says |
+| `open_list`, `list_notes`, `notes` | the open cards to pick from, with a mark when cut; what the person should know of that list, and of a project | `issues`; none |
+| `resume`, `clean_key` | what it kept from the pass before (marks, when to ask again); a project's key as it is written | |
 
 The question for a start is answered like the others: on the card in Waits on you, or `herdr-task plan SF-41
 --confirm` / `--keep`. A move that is no step is moved back either way. The tests' `test/fake_poor_planner.py` is the
