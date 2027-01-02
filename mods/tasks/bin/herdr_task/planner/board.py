@@ -195,7 +195,7 @@ def noticed(l, info, entry, item, was, row):
     reviewing = column_for(info, "review", m.get("review_column"))
     left, to, stranger = types.get(was), types.get(column), outside(l, entry, None)
     verdict = rule(state, to, column == reviewing != column_for(info, "working"))
-    if stranger and to in ("completed", "canceled"):  # its author may have closed it: a wish at most
+    if to in ("completed", "canceled"):  # closed before the work here is ready: is it still wanted?
         verdict = "adopt" if state == "done" else verdict if verdict == "accept" else "cancel"
     if (verdict == "start" and left == "started" or verdict == "stop" and left != "started" or verdict == "sendback" and was != reviewing
             or verdict == "reopen" and left not in ("completed", "canceled")):

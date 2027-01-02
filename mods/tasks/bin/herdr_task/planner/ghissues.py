@@ -32,6 +32,7 @@ ME_MS = 3600000       # whose login gh has
 SLOW_MS = 60000       # the wait when GitHub asks to slow down and doesn't say for how long
 PAGE, PAGES = 100, 10
 SHOWN = 5             # pages of open issues the picker reads
+LOST_MS = 300000      # a repository that can't be read is asked about again this often: that answer isn't free
 LOOKS = 25            # people asked about in one run: the rest stay unknown until the next
 CARD_KEPT = 30 * 86400000
 
@@ -72,7 +73,7 @@ class GitHub(Planner):
     # visibility and writers stay "unknown": each repository and each issue says
 
     def __init__(self):
-        self.kept, self.force, self.looks = {}, False, LOOKS
+        self.kept, self.force, self.looks, self.unasked = {}, False, LOOKS, False
         # by repository id: the list's first page, asked this run; what changed in it; whether it was read far enough back
         self.first, self.rows, self.covered, self.swept = {}, {}, {}, {}
 
@@ -153,7 +154,20 @@ class GitHub(Planner):
         return text
 
     def project(self, key):
+        """One that couldn't be read a moment ago isn't asked about at each pass."""
         key = self.clean_key(key)
+        lost, hit = self.part("lost"), self.part("lost").get(key.lower())
+        if hit and not self.force and now() - hit["at"] < LOST_MS:
+            raise PlannerError(hit["words"], "missing", plain=True)
+        lost.pop(key.lower(), None)
+        try:
+            return self.read_project(key)
+        except PlannerError as e:
+            if e.kind == "missing":
+                lost[key.lower()] = {"at": now(), "words": str(e)}
+            raise
+
+    def read_project(self, key):
         kept = self.part("repos").get(key.lower()) or {}
         status, headers, d = self.get(f"repos/{key}", kept.get("etag"))
         repo = kept.get("repo")
@@ -226,6 +240,7 @@ class GitHub(Planner):
         if hit and now() - hit["at"] < KNOWN_MS:
             return hit["standing"]
         if self.looks <= 0:
+            self.unasked = True
             return "unknown"
         self.looks -= 1
         status, _, d = self.get(f"repos/{repo['name']}/collaborators/{login}/permission")
@@ -386,6 +401,10 @@ class GitHub(Planner):
         self.learn(repo["id"], rows)
         found = {d["number"]: d for d in rows if "pull_request" not in d}
         return [self.item(repo, d) for _, d in sorted(found.items(), reverse=True)], len(page) == PAGE
+
+    def list_notes(self):
+        return [f"Skepr asks GitHub about at most {LOOKS} authors at a time, so some members may be shown as possible outsiders. Open the list "
+                "again to have more of them checked."] if self.unasked else []
 
     def issues(self, project, column):
         found, more = self.open_list(project)

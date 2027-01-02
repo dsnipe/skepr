@@ -479,6 +479,8 @@ def picked(l, info, keys, listed, failed):
             continue
         kind = {c["id"]: c["type"] for c in info["columns"]}.get((item or {}).get("column"))
         taken = item and passes.linked(l, item["id"])
+        if item and any(x["id"] == item["id"] for x in out):
+            continue  # named twice
         why = (f"isn't an issue of {info['key']}" if not item else f"is now {item['key']}, in another project" if item["project"] != info["id"] else
                f"is {taken} already" if taken else "is closed" if item["archived"] or kind in ("completed", "canceled") else None)
         if why:
@@ -521,7 +523,7 @@ def import_(args):
                 listed = [listing(l, info, x) for x in found]
                 cut, short = ([project], [f"{project} has more open issues: only the newest are listed."]) if more else ([], [])
                 passes.note(l, infos)
-                notes = info.get("notes") or []
+                notes = (info.get("notes") or []) + l.client.list_notes()
             else:
                 found, cut = open_issues(l, info, args.column or "")
                 found = [x for x in found if not passes.linked(l, x["id"])]

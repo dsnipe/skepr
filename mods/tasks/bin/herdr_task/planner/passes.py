@@ -563,7 +563,7 @@ def renamed(service, key, was, info, removed=False):
                 e["project"] = info["key"]
                 url = config.SERVICES[service].pages("").url(info, {"seq": e["key"].lstrip("#")})
                 try:
-                    tasks.change(e["machine"], e["folder"], e["ref"], {"link": {"project": info["key"], "url": url}})
+                    tasks.change(e["machine"], e["folder"], e["ref"], {"link": {"project": info["key"], "url": url}, "readdressed": True})
                 except PlannerError as why:
                     said.append(f"{e['ref']} still shows the old address: {why}")
             said.insert(0, f"It was linked as {was}: its tasks have the new address.")

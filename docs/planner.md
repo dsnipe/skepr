@@ -81,6 +81,7 @@ through `gh`, and each one is a GET.
 - **Who wrote it** stands beside each issue. A member is somebody with the right to push, asked of GitHub; the word GitHub
   shows beside a name ("collaborator", "contributor") decides nothing. Where your login may not ask, and for bots and deleted accounts,
   the author counts as an [outsider](#a-card-by-an-outsider) in a public repository. An outsider's issue comes in marked, unread and unable to start.
+  At most 25 authors are asked about at a time; when there are more, the list says so, and opening it again checks on.
 - **The status** is GitHub's own issue status, a public preview there, read by its category and not by its name:
 
   | On GitHub | In Skepr |
@@ -93,7 +94,7 @@ through `gh`, and each one is a GET.
   | a category Skepr doesn't know | no move is read |
 
 - **A status changed there** asks for a step here, as a question: GitHub's list doesn't say who changed it, and Skepr uses your own account,
-  so a start waits for your yes too ("Start it from the planner?"). Keep leaves the issue where it is. A title or text changed
+  so a start waits for your yes too ("Start it from the planner?"). An issue closed before the work here is ready, in any way, asks whether to cancel the task. Keep leaves the issue where it is. A title or text changed
   there reaches a task not started, as [below](#who-owns-what).
 - **What is missing is said:** no issue statuses in the repository, an archived one, issues turned off, a repository this login can't
   read, `gh` missing or not signed in. Tasks already here stay.
@@ -103,7 +104,7 @@ through `gh`, and each one is a GET.
 - **GitHub away:** the footer says since when. Nothing is lost.
 - **The hourly limit.** The list is asked for once a minute at most, never each card, with the mark of the answer before it; an
   unchanged answer costs nothing of the limit. Measured on the tests' fake GitHub: an hour with no change, three linked issues, is 70
-  requests and 0 of them are charged. A change costs one list. At the limit Skepr asks nothing until it is over, and says so.
+  requests and 0 of them are charged. A change costs one list. A repository that can't be read is asked about every 5 minutes. At the limit Skepr asks nothing until it is over, and says so.
 
 Not there yet: Add to plan, moving or commenting on an issue, `--new-tasks`, goals, GitHub Projects, servers other than github.com.
 
@@ -406,7 +407,7 @@ Everything else it declares, and the link asks before it uses it. itsaplan has a
 | `picked_only = True` | issues come in only as the person picks them; the Plan has "Bring in issues…" | `import` brings in all |
 | `unfinished = True` | no help, list or message offers it; `connect` and `project add` take its name | it is offered |
 | `look_at`, `looked` | a linked card's own look, now and then: gone, or moved to another address | what `fetch` says |
-| `open_list`, `notes` | the open cards to pick from, with a mark when cut; what the person should know of a project | `issues`; none |
+| `open_list`, `list_notes`, `notes` | the open cards to pick from, with a mark when cut; what the person should know of that list, and of a project | `issues`; none |
 | `resume`, `clean_key` | what it kept from the pass before (marks, when to ask again); a project's key as it is written | |
 
 The question for a start is answered like the others: on the card in Waits on you, or `herdr-task plan SF-41

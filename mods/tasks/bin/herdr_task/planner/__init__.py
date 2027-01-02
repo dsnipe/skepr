@@ -136,6 +136,10 @@ class Planner:
         """What the person should know of a project that can be read (["It is archived…"])."""
         return []
 
+    def list_notes(self):
+        """What the person should know of the list open_list() just gave."""
+        return []
+
     def open_list(self, project):
         """(a project's open cards, newest first, each as fetch() gives it with "status", "url" and "created"; whether there
         are more), for the person to pick from ("picked_only")."""

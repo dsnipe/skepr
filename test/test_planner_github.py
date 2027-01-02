@@ -145,6 +145,17 @@ class GitHub(Case):
         self.hub.repo(REPO, private=True)
         self.assertEqual([x["outsider"] for x in self.listed()["issues"]], [True, False], "only people let in can write there")
 
+    def test_authors_not_asked_about_yet_are_said_and_the_next_list_asks_on(self):
+        for n in range(30):
+            self.hub.issue(REPO, user=f"dev-{n}")
+        self.hub.set(can={"mira": "admin", **{f"dev-{n}": "write" for n in range(30)}})
+        self.connect()
+        d = self.listed()
+        self.assertEqual(sum(x["outsider"] for x in d["issues"]), 5)
+        self.assertIn("Open the list again", " ".join(d["notes"]))
+        d = self.listed()
+        self.assertEqual((sum(x["outsider"] for x in d["issues"]), d.get("notes")), (0, None))
+
     def test_statuses_are_read_by_what_they_mean(self):
         from herdr_task.planner.ghissues import column_of
         for want, state, reason, status in (
@@ -197,6 +208,8 @@ class GitHub(Case):
         self.assertEqual([x["key"] for x in self.listed()["issues"]], ["#2"])
         again = self.bring(1, 2)
         self.assertEqual((again["failed"], len(again["added"]), len(self.tasks())), ([f"1 is {ref} already."], 1, 2))
+        self.hub.issue(REPO, title="Gift cards")
+        self.assertEqual(len(self.bring("3", "#3")["added"]), 1, "named twice is one To do")
 
     def test_what_changed_since_the_list_was_shown_doesnt_come_in(self):
         for _ in range(4):
@@ -286,6 +299,23 @@ class GitHub(Case):
         self.hub.issue(REPO, n, state="closed", state_reason="not_planned")
         self.sync()
         self.assertEqual(self.asked(ref)["kind"], "cancel")
+
+    def test_an_issue_closed_before_the_work_is_ready_is_asked_about(self):
+        for private in (True, False):
+            self.hub.repo(REPO, private=private)
+            if private:
+                self.connect()
+            for state in ("todo", "running"):
+                n, ref = self.brought()
+                self.set(ref, state=state)
+                self.hub.issue(REPO, n, state="closed", state_reason="completed")
+                self.sync()
+                self.assertEqual((self.asked(ref) or {}).get("kind"), "cancel", (private, state))
+            n, ref = self.brought()
+            self.set(ref, state="done")
+            self.hub.issue(REPO, n, state="closed", state_reason="completed")
+            self.sync()
+            self.assertIsNone(self.asked(ref), "it is done on both sides")
 
     def test_an_edit_reaches_a_task_not_started_and_hands_off_stops_it(self):
         self.connect()
@@ -380,6 +410,11 @@ class GitHub(Case):
         self.assertEqual((p["project"], p["url"]), ("mira/web-shop", f"https://github.com/mira/web-shop/issues/{n}"))
         self.sync()
         self.assertEqual((self.task(ref)["title"], self.health()["ok"]), ("Basket", True))
+        self.hub.issue("mira/web-shop", n, body="Only with two coupons.")
+        self.sync()
+        t = self.task(ref)
+        self.assertEqual((t["prompt"], t.get("plan_note")), (f"Basket\n\nOnly with two coupons.\n\nPlan issue #{n}: https://github.com/mira/web-shop/issues/{n}", None),
+                         "a changed text still reaches a task not started")
         self.assertEqual([x["project"] for x in self.json("planner", "status")["projects"]], ["mira/web-shop"])
 
     def test_another_repository_under_the_same_name_is_not_read(self):
@@ -425,6 +460,8 @@ class GitHub(Case):
         self.sync()
         self.assertIn("this login may not read it", self.health()["error"])
         self.assertEqual((self.task(ref)["title"], self.task(ref)["planner"]["key"]), ("Cart", "#1"))
+        calls = self.passes(40, 15)  # ten minutes
+        self.assertLessEqual(sum(c["cost"] for c in calls), 3, "what can't be read isn't asked about at each pass")
         self.hub.repo(REPO, hidden=False)
         self.sync()
         self.assertTrue(self.health()["ok"])
