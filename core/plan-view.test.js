@@ -162,7 +162,7 @@ describe("a planner whose issues the person picks (SF-326)", () => {
   const lists = [shop([task(1), task(2, linked("#2"))]), other([task(1)])];
 
   test("only its projects in the scope have the button, one with no task yet too", () => {
-    const from = { project: "mira/shop-site", name: "mira/shop-site", service: "github", machine: null };
+    const from = { project: "mira/shop-site", name: "mira/shop-site", service: "GitHub", machine: null };
     expect(picksOf(v(), "", lists, bucket)).toEqual([from]);
     expect(picksOf(v(), "s:shop", lists, bucket)).toEqual([from]);
     expect(picksOf(v(), "s:other", lists, bucket)).toEqual([]);

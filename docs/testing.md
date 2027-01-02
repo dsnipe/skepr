@@ -80,6 +80,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `HERDR_BROWSER_USERNS_SYSCTL` and `HERDR_BROWSER_APPARMOR_D` (a real refusal:
   `sudo sysctl user.max_user_namespaces=0`, then restore the old value).
 - The planner tests (`test_planner`, `test_planner_goals`) take about 10 minutes: while working, run single ones with `-k`.
+- GitHub as a planner (`test_planner_github`) talks to `test/fake_github.py`, which stands in for `gh`: issues, statuses, who may push, renames,
+  moved and deleted issues, the hourly limit and what each request costs. After every test it checks that each request was a GET. Never point it at the real one.
 - `test_look_carry` and `test_one_layout` take over 10 minutes together on macOS: start them in the background.
 - Shell scripts: `bash -n` is the real check. Dash misses bash-only parse errors that macOS's bash 3.2 hits.
 - busybox `sh` has its own `lsof` applet that ignores a fake `lsof` on PATH: test macOS `lsof` paths under bash.

@@ -641,7 +641,7 @@ describe("Bring in issues… (SF-326)", () => {
     const p = await open();
     expect(texts()).not.toContain("Add to plan");
     await click(p, "plan-bring-open");
-    for (const said of ["Bring in issues", "mira/shop-site · github", "#12", "Dark mode", "lee · outsider", "Cart totals", "mira", "Backlog"]) expect(texts()).toContain(said);
+    for (const said of ["Bring in issues", "mira/shop-site · GitHub", "#12", "Dark mode", "lee · outsider", "Cart totals", "mira", "Backlog"]) expect(texts()).toContain(said);
     expect(texts()).not.toContain("From the plan");
     await click(p, "plan-bring-#12");
     expect(texts()).toContain("It is by an outsider: you read it before it can start.");

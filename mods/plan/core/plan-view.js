@@ -316,7 +316,7 @@ export function picksOf(view, scope, lists, bucket, via = null) {
     // no task there yet: its folder names it
     return bucket(list ? { machine: list.machine ?? null, folder: list.folder, space: null, name: list.name }
       : { machine: viewMachine(m.machine, view, via), folder: m.folder, space: null, name: m.folder.split("/").filter(Boolean).pop() ?? m.name }) === scope;
-  }).map((m) => ({ project: m.project, name: m.name, service: m.service, machine: via }));
+  }).map((m) => ({ project: m.project, name: m.name, service: serviceName(m.service), machine: via }));
 }
 
 // What the window's and the web's picker say, from `herdr-task planner import <project> --dry-run`'s answer.
@@ -340,7 +340,8 @@ export function foundIssues(issues, q) {
 }
 
 // The button to a goal's page, by the planner of the link it came from. Unnamed: a view from an older link machine.
-export const openWords = (goal) => `Open in ${goal?.service || "the planner"}`;
+const serviceName = (id) => (id === "github" ? "GitHub" : id);
+export const openWords = (goal) => `Open in ${serviceName(goal?.service) || "the planner"}`;
 
 // "Open the board": the scope's one mirrored project's board, else the planner's front page (all projects).
 export function boardUrl(view, scope, lists, bucket, via = null) {

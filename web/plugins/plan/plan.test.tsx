@@ -452,7 +452,7 @@ describe("an outsider's card (SF-325)", () => {
 })
 
 describe('Bring in issues… (SF-326)', () => {
-  const at = { project: 'mira/shop-site', name: 'mira/shop-site', service: 'github', machine: null }
+  const at = { project: 'mira/shop-site', name: 'mira/shop-site', service: 'GitHub', machine: null }
   const hub = { ...view, projects: [{ ...at, folder: '/r/shop', machine: '', board: 'https://g/i', picks: true, reads_only: true }] }
   const issue = (n: number, words: string, who: string, outsider = false, known = false) => ({ key: `#${n}`, words, who, outsider, known, column: 'Backlog', url: `https://g/i/${n}`, created: n })
   const list = { project: at.project, issues: [issue(12, 'Dark <b>mode</b>', 'lee', true, true), issue(9, 'Cart totals', 'mira')], cut: [], notes: ['It is archived.'] }
@@ -469,7 +469,7 @@ describe('Bring in issues… (SF-326)', () => {
 
   test('each issue has its author; an outsider’s is marked, and its title is plain words', () => {
     const html = pick({ picked: new Set(['#12']) })
-    for (const said of ['mira/shop-site · github', '#12', 'lee · outsider', 'Cart totals', 'Bring in 1', 'It is archived.', 'It is by an outsider: you read it before it can start.']) expect(text(html)).toContain(said)
+    for (const said of ['mira/shop-site · GitHub', '#12', 'lee · outsider', 'Cart totals', 'Bring in 1', 'It is archived.', 'It is by an outsider: you read it before it can start.']) expect(text(html)).toContain(said)
     expect(html).toContain('Dark &lt;b&gt;mode&lt;/b&gt;')
     expect([count(html, 'data-by="warn"'), count(html, 'data-by="plain"')]).toEqual([1, 1])
   })
