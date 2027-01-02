@@ -105,6 +105,56 @@ class Writes(Case):
         self.go(ref, "ready")
         self.calm(ref, n, "In review", [(n, "In progress")])
 
+    def test_a_pull_request_its_agent_opened_itself_is_known_before_ready(self):
+        """Skepr sees such a one every few minutes (pr_seen), and until then only the branch tells."""
+        self.connect()
+        for seen in (False, True):
+            for end in ("pull", "commit"):
+                n, ref = self.at_work(branch="task/cart", mode="worktree")
+                url = self.hub.pull(REPO, [f"{REPO}#{n}"], branch="task/cart")
+                if seen:
+                    self.set(ref, pr_seen={"number": 1, "url": url, "repo": REPO})
+                before = len(self.hub.writes())
+                self.later(5)
+                self.sync()
+                self.assertEqual((self.hub.status(REPO, n), self.asked(ref)), ("In review", None), (seen, end))
+                at = f"{REPO}#{url.rsplit('/', 1)[1]}"
+                self.hub.close(REPO, n, closer=at if end == "pull" else "@" + at)
+                self.later(5)
+                self.sync()
+                self.assertEqual((self.asked(ref), self.hub.writes()[before:]), (None, []), (seen, end))
+                self.go(ref, "done")
+
+    def test_a_fork_with_the_same_branch_name_is_not_the_tasks_pull_request(self):
+        self.connect()
+        n, ref = self.at_work(branch="task/cart", mode="worktree")
+        self.hub.pull(REPO, [f"{REPO}#{n}"], branch="task/cart", fork=True)
+        self.sync()
+        self.assertEqual(self.asked(ref)["kind"], "moved")
+
+    def test_planned_on_github_just_before_its_start_here_asks_nothing(self):
+        self.connect()
+        for state in ("running", "ready"):
+            n, ref = self.brought()
+            self.hub.put(REPO, n, "Todo")
+            self.go(ref, state)
+            self.assertEqual((self.hub.status(REPO, n), self.asked(ref), self.state()["outbox"]), ("In progress" if state == "running" else "In review", None, []))
+
+    def test_a_reopened_tasks_question_isnt_lost_while_github_is_away(self):
+        self.connect()
+        n, ref = self.at_work()
+        url = self.hub.pull(REPO, [f"{REPO}#{n}"])
+        self.pr(ref, url)
+        self.hub.pull(REPO, number=int(url.rsplit("/", 1)[1]), event="merged")
+        self.sync()
+        self.go(ref, "done")
+        self.hub.set(down=True)
+        self.go(ref, "running")
+        self.go(ref, "ready")
+        self.hub.set(down=False)
+        self.sync()
+        self.assertEqual((self.hub.status(REPO, n), self.asked(ref)["kind"]), ("Done", "opened"))
+
     def test_accept_with_a_merge_that_closes_writes_and_asks_nothing(self):
         for first in ("merged", "done"):  # whichever Skepr sees first
             with self.subTest(first):
@@ -586,10 +636,17 @@ class Before(Case):
         self.run_cli("plan", "SHOP-2", "--keep", folder=self.repo)
         self.sync()
         self.assertEqual(self.hub.writes(), [])
-        self.run_cli("planner", "project", "add", "github", REPO, "--board", "requests")
+        # naming the link again for something else, or to follow a renamed repository, is no word about writing
+        self.assertIn("Skepr only reads it", self.run_cli("planner", "project", "add", "github", REPO, "--review-column", "In review").stdout)
+        self.hub.rename(REPO, "mira/web-shop")
+        self.run_cli("planner", "project", "add", "github", "mira/web-shop")
+        self.sync()
+        self.assertEqual(self.hub.writes(), [])
+        self.assertIn("linked when Skepr only read", self.run_cli("planner", "status").stdout)
+        self.run_cli("planner", "project", "add", "github", "mira/web-shop", "--board", "requests")
         self.sync()
         self.assertEqual(self.hub.writes(), [(1, "In progress"), (3, "In progress")], "the closed one is left closed")
-        self.assertEqual(self.hub.load()["repos"][REPO]["issues"]["2"]["state"], "closed")
+        self.assertEqual(self.hub.load()["repos"]["mira/web-shop"]["issues"]["2"]["state"], "closed")
         self.assertEqual([t["state"] for t in self.tasks().values()], ["running"] * 3)
 
 

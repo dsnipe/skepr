@@ -51,6 +51,8 @@ def rows_of(folder):
                  "outsider": outsiders.summary(t["outsider"]) if t.get("outsider") else None, "summary": t.get("summary"), "space": t.get("space"),
                  "goal": t.get("goal") or "",
                  "pr": (t.get("pr") or {}).get("url"), "nothing": bool(t.get("nothing_to_merge")),
+                 # by these a code host's own moves for its pull request are known, before Ready made it the task's
+                 "pr_seen": (t.get("pr_seen") or {}).get("url"), "branch": t.get("branch") if t.get("mode") == "worktree" else None,
                  # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
                  "auto_back": bool((t.get("back") or {}).get("auto"))}
                 # the archived ones too: a task that isn't there any more would let go of its issue

@@ -203,10 +203,16 @@ def move_back(l, key, entry, column, words=None):
         enqueue(l, key, entry, "comment", text=words)
 
 
+def own_pull(row):
+    """(address, branch) of the task's pull request. Its agent may have opened it before Ready: seen on a look every few
+    minutes, and until then only the branch tells."""
+    return row.get("pr") or row.get("pr_seen"), row.get("branch")
+
+
 def by_itself(l, entry, row, column):
     """Whether the code host put the card there for the task's own pull request: opened, ready or opened again, In review;
     a draft again or closed unmerged, In progress. Each such event explains one move, and only one since the last look."""
-    pull = row.get("pr") and l.client.pull(row["pr"], entry["issue"])
+    pull = own_pull(row) != (None, None) and l.client.pull(*own_pull(row), entry["issue"])
     if not pull or pull["column"] != column or pull["at"] <= entry.get("pull_at", 0) or pull["at"] < entry.get("seen_at", 0) - SLACK_MS:
         return False
     entry["pull_at"] = pull["at"]
@@ -263,7 +269,7 @@ def hosted(l, info, key, entry, item, was, row, phases):
     if shut(info, column):
         if shut(info, was):
             return  # closed either way, and whatever was asked still is
-        who = None if state == "done" else l.client.closed_by(entry["issue"], row.get("pr"))  # before anything is dropped: it may not answer
+        who = None if state == "done" else l.client.closed_by(entry["issue"], *own_pull(row))  # before anything is dropped: it may not answer
         drop(l, key, "move", "return")
         clear_request(l, entry)
         if not who or who["mine"]:
@@ -287,6 +293,9 @@ def hosted(l, info, key, entry, item, was, row, phases):
     if column == goes or req and column == req["back"]:
         drop(l, key, "move", "return")
         return clear_request(l, entry)
+    planning = ("backlog", "unstarted")
+    if not req and types.get(was) in planning and types.get(column) in planning:
+        return  # planned there before the task started, and only seen now: what its start writes still goes
     own = by_itself(l, entry, row, column)
     drop(l, key, "move", "return")
     clear_request(l, entry)
@@ -334,7 +343,7 @@ def noticed(l, info, entry, item, was, row):
     reviewing = column_for(info, "review", m.get("review_column"))
     left, to, stranger = types.get(was), types.get(column), outside(l, entry, None)
     if l.code_host and state != "done":  # what its own pull request did is no question here either
-        if to in SHUT and left not in SHUT and row.get("pr") and l.client.closed_by(entry["issue"], row["pr"])["mine"] or to not in SHUT and by_itself(l, entry, row, column):
+        if to in SHUT and left not in SHUT and own_pull(row) != (None, None) and l.client.closed_by(entry["issue"], *own_pull(row))["mine"] or to not in SHUT and by_itself(l, entry, row, column):
             return clear_request(l, entry)
     verdict = rule(state, to, column == reviewing != column_for(info, "working"))
     if to in ("completed", "canceled"):  # closed before the work here is ready: is it still wanted?

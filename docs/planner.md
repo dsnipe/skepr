@@ -141,7 +141,7 @@ status.
   move back.
 - **No right to write** is named: changing a status takes the repository's Triage role or higher. What waits is kept, and goes out once the right is there.
 - **A broken connection** doubles nothing: the issue is read again before the write is repeated, and the others wait behind it in order.
-- **A folder linked before Skepr could write** stays as it was, only read. `planner status` shows the command that turns writing on.
+- **A folder linked before Skepr could write** stays as it was, only read. Only `--board requests` turns writing on, and `planner status` shows that command.
 
 ### Not there yet
 

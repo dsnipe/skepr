@@ -777,7 +777,7 @@ def project(args):
         if not m["folder"]:
             raise Fail("Which repo takes its tasks? --folder <path>")
         if make.code_host:
-            write_word(args, m, info)
+            write_word(args, m, info, not old)
         else:
             m["board"] = "" if m["board"] == "requests" else m["board"]
         other = next((p for p in keep if p.get("service") and p.get("machine", "") == m["machine"] and same_folder(p["folder"], m["folder"])
@@ -801,10 +801,10 @@ def project(args):
         + "".join(f"\n{x}" for x in moved + ((info or {}).get("notes") or [] if make.code_host else [])))
 
 
-def write_word(args, m, info):
+def write_word(args, m, info, new):
     """What the person says of writing to a repository by linking it: its issues' status is set, unless they said never or
-    their login may not. Said anew only where this link is new or names --board."""
-    new = not m.get("told") and m["board"] == ""
+    their login may not. Said anew only where this link is new or names --board: one from when Skepr only read stays so,
+    also when it follows a renamed repository."""
     why = (info or {}).get("why_not") if (info or {}).get("may_write") is False else None
     if why and args.board in ("requests", "readonly"):
         raise Fail(f"{why} Nothing was changed.")

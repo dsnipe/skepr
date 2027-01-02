@@ -337,9 +337,9 @@ def push(l, key, entry, row):
     text, was = words(row, phase, entry["phase"]), entry["phase"]
     entry.update(phase=phase, closed=False)
     # the person's yes to opening a closed card still waits to be sent: it goes with the latest column
-    opens = phase != "done" and any(o["issue"] == key and o.get("reopen") for o in l.st["outbox"])
+    opens, again = (phase != "done" and any(o["issue"] == key and o.get(k) for o in l.st["outbox"]) for k in ("reopen", "again"))
     drop(l, key, "move", "return")  # only the latest column matters; comments all go
-    enqueue(l, key, entry, "move", phase=phase, **({"reopen": True} if opens else {}), **({"again": True} if l.code_host and was == "done" else {}))
+    enqueue(l, key, entry, "move", phase=phase, **({"reopen": True} if opens else {}), **({"again": True} if l.code_host and (was == "done" or again) else {}))
     if text:
         enqueue(l, key, entry, "comment", text=text)
 
@@ -897,7 +897,7 @@ def send(l, info, op):
 def comes_by_itself(l, entry, column):
     """Whether the task's pull request was opened or merged a moment ago, and the code host is about to put the card there."""
     row = board.row_of(l, entry) or {}
-    pull = row.get("pr") and l.client.pull(row["pr"], entry["issue"])
+    pull = board.own_pull(row) != (None, None) and l.client.pull(*board.own_pull(row), entry["issue"])
     return bool(pull) and pull["column"] == column and now() - pull["at"] < SOON
 
 

@@ -168,13 +168,13 @@ class Planner:
     def move(self, issue, column):
         raise NotImplementedError  # (not asked of one that only reads; nor are create and comment)
 
-    def closed_by(self, issue, pull):
-        """Who closed a card (code_host): {"mine": whether it was the pull request with the address `pull`, "pull": another
+    def closed_by(self, issue, pull, branch):
+        """Who closed a card (code_host): {"mine": whether it was the pull request with the address `pull`, or from `branch`, "pull": another
         one's short name or None, "by": a name, "" for this sign-in's own or where nobody can tell, "standing"}."""
         raise NotImplementedError
 
-    def pull(self, url, issue):
-        """What a task's pull request does to a card by itself (code_host): {"at": when it was last opened, closed, merged, or
+    def pull(self, url, branch, issue):
+        """What a task's pull request (at `url`; None: the one from `branch` that closes the card) does to a card by itself (code_host): {"at": when it was last opened, closed, merged, or
         made a draft or ready (ms), "column": where the service puts the card for that, None for nowhere}, or None."""
         raise NotImplementedError
 

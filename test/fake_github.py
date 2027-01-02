@@ -71,14 +71,15 @@ class Board:
         i = self.load()["repos"][repo]["issues"][str(number)]
         return (i["status"] or ["none"])[0]
 
-    def pull(self, repo, closes=(), number=None, event="opened", lag=False):
+    def pull(self, repo, closes=(), number=None, event="opened", lag=False, branch="", fork=False):
         """A pull request opened, or what happens to one: opened, draft, ready, closed, reopened, merged. GitHub moves the issues
-        it closes: In review and In progress only in its own repository, Done anywhere. lag: not yet. Its address."""
+        it closes: In review and In progress only in its own repository, Done anywhere. lag: not yet. branch: its own, in a
+        fork with `fork`. Its address."""
         d = self.load()
         pulls = d["repos"][repo].setdefault("pulls", {})
         if number is None:
             number = 100 + len(pulls)
-            pulls[str(number)] = {"closes": list(closes), "events": []}
+            pulls[str(number)] = {"closes": list(closes), "events": [], "branch": branch, "fork": fork}
         p = pulls[str(number)]
         at = max(time.time() + self.later, p.get("t", 0) + 1)
         p.update(t=at, state={"closed": "CLOSED", "merged": "MERGED"}.get(event, "OPEN"), draft=event == "draft")
@@ -177,7 +178,7 @@ def may_triage(repo):
 
 
 def graphql(d, fields):
-    """The two questions Skepr asks, by what is in them."""
+    """The three questions Skepr asks, by what is in them."""
     q = fields["query"]
     assert q.startswith("query("), q  # a mutation would be a write
     repo = next((r for r in d["repos"].values() if r["full_name"].lower() == f"{fields['owner']}/{fields['name']}".lower() and not r.get("hidden")), None)
@@ -189,10 +190,21 @@ def graphql(d, fields):
             "state": p["state"], "isDraft": p["draft"], "createdAt": p["events"][0][1], "mergedAt": p["events"][-1][1] if p["state"] == "MERGED" else None,
             "closingIssuesReferences": {"nodes": [{"number": int(x.split("#")[1]), "repository": {"nameWithOwner": x.split("#")[0]}} for x in p["closes"]]},
             "timelineItems": {"nodes": [{"createdAt": p["events"][-1][1]}] if len(p["events"]) > 1 and p["state"] != "MERGED" else []}}}}}
+    def facts(name, number):
+        p = (d["repos"].get(name) or {}).get("pulls", {}).get(str(number)) or {}
+        return {"number": int(number), "url": f"https://github.com/{name}/pull/{number}", "headRefName": p.get("branch") or "", "isCrossRepository": bool(p.get("fork")),
+                "repository": {"nameWithOwner": name}}
+    if "closedByPullRequestsReferences" in q:
+        want = f"{repo['full_name']}#{fields['number']}"
+        return {"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"nodes": [
+            facts(r["full_name"], n) for r in d["repos"].values() for n, p in (r.get("pulls") or {}).items() if want in p["closes"]]}}}}}
     i = repo["issues"].get(fields["number"])
     closer, actor = (i or {}).get("closer"), (i or {}).get("actor") or d["me"]
-    node = {"actor": {"__typename": "User", "login": actor}, "closer": closer and {
-        "__typename": "PullRequest", "number": int(closer.split("#")[1]), "repository": {"nameWithOwner": closer.split("#")[0]}}}
+    node = {"actor": {"__typename": "User", "login": actor}, "closer": None}
+    if closer:
+        pull = facts(*closer.lstrip("@").split("#"))
+        # "@owner/repo#7": the merge's message said "Closes" too, and GitHub names its commit
+        node["closer"] = {"__typename": "Commit", "associatedPullRequests": {"nodes": [pull]}} if closer[0] == "@" else {"__typename": "PullRequest", **pull}
     return {"data": {"repository": {"issue": i and {"timelineItems": {"nodes": [node] if i["state"] == "closed" else []}}}}}
 
 

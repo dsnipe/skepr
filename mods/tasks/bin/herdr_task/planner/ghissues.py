@@ -43,7 +43,10 @@ PULL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/([0-9]+)/?")
 QUERIES = {
     "closed": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){"
               "timelineItems(last:1,itemTypes:[CLOSED_EVENT]){nodes{... on ClosedEvent{actor{__typename login} "
-              "closer{__typename ... on PullRequest{number repository{nameWithOwner}}}}}}}}}",
+              "closer{__typename ... on PullRequest{number headRefName isCrossRepository repository{nameWithOwner}} "
+              "... on Commit{associatedPullRequests(first:5){nodes{number headRefName isCrossRepository repository{nameWithOwner}}}}}}}}}}}",
+    "pulls": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){"
+             "closedByPullRequestsReferences(first:20,includeClosedPrs:true){nodes{number url headRefName isCrossRepository}}}}}",
     "pull": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
             "state isDraft createdAt mergedAt closingIssuesReferences(first:50){nodes{number repository{nameWithOwner}}} "
             "timelineItems(last:1,itemTypes:[CLOSED_EVENT,REOPENED_EVENT,CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT]){nodes{"
@@ -59,6 +62,11 @@ def ms_of(iso):
         return int(datetime.datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
     except (TypeError, ValueError):
         return None
+
+
+def ours(pull, branch):
+    """Whether a pull request is from the task's own branch: never one from a fork, whose branch anybody can name."""
+    return bool(branch) and pull.get("headRefName") == branch and pull.get("isCrossRepository") is False
 
 
 def column_of(d):
@@ -475,29 +483,34 @@ class GitHub(Planner):
         return column_of(d) or column
 
     # ---- what only GraphQL tells -----------------------------------------------------------
-    def closed_by(self, issue, pull):
+    def closed_by(self, issue, pull, branch):
         rid, _, number = str(issue).partition("#")
         repo = self.repo(rid)
         found = self.query("closed", *repo["name"].split("/"), number).get("issue") or {}
         event = next(iter((found.get("timelineItems") or {}).get("nodes") or []), None) or {}
         closer, actor = event.get("closer") or {}, event.get("actor") or {}
         login = actor.get("login") or ""
-        other = None
-        if closer.get("__typename") == "PullRequest":
-            at, m = (closer.get("repository") or {}).get("nameWithOwner") or "", PULL.fullmatch(pull or "")
-            if m and f"{m.group(1)}/{m.group(2)}".lower() == at.lower() and int(m.group(3)) == closer.get("number"):
+        other, m = None, PULL.fullmatch(pull or "")
+        # a merge whose message says "Closes" too may name its commit instead
+        pulls = [closer] if closer.get("__typename") == "PullRequest" else (closer.get("associatedPullRequests") or {}).get("nodes") or []
+        for p in pulls:
+            at = (p.get("repository") or {}).get("nameWithOwner") or ""
+            if m and f"{m.group(1)}/{m.group(2)}".lower() == at.lower() and int(m.group(3)) == p.get("number") or ours(p, branch):
                 return {"mine": True, "pull": None, "by": "", "standing": "member"}
-            other = f"{'' if at.lower() == repo['name'].lower() else at}#{closer.get('number')}"
+            other = other or f"{'' if at.lower() == repo['name'].lower() else at}#{p.get('number')}"
         mine = not login or login.lower() == (self.me() or "").lower()
         return {"mine": False, "pull": other, "by": "" if mine else login,
                 "standing": "member" if mine else self.standing(repo, {"login": login, "type": actor.get("__typename") or "User"})}
 
-    def pull(self, url, issue):
+    def pull(self, url, branch, issue):
+        rid, _, number = str(issue).partition("#")
+        repo = self.repo(rid)
+        if not url and branch:
+            found = self.query("pulls", *repo["name"].split("/"), number).get("issue") or {}
+            url = next((p.get("url") for p in (found.get("closedByPullRequestsReferences") or {}).get("nodes") or [] if ours(p, branch)), None)
         m = PULL.fullmatch(url or "")
         if not m:
             return None
-        rid, _, number = str(issue).partition("#")
-        repo = self.repo(rid)
         d = self.query("pull", m.group(1), m.group(2), m.group(3)).get("pullRequest")
         if not d:
             return None
