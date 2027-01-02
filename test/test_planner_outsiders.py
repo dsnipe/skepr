@@ -443,6 +443,14 @@ class Words(unittest.TestCase):
             outsiders.reading(t, "SITE-3")
             self.assertLess(time.monotonic() - at, 20)
 
+    def test_no_crafted_card_keeps_the_list_busy(self):
+        for bit in (" ", ">", "> ", "* ", "1", "[", "[a", "[a]: b (\n", "[a]: b '\n", "<!--", "<?", "<!a", "<![CDATA[", "\\", "\n"):
+            with self.subTest(bit=bit):
+                at = time.monotonic()
+                outsiders.pieces(bit * (80_000 // len(bit)))
+                outsiders.pieces("[a]: b '" + bit * (80_000 // len(bit)))
+                self.assertLess(time.monotonic() - at, 3)
+
     def test_other_ways_a_page_leaves_words_out(self):
         for text in ("<?x a ?>", "<![CDATA[ a ]]>", "<!DOCTYPE a>", "<? never closed", "[a]: https://x.invalid", "[a]:\nhttps://x.invalid 'b'"):
             with self.subTest(text=text):

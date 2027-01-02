@@ -23,8 +23,9 @@ WAITING = ("todo", "scheduled", "queued")
 # Comments; <? ?>; CDATA; <!declarations>; and link definitions, in a list or a quotation too, over as many lines as they may take
 HIDDEN = [re.compile(x, re.S | re.M) for x in (
     r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)",
-    r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*\[(?:\\.|[^\[\]\\]){1,999}\]:[ \t]*\n?[ \t]*[^\s]+"
-    r"(?:[ \t]*\n?[ \t]*(?:\"(?:(?!\n[ \t]*\n)[^\"])*\"|'(?:(?!\n[ \t]*\n)[^'])*'|\((?:(?!\n[ \t]*\n)[^)])*\)))?[^\n]*$")]
+    # every part can match in one way only, and a title nobody closes ends at a blank line: a crafted card takes no longer
+    r"^[ \t>*+\-\d.)]*\[(?:\\.|[^\[\]\\]){1,999}\]:(?:[ \t]*\n)?[ \t]*[^\s]+"
+    r"(?:(?:[ \t]*\n)?[ \t]*(?:\"(?:(?!\n[ \t]*\n)[^\"])*\"?|'(?:(?!\n[ \t]*\n)[^'])*'?|\((?:(?!\n[ \t]*\n)[^)])*\)?))?[^\n]*$")]
 # Drawn as nothing though Unicode calls them letters, marks or symbols: fillers, joiners, the blank Braille cell
 BLANK = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, *range(0x180B, 0x1810), 0x2065, 0x2800, 0x3164, 0xFFA0, *range(0xFFF0, 0xFFF9)}
 EMOJI_LOOK = chr(0xFE0F)
