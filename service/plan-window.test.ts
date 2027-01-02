@@ -4,6 +4,8 @@
 import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, dispatch, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
+import { planStage } from "./plan-stage";
+import { testLimit } from "../test/limit";
 
 const execs: string[][] = [];
 const opened: any[] = [];
@@ -20,6 +22,18 @@ let reads = 0;
 let given: any = {};
 let gate: Promise<void> | null = null; // holds a read of the task lists back
 let listGate: Promise<void> | null = null; // holds a `list --all` back
+let preview: any = {}; // plan --preview's answer
+let real = ""; // a herdr-task to run for real (plan-stage.ts)
+// a text field: what it holds, and its change when the window or the person sets it
+class Box {
+  text = "";
+  handlers: Record<string, any> = {};
+  static new() { return new Box(); }
+  on(n: string, f: any) { this.handlers[n] = f; }
+  value() { return this.text; }
+  set_value(v: string) { this.text = v; this.handlers.change?.({}, cx); }
+  set_auto_grow() {}
+}
 const herdr = {
   agents: () => [], panes: () => [], terminals: () => terms, spaces: () => spaceList, machines: () => [], props: () => given,
   appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: () => "#000" }), settings: () => ({}),
@@ -36,7 +50,12 @@ const herdr = {
     if (cmd.endsWith("herdr-task")) {
       execs.push(args);
       if (args.includes("list")) await listGate;
-      const out = args.includes("view") ? view : args.includes("list") ? listed : answer;
+      if (real && args.includes("plan")) {
+        const r = Bun.spawn([real, ...args], { stdout: "pipe", stderr: "pipe" });
+        const [stdout, stderr] = await Promise.all([new Response(r.stdout).text(), new Response(r.stderr).text()]);
+        return { code: await r.exited, stdout, stderr };
+      }
+      const out = args.includes("view") ? view : args.includes("list") ? listed : args.includes("--preview") ? preview : answer;
       return { code: out.error ? 1 : 0, stdout: JSON.stringify(out), stderr: "" };
     }
     if (cmd === "sh" && args.join(" ").includes("SHEP_TASKS")) reads++, await gate;
@@ -48,7 +67,7 @@ const herdr = {
 };
 mock.module("herdr", () => fakeHerdr(herdr));
 mock.module("gpui-kit", () => fakeGpuiKit());
-mock.module("gpui-base", () => fakeGpuiBase({}));
+mock.module("gpui-base", () => fakeGpuiBase({ InputState: Box, TextareaState: Box }));
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { default: Plan } = await import("../mods/plan/main.js");
 const { openPlan } = await import("../mods/tasks/plan-open.js");
@@ -92,7 +111,9 @@ const byId = (id: string) => built.findLast((e: any) => e.calls.some(([n, a]: an
 const click = async (p: any, id: string) => { const e = byId(id); expect(e, id).toBeTruthy(); dispatch(e, "on_click", cx); await flush(); draw(p); };
 
 const waiting = (w: Record<number, string | null>) => [{ folder: "/r/shop", tasks: Object.entries(w).map(([id, start_waits]) => ({ id: Number(id), start_waits })) }];
-beforeEach(() => { given = { overlay: "o1", dialog: true }; execs.length = 0; opened.length = 0; closed.length = 0; urls.length = 0; shown = {}; files = [list]; view = planned; answer = { ok: true };
+const publicCard = (more: any = {}) => ({ ref: "SF-4", title: "Clean the cache", text: "", redacted: false, ...more, shown: {
+  place: { service: "GitHub", project: "shop", name: "mira/shop-site", visibility: "public", account: "mira-shop" }, labels: [], priority: "none", goal: "", ...more.shown } });
+beforeEach(() => { preview = publicCard(); real = ""; given = { overlay: "o1", dialog: true }; execs.length = 0; opened.length = 0; closed.length = 0; urls.length = 0; shown = {}; files = [list]; view = planned; answer = { ok: true };
   spaceList = []; projectsJson = "";
   listed = waiting({ 1: null, 2: "after SF-1", 4: null }); });
 
@@ -111,14 +132,103 @@ describe("the Plan window", () => {
     expect([all.filter((x: string) => x === "Start").length, all.filter((x: string) => x === "Queue").length]).toEqual([2, 1]);
   });
 
-  test("Start, Queue and Add to plan run herdr-task on the task's folder", async () => {
+  test("Start and Queue run herdr-task on the task's folder", async () => {
     const p = await open();
     await click(p, "plan-act-:/r/shop#1");
     await click(p, "plan-act-:/r/shop#2");
-    await click(p, "plan-add-:/r/shop#4");
     const run = execs.filter((a) => !a.includes("view") && !a.includes("list")).map((a) => a.filter((x) => ["start", "plan", "SF-1", "SF-2", "SF-4", "--folder", "/r/shop"].includes(x)).join(" "));
-    expect(run).toEqual(["start SF-1 --folder /r/shop", "start SF-2 --folder /r/shop", "plan SF-4 --folder /r/shop"]);
+    expect(run).toEqual(["start SF-1 --folder /r/shop", "start SF-2 --folder /r/shop"]);
   });
+
+  const plans = () => execs.filter((a) => a.includes("plan"));
+  const flag = (a: string[], name: string) => a.find((x) => x.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+  test("Add to plan shows what would go, where and who reads it, before anything is sent (SF-324)", async () => {
+    const p = await open();
+    await click(p, "plan-add-:/r/shop#4");
+    expect(plans().length).toBe(1);
+    expect(plans()[0]).toContain("--preview");
+    const all = texts();
+    for (const said of ["This will be public", "SF-4 · Clean the cache", "Anyone on the internet will see this", "mira/shop-site · GitHub · as mira-shop", "Title",
+      "Text (write it for strangers, or leave it empty)", "Goes out", "Labels: none", "Stays here", "The task's brief", "Cancel", "Publish"]) expect(all).toContain(said);
+    for (const gone of ["Login fails", "All spaces", "Open the board"]) expect(all).not.toContain(gone);
+    // Esc goes back to the Plan, which stays open
+    byId("plan").calls.find(([n]: any) => n === "on_key_down")[1][0]({ keystroke: "escape" }, cx);
+    draw(p);
+    expect(texts()).toContain("Login fails");
+    expect([closed, plans().length]).toEqual([[], 1]);
+  });
+
+  test("it sends exactly the words on screen with what was shown beside them, and shows again what changed since", async () => {
+    const p = await open();
+    await click(p, "plan-add-:/r/shop#4");
+    p.sending.boxes.text.set_value("Ask a@b.co");
+    const again = publicCard({ text: "Ask <email>", why: "Skepr took something private out of it. Read it again.", shown: { labels: ["bug"] } });
+    answer = { ref: "SF-4", again };
+    await click(p, "plan-send-go");
+    expect([flag(plans()[1], "title"), flag(plans()[1], "text"), JSON.parse(flag(plans()[1], "shown")!)]).toEqual(["Clean the cache", "Ask a@b.co", preview.shown]);
+    for (const said of ["Skepr took something private out of it. Read it again.", "Labels: bug"]) expect(texts()).toContain(said);
+    answer = { ref: "SF-4" };
+    await click(p, "plan-send-go");
+    expect([flag(plans()[2], "text"), JSON.parse(flag(plans()[2], "shown")!)]).toEqual(["Ask <email>", again.shown]);
+    expect(byId("plan-send")).toBeFalsy();
+  });
+
+  test("a private place says so and is no alarm; an unknown one counts as public; no title is not sent", async () => {
+    const p = await open();
+    preview = publicCard({ shown: { place: { ...publicCard().shown.place, visibility: "private", account: null }, priority: "high", goal: "Checkout" } });
+    await click(p, "plan-add-:/r/shop#4");
+    for (const said of ["Only people let into this project can read it", "Priority: High", "Goal: Checkout", "Add to plan"]) expect(texts()).toContain(said);
+    expect(texts()).not.toContain("Publish");
+    await click(p, "plan-send-cancel");
+    preview = publicCard({ shown: { place: { ...publicCard().shown.place, visibility: "unknown" } } });
+    await click(p, "plan-add-:/r/shop#4");
+    expect(texts()).toContain("Skepr can't tell who can read this: treat it as public");
+    p.sending.boxes.title.set_value(" ");
+    const before = plans().length;
+    await click(p, "plan-send-go");
+    expect(texts()).toContain("Give the card a title.");
+    expect(plans().length).toBe(before);
+  });
+
+  test("a card cancelled while it was on its way closes nothing opened since", async () => {
+    const p = await open();
+    await click(p, "plan-add-:/r/shop#4");
+    const late = p.sending;
+    await click(p, "plan-send-cancel");
+    await click(p, "plan-add-:/r/shop#4");
+    const now = p.sending;
+    late.done(cx, true);
+    expect(p.sending).toBe(now);
+  });
+
+  test("with the real herdr-task, the brief leaves for neither itsaplan nor a public board", async () => {
+    const stage = await planStage();
+    try {
+      for (const where of ["private", "public"] as const) {
+        const { ref, folder } = stage[where], [prefix, id] = ref.split("-");
+        files = [{ folder, slug: where, prefix, name: where, tasks: [{ id: Number(id), title: stage.title, prompt: stage.brief, state: "todo" }] }];
+        view = { ...planned, projects: [{ ...planned.projects[0], folder }], goals: [], issues: {} };
+        real = stage.tool;
+        const p = await open();
+        const settled = async () => { while (p.sending?.busy) await flush(); draw(p); };
+        await click(p, `plan-add-:${folder}#${id}`);
+        await settled();
+        expect(texts()).toContain(where === "public" ? "This will be public" : "Only people let into this project can read it");
+        expect(JSON.stringify(texts())).not.toContain("Acme");
+        p.sending.boxes.text.set_value("Old discounts stay on.");
+        draw(p);
+        await click(p, "plan-send-go");
+        await settled();
+        expect([p.sending?.error, p.sending?.why]).toEqual([undefined, undefined]);
+        expect((await stage.left())[where]).toEqual([[stage.title, "Old discounts stay on."]]);
+      }
+      expect((await stage.left()).all).not.toContain("Acme");
+      expect(JSON.stringify(execs)).not.toContain("Acme");
+    } finally {
+      await stage.end();
+    }
+  }, testLimit(60_000));
 
   test("a pressed row leaves Later once its list says it started", async () => {
     const p = await open();

@@ -25,6 +25,7 @@ afterAll(() => {
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { listsOf, planModel, settled } = await import('./model.ts')
 const { PlanFrame, endOf } = await import('./view.tsx')
+const { SendView } = await import('./send.tsx')
 const { screenOf, screenOfUrl, urlOf, decide, stepKey } = await import('../../src/nav.ts')
 
 const task = (n: number, name: string, more: Partial<Task> = {}): Task => ({ id: `SF-${n}`, name, status: 'todo', state: 'todo', place: 'sp1', on: 'mini', created: '', age: '', taskFolder: '/r/shop', listName: 'shop', ...more })
@@ -373,5 +374,41 @@ describe('what the screen covers', () => {
     goPlace(getState().ui.place)
     expect(getState().ui.plan).toBe(false)
     await new Promise((r) => setTimeout(r, 650)) // the history's fallback write, before this page is taken away
+  })
+})
+
+describe('Add to plan (SF-324)', () => {
+  const card = (visibility: 'public' | 'private' | 'unknown', more = {}) => ({ ref: 'SF-4', title: 'Clean the cache', text: 'Old pages stay <b>.', redacted: false,
+    shown: { place: { service: 'GitHub', project: 'shop', name: 'mira/shop-site', visibility, account: 'mira-shop' }, labels: ['bug'], priority: 'none', goal: '', ...more } })
+  const view = (c: ReturnType<typeof card> | null, more = {}) => renderToStaticMarkup(<SendView row={{ ref: 'SF-4', title: 'Clean the cache' } as never} card={c}
+    words={{ title: c?.title ?? '', text: c?.text ?? '' }} why="" error="" busy={false} onWords={noop} onSend={noop} onCancel={noop} {...more} />)
+
+  test('a public place: who reads it, where, as whom, the words in fields, what goes and what stays', () => {
+    const html = view(card('public'))
+    for (const said of ['This will be public', 'Anyone on the internet will see this', 'mira/shop-site · GitHub · as mira-shop', 'Labels: bug', 'Stays here', 'Publish', 'Cancel']) expect(text(html)).toContain(said)
+    expect(text(html)).toContain("The task's brief")
+    expect(html).toContain('value="Clean the cache"')
+    expect(html).toContain('Old pages stay &lt;b&gt;.')
+    expect(html).toContain('data-send-place="public"')
+  })
+  test('unknown counts as public; private is calm', () => {
+    expect(text(view(card('unknown')))).toContain('treat it as public')
+    const calm = view(card('private', { priority: 'high', goal: 'Checkout' }))
+    for (const said of ['Only people let into this project can read it', 'Priority: High', 'Goal: Checkout']) expect(text(calm)).toContain(said)
+    expect(text(calm)).not.toContain('Publish')
+  })
+  test('nothing can be sent before the words are read; a change and a refusal are said', () => {
+    expect(view(null)).not.toContain('data-send-go')
+    expect(text(view(null))).toContain('Reading what would be sent…')
+    expect(text(view(null, { error: 'vm is offline' }))).toContain('vm is offline')
+    expect(text(view(card('public'), { why: 'Read it again.' }))).toContain('Read it again.')
+    expect(view(card('public'), { busy: true })).toMatch(/<button[^>]*disabled[^>]*>Publish/)
+  })
+  test('it takes the rows’ place in the Plan, and Back is back to them', () => {
+    const model = planModel(snap(), data(), '', { now })
+    const html = renderToStaticMarkup(<PlanFrame model={model} phone open={null} now={now} busy={new Map()} scope={<i>scope</i>} more={{}} sending={<b>the card</b>} onBack={noop}
+      onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onShow={noop} onTasks={noop} onMore={noop} onGoal={noop} onNew={noop} />)
+    expect(text(html)).toContain('the card')
+    for (const gone of ['Login fails', 'scope', 'Open the board']) expect(text(html)).not.toContain(gone)
   })
 })

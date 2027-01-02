@@ -20,8 +20,8 @@ def rows_of(folder):
     with Store(locate(folder), write=False) as s:
         archived = s.archived()     # first: one that comes back meanwhile joins the live ones
         return [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
-                 "prompt": with_title_text(t.get("title"), t.get("prompt")),
-                 "priority": t.get("priority") or "none", "planner": t.get("planner"), "summary": t.get("summary"), "space": t.get("space"),
+                 # never the brief: the link has no use for it, and another machine's stays there
+                 "plan_text": t.get("plan_text"), "priority": t.get("priority") or "none", "planner": t.get("planner"), "summary": t.get("summary"), "space": t.get("space"),
                  "goal": t.get("goal") or "",
                  "pr": (t.get("pr") or {}).get("url"), "nothing": bool(t.get("nothing_to_merge")),
                  # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
@@ -42,7 +42,9 @@ def apply(folder, ref, data):
         if "link" in data:
             link = {**(t.get("planner") or {}), **data["link"]}
             if "issue" in data["link"]:
-                link.pop("pending", None)
+                for k in ("pending", "card"):
+                    link.pop(k, None)
+                t.pop("plan_text", None)
             t["planner"] = link
         if "ask" in data and t.get("planner"):
             if data["ask"]:

@@ -23,7 +23,8 @@ herdr-task planner check      # reads only: reached, and which column each state
 ```
 
 Options of `project add`: `--machine <name>` (the repo is on another machine), `--new-tasks` (tasks added in that
-repo go to the plan too; off by default), `--review-column "In review"`. `planner project remove <planner> <key>` stops
+repo go to the plan too, their title and short text, never the brief; off by default, and only for a place that says it
+is private: [what leaves this computer](#what-leaves-this-computer)), `--review-column "In review"`. `planner project remove <planner> <key>` stops
 mirroring it. `planner machine <name>` moves the link to another machine (`""`: the hub).
 
 With `--me "<your name in the planner>"` on `planner connect`, a delegation made by anyone else is marked
@@ -76,8 +77,56 @@ link without a name after that is not mirrored, and `planner status` says how to
   issue in one brings its title as the goal. A goal set here goes to the linked issue (`plan` too); a
   group of that title is created (status active) when the project has none, said once in the task's log. A change on
   either side follows to the other, before and after the start: a goal is not part of the brief. The latest change wins.
-- **Add to plan.** Tasks made in Skepr stay local. `herdr-task plan SF-41` creates the issue, linked;
-  `herdr-task plan SF-41 --unlink` drops the link and keeps both.
+- **Add to plan.** Tasks made in Skepr stay local. **Add to plan** in the Plan shows the card first, then creates the
+  issue, linked ([below](#what-leaves-this-computer)). `herdr-task plan SF-41` does it from a terminal where only
+  people let in can read; `herdr-task plan SF-41 --unlink` drops the link and keeps both.
+
+## What leaves this computer
+
+A task's brief is written for its worker and may name a client, a price or a plan. It is never sent. A card has words of
+its own: a title (the task's, until you write another) and a short text for other people's eyes (empty until somebody
+writes one).
+
+**Add to plan** in the Plan, in the window and the web app, first shows exactly what would go: the title, the text, the
+labels, the priority and goal where they go too, the place, the account when the planner says it, and who can read it
+there. Both texts can be changed on the spot. What is sent is what was on screen. If the place, the account or what goes with the
+words changed since, or if Skepr took something private out of what you typed, nothing is sent and it is shown again.
+
+Redaction (secrets, e-mail addresses, names, paths) is the second net, not the first: you see the text after it.
+
+Each planner says who can read a place:
+
+| The place is | Who sends a new card | What goes later |
+|---|---|---|
+| **private**: only people let in (itsaplan) | you in the Plan, `herdr-task plan`, or `--new-tasks` by itself | its column, its goal, and the short comments at Ready and Done |
+| **public**, or nobody can say (**unknown** counts as public) | only you, in the Plan, once you have read these very words | its column, nothing else |
+
+For a public place `herdr-task plan SF-41` is refused in the command itself and says what to do: an agent may propose the
+words (`herdr-task plan SF-41 --title "…" --text "…"`, or `--plan-text "…"` on `add`), and they wait for you in the
+Plan. `--new-tasks` can't be turned on there. If a place becomes public later, new tasks stay here and `add` says so. The
+link looks at the place once more right before it sends: a card nobody confirmed, or one confirmed for a place that has since
+gone public or for another account, stays here with a note on the task. A yes to one text allows no other text and no other task.
+
+`herdr-task plan SF-41 --preview` prints what would go and sends nothing.
+
+Every way a task's words could leave:
+
+| What | Private place | Public or unknown place |
+|---|---|---|
+| A new card's title and text | sent, redacted | sent once you confirmed them |
+| The brief, chat, files, folder names | never | never |
+| Labels | none are sent | none are sent |
+| Priority | with a new card | never |
+| A goal's name | with the card, and when it changes, redacted | never |
+| Comments at Ready and Done: the summary and the pull request's link | sent, redacted | never |
+| Other comments (queued as SF-41, moved back, waiting for your yes) | fixed words with the task's id | never |
+| A task renamed or its brief edited here | never: the planner owns the card's words | never |
+| A question an agent asks you | never | never |
+
+The comments at Ready and Done go to a private place without a question: a summary is written for people, and it went there before.
+
+This stops an honest mistake. It is not a lock: an agent runs as you, so one signed in to the same service (with your
+`gh`, say) can still post there around Skepr, and could pass herdr-task a yes you never gave.
 
 ## Moving a card asks for a step
 
@@ -152,7 +201,8 @@ is not committed: nothing starts it.
 - **With a planner linked,** Later is two lists. **From the plan:** linked tasks (delegated, or added to the plan);
   "from your colleague" is said, and while the planner's "blocked by" holds one it says "after MKT-4" and has no button
   (a blocker in a project that isn't mirrored is named, and Start stays: its state isn't known here). **Only here:**
-  the tasks not linked; those of mirrored repos also keep "Add to plan".
+  the tasks not linked; those of mirrored repos also keep "Add to plan", which shows [what would be
+  sent](#what-leaves-this-computer) in the rows' place; Esc or Cancel goes back to them.
 - **Footer:** the link's health; with no planner, "No planner linked: the plan is this list."
 
 - **Goals** (when they show, see below): Later is one list grouped by goal, and every live goal has a row, even one
@@ -238,6 +288,7 @@ Everything else it declares, and the link asks before it uses it. itsaplan has a
 | `"comments"` | `comment`, and the people's comments in `history` | nothing is written on cards; a send-back asks what to change |
 | `"goals"` | `groups`, `set_group`, `group_url` | goals stay on the tasks |
 | `"make_goals"` | `create_group` | only goals already there are set; the task says when one is not |
+| `visibility` | who can read a place: `"public"`, `"private"`, or `"unknown"` when each one differs; `project` then answers `visibility`, and `account` when it knows whom it posts as | unknown, which counts as public |
 | `"one_list"` | `cards`: a project's cards, each whole, in one request | one request per linked card |
 
 The question for a start is answered like the others: on the card in Waits on you, or `herdr-task plan SF-41

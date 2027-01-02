@@ -259,6 +259,26 @@ export function startEnd(row) {
   return queues ? { words: waitWords(row), button: "Queue" } : { words: after, button: "Start" };
 }
 
+// "Add to plan" (SF-324): what the window's and the web's dialog say around a card's title and text, from
+// `herdr-task plan --preview`'s answer. open: somebody nobody let in may read it (public, or not known: the same).
+const PRIORITY_WORDS = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
+export function sendWords(preview) {
+  const { place = {}, priority, goal, labels = [] } = preview?.shown ?? {};
+  const known = place.visibility === "public", open = known || place.visibility !== "private";
+  return { open,
+    title: known ? "This will be public" : open ? "This may be public" : "Add to plan",
+    who: known ? "Anyone on the internet will see this" : open ? "Skepr can't tell who can read this: treat it as public" : "Only people let into this project can read it",
+    where: [place.name, place.service, place.account ? `as ${place.account}` : ""].filter(Boolean).join(" · "),
+    textLabel: `Text (write it for ${open ? "strangers" : "your team"}, or leave it empty)`,
+    goes: ["Title and text above", `Labels: ${labels.join(", ") || "none"}`, PRIORITY_WORDS[priority] ? `Priority: ${PRIORITY_WORDS[priority]}` : "",
+      goal ? `Goal: ${goal}` : "", open ? "Later: its status" : "Later: its status, a short comment at Ready and Done"].filter(Boolean),
+    stays: ["The task's brief", open ? "Its goal and priority" : "", open ? "Its summaries" : "", "Chat, files, folder names"].filter(Boolean),
+    note: open ? "Deleting it later may not remove every copy." : "",
+    button: open ? "Publish" : "Add to plan" };
+}
+// Said over the words when redaction changed them.
+export const REDACTED = "Skepr took something private out. This is what will be sent: read it again.";
+
 // The button to a goal's page, by the planner of the link it came from. Unnamed: a view from an older link machine.
 export const openWords = (goal) => `Open in ${goal?.service || "the planner"}`;
 

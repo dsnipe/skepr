@@ -1,7 +1,8 @@
 """A planner that can do little, for the planner link's tests: no address or key, no queue of work, no history of moves,
 no member of its own, no comments, no goals. Cards are numbered "#12" and come as one list. Registered as "poor" when
 herdr-task runs with TEST_PLANNER set; its cards live in the JSON file $POOR_FILE, as every command is a process of
-its own."""
+its own. Its boards are private unless POOR_VISIBILITY says "public", or "varies": each board then says it itself, by
+the file's "visibility" and "account"."""
 import json
 import os
 
@@ -39,6 +40,7 @@ class Poor(Planner):
     # POOR_CAN: abilities on top, for a planner that has some of the parts
     can = frozenset({"one_list", *os.environ.get("POOR_CAN", "").split(",")} - {""})
     key_example = "#12"
+    visibility = {"varies": "unknown"}.get(os.environ.get("POOR_VISIBILITY", "private"), os.environ.get("POOR_VISIBILITY", "private"))
 
     @classmethod
     def split_key(cls, text):
@@ -62,7 +64,7 @@ class Poor(Planner):
         return dict(d["cards"][str(issue)])
 
     def project(self, key):
-        return self.call("project", lambda d: {"id": key, "key": key, "name": key, "team": "", "labels": [],
+        return self.call("project", lambda d: {**{k: d[k] for k in ("visibility", "account") if d.get(k)}, "id": key, "key": key, "name": key, "team": "", "labels": [],
                                                "columns": [{"id": i, "name": n, "type": t, "position": i} for i, n, t in COLUMNS]})
 
     def marks(self, project_ids):
@@ -76,6 +78,19 @@ class Poor(Planner):
 
     def cards(self, project):
         return self.call("cards", lambda d: list(d["cards"].values()))
+
+    def comment(self, issue, text):  # asked for only with "comments" in POOR_CAN
+        self.call("comment", lambda d: d.setdefault("said", []).append(text))
+
+    def groups(self, key):
+        return self.call("groups", lambda d: [{"id": i, "title": t, "status": "active", "priority": "none", "target": None, "done": 0, "total": 0}
+                                              for i, t in enumerate(d.get("groups") or [])])
+
+    def create_group(self, project, title):
+        return self.call("create_group", lambda d: d.setdefault("groups", []).append(title) or len(d["groups"]) - 1)
+
+    def set_group(self, issue, group):
+        self.call("set_group")
 
     def create(self, project, title, description, priority, column, group=None):
         return self.call("create", lambda d: dict(new_card(d, title, description, column, priority)))

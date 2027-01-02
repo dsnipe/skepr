@@ -298,7 +298,7 @@ export function PlanBody(p: Props) {
 }
 
 /** The screen: its header (the scope menu is the caller's), the body and the link's health. A phone has a back arrow. */
-export function PlanFrame({ onClose, scope, ...p }: Props & { onClose: () => void; scope: React.ReactNode }) {
+export function PlanFrame({ onClose, scope, sending, onBack, ...p }: Props & { onClose: () => void; scope: React.ReactNode; sending?: React.ReactNode; onBack?: () => void }) {
   const { model, phone } = p
   const board = model.board ? (
     <a data-board href={model.board} target="_blank" rel="noreferrer" aria-label="Open the board"
@@ -307,16 +307,18 @@ export function PlanFrame({ onClose, scope, ...p }: Props & { onClose: () => voi
       <OpenIcon aria-hidden className="size-3.5 shrink-0" />
     </a>
   ) : null
+  // "Add to plan" (send.tsx) takes the rows' place; Back and Cancel return to them
   return (
     <section data-plan-screen aria-label="Plan" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className={clsx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'pt-[calc(env(safe-area-inset-top)+6px)] pb-1.5' : 'h-12')}>
-        {phone ? <RoundButton label="Back" onClick={onClose}><BackIcon className={ic} /></RoundButton> : null}
+        {phone ? <RoundButton label="Back" onClick={sending && onBack ? onBack : onClose}><BackIcon className={ic} /></RoundButton> : null}
         <h2 className="shrink-0 font-semibold">Plan</h2>
-        {scope}
+        {sending ? null : scope}
         <span className="flex-1" />
-        {board}
+        {sending ? null : board}
         {phone ? null : <IconButton label="Close" onClick={onClose}><XIcon className={ic} /></IconButton>}
       </header>
+      {sending ?? (<>
       <div className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-1.5 py-3">
         <PlanBody {...p} />
       </div>
@@ -325,6 +327,7 @@ export function PlanFrame({ onClose, scope, ...p }: Props & { onClose: () => voi
         <span className={clsx('min-w-0 flex-1 truncate', model.health.tone === 'bad' ? 'text-need-fg' : 'text-fg3')}>{model.health.text}</span>
         {phone ? null : <span className="shrink-0 text-fg3">P to open · Esc to close</span>}
       </footer>
+      </>)}
     </section>
   )
 }

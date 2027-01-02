@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { goalsShow, goalWords } from "./tasks.js";
-import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, STALE_MS } from "./plan-view.js";
+import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, sendWords, STALE_MS } from "./plan-view.js";
 
 const task = (id, more = {}) => ({ id, title: `task ${id}`, state: "todo", ...more });
 const linked = (key, more = {}) => ({ planner: { issue: 1, key, url: `https://p/x/issue/${key}`, ...more } });
@@ -276,4 +276,22 @@ test("a goal spanning two mirrored repos of one project adds up both initiatives
     { project: "API", title: "Accounts", folder: "/r/api", done: 3, total: 7, status: "active" }] };
   const goals = goalsOf({ lists, view, bucket: (e) => (e.space === "sp1" ? "p:a" : `s:${e.name}`) }).filter((g) => g.name === "Accounts");
   expect(goals.map((g) => [g.bucket, g.done, g.total])).toEqual([["p:a", 8, 16]]);
+});
+
+describe("sendWords: what Add to plan says around a card's words (SF-324)", () => {
+  const card = (visibility, more = {}) => ({ title: "Cart", text: "", shown: { place: { service: "github", project: "shop", name: "mira/shop-site", visibility, account: "mira-shop" }, labels: [], priority: "none", goal: "", ...more } });
+  test("public says so; unknown counts as public; private is calm", () => {
+    const [open, unknown, shut] = ["public", "unknown", "private"].map((v) => sendWords(card(v)));
+    expect([open.open, unknown.open, shut.open]).toEqual([true, true, false]);
+    expect([open.title, unknown.title, shut.title]).toEqual(["This will be public", "This may be public", "Add to plan"]);
+    expect([open.button, unknown.button, shut.button]).toEqual(["Publish", "Publish", "Add to plan"]);
+    expect(open.where).toBe("mira/shop-site · github · as mira-shop");
+    for (const w of [open, unknown, shut]) expect(w.stays).toContain("The task's brief");
+  });
+  test("labels, priority and goal are listed where they go", () => {
+    const w = sendWords(card("private", { labels: ["bug", "cart"], priority: "high", goal: "Checkout" }));
+    expect(w.goes).toEqual(["Title and text above", "Labels: bug, cart", "Priority: High", "Goal: Checkout", "Later: its status, a short comment at Ready and Done"]);
+    expect(sendWords(card("public")).stays).toContain("Its summaries");
+  });
+  test("an answer with no place in it counts as public", () => expect(sendWords({}).open).toBe(true));
 });

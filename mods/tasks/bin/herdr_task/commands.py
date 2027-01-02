@@ -38,7 +38,8 @@ from .store import archive_tasks, bare_by_mistake, goal_name, is_task_list, loca
 from . import overload
 from .queues import after_refs, machine_hold, parse_after, queue_reason, refresh_ext, set_after, waiting_ext, would_wait, working
 from .archive import unarchive
-from .planner import config as planner_config
+from .planner import card as planner_card, config as planner_config
+from .planner.passes import project_now
 from .output import line, minutes, say, view
 from .answers import describe as describe_wait
 from .ask import answered, clear, leave, suggestion, SUGGEST_MAX, TEXT_MAX
@@ -199,7 +200,7 @@ def cmd_add(args):
         set_notes(t, args)
         set_priority(t, args)
         set_goal(t, args)
-        to_plan(s, t, getattr(args, "plan_link", None))
+        kept_here = to_plan(s, t, getattr(args, "plan_link", None), getattr(args, "plan_text", None))
         if args.after:
             set_after(s, t, *parse_after(s, args.after))
         if at:
@@ -210,8 +211,11 @@ def cmd_add(args):
         ensure_scheduler_quietly()
     if split:
         v["title_note"] = split
-    if split and (queue or getattr(args, "json", False)):
-        print(f"{s.ref(t)}: {split}", file=sys.stderr)  # stdout is the start's, or the JSON
+    if kept_here:
+        v["plan_kept"] = kept_here
+    for words in (split and f"{s.ref(t)}: {split}", kept_here):
+        if words and (queue or getattr(args, "json", False)):
+            print(words, file=sys.stderr)  # stdout is the start's, or the JSON
     if queue:
         # add, then start it: it runs now if nothing holds it, else it waits in the queue.
         args = argparse.Namespace(**{**vars(args), "id": s.ref(t), "here": False, "worktree": False, "branch": None, "pr": None,
@@ -221,7 +225,7 @@ def cmd_add(args):
         except (Fail, OSError) as e:  # OSError: hc or git couldn't be started (main() would say "try again": a second copy)
             raise Fail(f"{s.ref(t)} was added, but couldn't be queued: {e}")
         return
-    say(args, v, s.ref(t) + (f": {v['why']}" if at else "") + (f"\n{split}" if split else ""))
+    say(args, v, s.ref(t) + (f": {v['why']}" if at else "") + "".join(f"\n{x}" for x in (split, kept_here) if x))
 
 
 # ---- scheduled (SHEP-38) -----------------------------------------------------------------------
@@ -394,15 +398,24 @@ def set_goal(t, args):
         t.pop("goal", None)
 
 
-def to_plan(s, t, link):
+def to_plan(s, t, link, text=None):
     """A new task's planner record: the delegation's (--plan-link, from the link's own add), else, in a project whose
-    "new tasks go to the plan" is on, a request the link's machine makes an issue of. Else none: tasks stay local."""
+    "new tasks go to the plan" is on, a request the link's machine makes an issue of: its title and --plan-text, never
+    the brief. Else none: tasks stay local. Words back: why it stays here though the switch is on."""
     if link:
         t["planner"] = json.loads(link)
-        return
-    m = planner_config.mirrored(s.loc["folder"])
-    if m and m["new_tasks"]:
-        t["planner"] = {"service": m["service"], "project": m["project"], "pending": True}
+        return None
+    if (text or "").strip():
+        t["plan_text"] = {"text": text.strip()}
+    c = planner_config.load()
+    m = planner_config.mirrored(s.loc["folder"], c)
+    if not m or not m["new_tasks"]:
+        return None
+    place = planner_card.place_of(m["service"], m["project"], project_now(c, m["service"], m["project"]))
+    if not planner_card.is_private(place):
+        return f"{s.ref(t)} was not sent to the plan. {planner_card.who_reads(place)} The person reads its words first: \"Add to plan\" in the Plan."
+    t["planner"] = {"service": m["service"], "project": m["project"], "pending": True}
+    return None
 
 
 def set_notes(t, args):

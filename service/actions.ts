@@ -846,14 +846,19 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       }
       return { ok: true, ref: out.ref };
     }
-    // the Plan screen's two writes (web/plugins/plan), as the window's: Start and Add to plan, nothing else
-    case "plan-start": case "plan-add": {
+    // the Plan screen's two writes (web/plugins/plan), as the window's: Start and Add to plan, nothing else. What Add to
+    // plan would send is read first (plan-preview), and only words that came with what was shown beside them go (SF-324)
+    case "plan-start": case "plan-preview": case "plan-add": {
       const { ref, folder, machine } = taskOf(b);
-      const r = await task([b.type === "plan-start" ? "start" : "plan", ref], folder, machine);
+      const args = b.type === "plan-start" ? ["start", ref] : b.type === "plan-preview" ? ["plan", ref, "--preview"] : null;
+      if (!args && (typeof b.title !== "string" || typeof b.text !== "string" || !b.shown || typeof b.shown !== "object"))
+        return { ok: false, error: "Nothing was sent: open the Plan and press Add to plan, which shows the words first." };
+      const r = await task(args ?? ["plan", ref, `--title=${str(b.title, 1000)}`, `--text=${str(b.text, 50_000)}`, `--shown=${str(JSON.stringify(b.shown), 5000)}`], folder, machine);
       let out: any = null;
       try { out = JSON.parse(r.stdout); } catch {}
       if (r.code !== 0 || out?.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
-      return { ok: true };
+      if (b.type === "plan-preview") return out?.shown ? { ok: true, preview: out } : { ok: false, error: "herdr-task didn't say what would be sent." };
+      return out?.again ? { ok: true, again: out.again } : { ok: true };
     }
     // the person's own calls on a task, as herdr-task makes them: done, removed, or back from the archive
     case "close": case "delete": case "archive": case "reopen": {

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { patience, testLimit } from "../test/limit";
+import { planStage } from "./plan-stage.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "shep-plan-"));
 process.env.HERDR_APP_HOME = DIR;
@@ -145,11 +146,45 @@ describe("the Plan's view", () => {
 describe("Start and Add to plan", () => {
   const go = (type: string, more = {}) => act({} as any, { type, ref: "SF-1", folder: "/r/shop", machine: null, ...more }, {} as any);
 
+  const shown = { place: { service: "github", project: "shop", name: "mira/shop-site", visibility: "public", account: "mira-shop" }, labels: [], priority: "none", goal: "" };
+
   test("run herdr-task on the task's folder, here and on its machine", async () => {
     expect(await go("plan-start")).toEqual({ ok: true });
-    expect(await go("plan-add", { machine: "vm" })).toEqual({ ok: true });
-    expect(ran()).toEqual(["start SF-1 --folder /r/shop --json", "--on vm plan SF-1 --folder /r/shop --json"]);
+    expect(await go("plan-add", { machine: "vm", title: "Cart", text: "Totals", shown })).toEqual({ ok: true });
+    expect(ran()).toEqual(["start SF-1 --folder /r/shop --json", `--on vm plan SF-1 --title=Cart --text=Totals --shown=${JSON.stringify(shown)} --folder /r/shop --json`]);
   });
+
+  test("Add to plan is shown first, and sends nothing without what was shown (SF-324)", async () => {
+    const card = { ref: "SF-1", title: "Cart", text: "", redacted: false, shown };
+    say("act.json", card);
+    expect(await go("plan-preview")).toEqual({ ok: true, preview: card });
+    for (const missing of [{}, { title: "Cart", text: "" }, { text: "", shown }]) expect(((await go("plan-add", missing)) as any).ok).toBe(false);
+    expect(ran()).toEqual(["plan SF-1 --preview --folder /r/shop --json"]);
+    // it changed since: shown again, never said to be sent
+    say("act.json", { ref: "SF-1", again: card });
+    expect(await go("plan-add", { title: "Cart", text: "", shown })).toEqual({ ok: true, again: card });
+  });
+
+  test("with the real herdr-task, the brief leaves for neither itsaplan nor a public board", async () => {
+    const stage = await planStage();
+    try {
+      process.env.SKEPR_HERDR_TASK = stage.tool;
+      for (const where of ["private", "public"] as const) {
+        const at = stage[where];
+        const { preview } = (await go("plan-preview", at)) as any;
+        expect([preview.title, preview.text, preview.shown.place.visibility]).toEqual([stage.title, "", where]);
+        // other words than the ones read, with a secret in them: shown again
+        const { again } = (await go("plan-add", { ...at, title: preview.title, text: "Ask a@b.co", shown: preview.shown })) as any;
+        expect(again.text).toBe("Ask <email>");
+        expect((await stage.left())[where]).toEqual([]);
+        expect(await go("plan-add", { ...at, title: again.title, text: again.text, shown: again.shown })).toEqual({ ok: true });
+        expect((await stage.left())[where]).toEqual([[stage.title, "Ask <email>"]]);
+      }
+      expect((await stage.left()).all).not.toContain("Acme");
+    } finally {
+      await stage.end();
+    }
+  }, testLimit(60_000));
 
   test("a refusal comes back as an error", async () => {
     say("act.json", { error: "SF-1 is held: after SF-2." });
