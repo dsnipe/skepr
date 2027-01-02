@@ -259,6 +259,8 @@ class Edits(Case):
         self.sync()
         self.sync()
         self.assertEqual(self.task(ref)["outsider"]["read"], "yes", "left alone while the label is on")
+        self.card(1, author=MIRA, description="Words of another day.")  # whoever it is by now: what was said stays to be told
+        self.sync()
         self.card(1, labels=[])
         self.sync()
         self.assertIn("changed #1 after the person read it", self.refused("start", ref))
@@ -432,7 +434,9 @@ class Words(unittest.TestCase):
                      "Write `<![CDATA[` here. <!-- ]]> a hidden note -->", "[a]: https://x.invalid \"b\na hidden note\"", "- [a]: https://x.invalid 'a hidden note'",
                      "> [a\nb]: https://x.invalid (a hidden note)", '[a]: b "x\\"\na hidden note"', '> [a]: https://x.invalid\n> "a hidden note"',
                      '[a]: <b c>\n"a hidden note"', '[a]: b "x\n- [c]: d "y\na hidden note"', "[^a]: one\ntwo\na hidden note", "[^a]: one\n\n    a hidden note",
-                     "> [^a]: one\n>\n>   a hidden note\n> too"):
+                     "> [^a]: one\n>\n>   a hidden note\n> too", "[^a]: one\n\n\ta hidden note", "> > [^a]: one\n> >\n> >     a hidden note",
+                     " > [^a]: one\n >\n >     a hidden note", '[a]: https://x.invalid "x\n    >\na hidden note"', '> [a]: https://x.invalid "x\n>     >\n> a hidden note"',
+                     '- [ ] [a]: https://x.invalid "a hidden note"', "1) > * [x] [^a]: a hidden note"):
             with self.subTest(text=text):
                 self.assertNotIn("hidden note", "".join(p["text"] for p in outsiders.pieces(text) if p["kind"] == "text"))
                 self.assertEqual(outsiders.plain(text), text)
@@ -440,7 +444,8 @@ class Words(unittest.TestCase):
     def test_long_cards_are_compared_quickly(self):
         words = [f"{a}{b}\n" for a in "abcdefghij" for b in "abcdefghij"] * 100
         for a, b in (("a\n" * 26_000, "a\nb\n" * 13_000), ((ZERO + "a") * 15_000, (ZERO + "b") * 15_000), ("".join(words), "-\n".join(words)),
-                     ("".join(words[:900]), "-\n".join(words[:400])), ("x\n" * 199, "y\nx\n" * 199)):
+                     ("".join(words[:900]), "-\n".join(words[:400])), ("x\n" * 199, "y\nx\n" * 199), ("x\n" * 199, "y\nx\n" * 2_400),
+                     ("y\nx\n" * 2_400, "x\n" * 199)):
             t = self.task(text=a)
             at = time.monotonic()
             outsiders.take(t, outsiders.record(SAM, "#12", "", TITLE, b))

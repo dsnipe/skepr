@@ -22,11 +22,12 @@ WAITING = ("todo", "scheduled", "queued")
 # What a card's page may leave out, each form on its own: one inside another's reach must not hide where that one starts.
 # Comments; <? ?>; CDATA; <!declarations>
 HIDDEN = [re.compile(x, re.S) for x in (r"<!--.*?(?:-->|\Z)", r"<\?.*?(?:\?>|\Z)", r"<!\[CDATA\[.*?(?:\]\]>|\Z)", r"<![A-Za-z][^>]*(?:>|\Z)")]
-# And link definitions and footnotes, in a list or a quotation too. Their parts aren't told apart: all of the paragraph is marked
-DEFINED = re.compile(r"^[ \t>*+\-\d.)]*\[(\^?)(?:\\.|[^\[\]\\]){1,999}\]:", re.S | re.M)
-BLANK_LINE = re.compile(r"\n[ \t>]*(?=\n|\Z)")
-GOES_ON = re.compile(r"(?:\n[ \t>]*(?=\n))*\n>*[ \t]{2,}[^\s]")  # a footnote's next paragraph, set in
-COMPARED = 1_000_000  # lines of one version times lines of the other: more are shown as all gone and all new
+# And link definitions and footnotes. Markdown's own rules for them are many, so none is followed: wherever in a line one seems
+# to start, all from there to the paragraph's end is marked. A mark too many does no harm, and every word is shown in any case
+DEFINED = re.compile(r"\[(\^?)(?:\\.|[^\[\]\\]){1,999}\]:", re.S)
+BLANK_LINE = re.compile(r"\n(?: {0,3}>)*[ \t]*(?=\n|\Z)")
+GOES_ON = re.compile(r"(?:\n[ \t>]*(?=\n))*\n(?=[ \t>]*(?:\t|  ))[ \t>]*[^\s>]")  # a footnote's next paragraph, set in
+COMPARED = 200_000  # lines of one version times lines of the other: more are shown as all gone and all new
 # Drawn as nothing though Unicode calls them letters, marks or symbols: fillers, joiners, the blank Braille cell
 BLANK = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, *range(0x180B, 0x1810), 0x2065, 0x2800, 0x3164, 0xFFA0, *range(0xFFF0, 0xFFF9)}
 EMOJI_LOOK = chr(0xFE0F)
