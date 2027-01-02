@@ -184,7 +184,9 @@ def place_facts(l, project):
     """What another machine needs to show who can read this project and who posts there, or None."""
     key = f"{l.service}:{project}"
     info = l.st["projects"].get(key)
-    return {key: {k: info.get(k) for k in ("name", "visibility", "account")}} if info and says_itself(l.service) else None
+    if not info or not (says_itself(l.service) or info.get("account")):
+        return None
+    return {key: {k: info.get(k) for k in ("name", "visibility", "account")}}
 
 
 def read_rows(l):

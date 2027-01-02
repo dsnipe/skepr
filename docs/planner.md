@@ -267,7 +267,8 @@ project removed for good, `planner project remove` stops mirroring it (its waiti
 
 `herdr-task planner status [--json]` shows health, last sync, the outbox, each project and a delegation that could
 not be added; `herdr-task show` a
-task's issue key and URL, as the web app does. State: `.planner.json` in the task store.
+task's issue key and URL, as the web app does. State: `.planner.json` in the task store; on a machine that
+doesn't run the link, `.planner-places.json` keeps what it was told of who can read a place.
 
 ## For adapter authors
 

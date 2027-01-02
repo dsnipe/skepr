@@ -357,9 +357,18 @@ class OtherMachine(unittest.TestCase):
             with mock.patch.object(passes.tasks, "rows", return_value=[]) as read:
                 passes.read_rows(l)
             self.assertEqual(read.call_args.args, ("vm-demo", "/w/shop", passes.place_facts(l, "SHOP")))
+        l.st["projects"]["poor:SHOP"]["account"] = "mira-shop"  # the same for every board, but it posts as somebody
+        self.assertEqual(passes.place_facts(l, "SHOP")["poor:SHOP"]["account"], "mira-shop")
         l.service = "itsaplan"
         l.st["projects"]["itsaplan:SHOP"] = {"name": "SHOP"}
         self.assertIsNone(passes.place_facts(l, "SHOP"))
+
+    def test_an_older_herdr_task_there_is_read_without_the_places(self):
+        passes, _ = self.link([])
+        older = mock.Mock(side_effect=[passes.PlannerError("usage: unknown --places", "machine"), {"tasks": [], "archived": True}])
+        with mock.patch.object(passes.tasks, "herdr_task", older):
+            self.assertEqual(passes.tasks.rows("vm-demo", "/w/shop", {"poor:SHOP": {}}), [])
+        self.assertEqual(older.call_args.args[1], ["plan-tasks", "--folder=/w/shop", "--json"])
 
 
 if __name__ == "__main__":

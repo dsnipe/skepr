@@ -8,7 +8,7 @@ import time
 
 from . import PlannerError
 from .. import base
-from ..base import Fail, run, retitle, title_line, with_title_text
+from ..base import Fail, run, retitle, STORE, title_line, with_title_text
 from ..archive import unarchive
 from ..link import PENDING
 from ..store import locate, read_list, Store
@@ -17,8 +17,8 @@ ACT_TIMEOUT = 180  # a start or a resume on another machine launches an agent
 
 
 # What the link's machine told this one of the places its folders go to: "<planner>:<project>" -> name, visibility,
-# account. Only for planners whose places differ in who can read them.
-PLACES = os.path.join(base.STORE, ".planner-places.json")
+# account. Nothing for a planner that is the same for everyone and names no account.
+PLACES = os.path.join(STORE, ".planner-places.json")
 
 
 def remember(places):
@@ -28,7 +28,7 @@ def remember(places):
     d = d if isinstance(d, dict) else {}
     if all(d.get(k) == v for k, v in places.items()):
         return
-    os.makedirs(base.STORE, exist_ok=True)
+    os.makedirs(STORE, exist_ok=True)
     tmp = f"{PLACES}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
         json.dump({**d, **places}, f)
@@ -132,7 +132,13 @@ def rows(machine, folder, places=None):
     try:
         if not machine:
             return rows_of(folder)
-        got = herdr_task(machine, ["plan-tasks", f"--folder={folder}", *([f"--places={json.dumps(places)}"] if places else []), "--json"])
+        ask = ["plan-tasks", f"--folder={folder}", "--json"]
+        try:
+            got = herdr_task(machine, [*ask, f"--places={json.dumps(places)}"] if places else ask)
+        except PlannerError as e:
+            if not places or e.kind != "machine":
+                raise
+            got = herdr_task(machine, ask)  # an older herdr-task there knows no --places: its tasks are read all the same
         if not got.get("archived"):
             # An older herdr-task there, sent by a machine not updated yet: it leaves out the archived tasks (SF-172), and
             # their issues would be let go of and closed a second time. Ours goes there again; until then, unread.
