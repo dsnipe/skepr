@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { goalsShow, goalWords } from "./tasks.js";
-import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, sendWords, readWords, readLines, STALE_MS } from "./plan-view.js";
+import { planRows, goalsOf, goalCountWords, startEnd, progressWords, doneWords, weekStart, openWords, boardUrl, linkHealth, dayWords, mappingOf, sendWords, readWords, readLines, picksOf, byWords, foundIssues, pickedWords, sinceWords, STALE_MS } from "./plan-view.js";
 
 const task = (id, more = {}) => ({ id, title: `task ${id}`, state: "todo", ...more });
 const linked = (key, more = {}) => ({ planner: { issue: 1, key, url: `https://p/x/issue/${key}`, ...more } });
@@ -146,9 +146,50 @@ test("linkHealth says what is wrong", () => {
   expect(h({ outbox: 2 }).text).toBe("Planner synced 20 s ago · 2 waiting to send");
   expect(h({ health: { ok: false, error: "HTTP 503", last_sync: 1000 } })).toEqual({ tone: "bad", text: "Planner: HTTP 503 · synced 20 s ago" });
   expect(h({ health: { ok: null } }).tone).toBe("warn");
+  // since when it fails (SF-326)
+  const at = new Date(2026, 11, 14, 9, 5).getTime();
+  expect(linkHealth(view({ health: { ok: false, error: "GitHub doesn't answer.", since: at, last_sync: at - 60000 } }), null, NOW).text)
+    .toBe("Planner since 09:05: GitHub doesn't answer. · synced 3 h ago");
+  expect(sinceWords(at, NOW + 86400000)).toBe("14 Dec 09:05");
   expect(h({}, null, 1000 + STALE_MS + 1000).text).toStartWith("Planner not synced for");
   expect(linkHealth(null, "Can't reach vm").text).toBe("Can't reach vm");
   expect(linkHealth({ configured: false }, null)).toEqual({ tone: "none", text: "No planner linked: the plan is this list." });
+});
+
+describe("a planner whose issues the person picks (SF-326)", () => {
+  const hub = { service: "github", project: "mira/shop-site", name: "mira/shop-site", folder: "/r/shop", machine: "", board: "https://g/i", picks: true, reads_only: true };
+  const v = (more = {}) => view({ projects: [hub, { project: "OPS", name: "Ops", folder: "/r/other", machine: "" }], ...more });
+  const lists = [shop([task(1), task(2, linked("#2"))]), other([task(1)])];
+
+  test("only its projects in the scope have the button, one with no task yet too", () => {
+    const from = { project: "mira/shop-site", name: "mira/shop-site", service: "github", machine: null };
+    expect(picksOf(v(), "", lists, bucket)).toEqual([from]);
+    expect(picksOf(v(), "s:shop", lists, bucket)).toEqual([from]);
+    expect(picksOf(v(), "s:other", lists, bucket)).toEqual([]);
+    expect(picksOf(v(), "s:shop", [], bucket, "hub")).toEqual([{ ...from, machine: "hub" }]);
+    expect([picksOf(view(), "", lists, bucket), picksOf(null, "", lists, bucket)]).toEqual([[], []]);
+  });
+
+  test("nothing is added to a plan Skepr only reads", () => {
+    expect(plan(lists, v()).rows.here.map((r) => [r.label, r.add])).toEqual([["OT-1", true], ["SF-1", false]]);
+  });
+
+  test("an issue that moved away is said on its row", () => {
+    const gone = { url: "https://g/o/1", key: "mira/other#1", text: "#2 was moved" };
+    expect(plan(lists, v({ issues: { ":/r/shop:SF-2": { after: [], gone } } })).rows.plan.map((r) => r.gone)).toEqual([gone]);
+  });
+
+  test("the picker's words: who wrote it, what picking an outsider's means, the search", () => {
+    const i = (key, words, who, outsider, known) => ({ key, words, who, outsider, known });
+    const all = [i("#3", "Dark mode", "lee", true, true), i("#2", "Coupons", "ghost", true, false), i("#1", "Cart totals", "mira", false, false)];
+    expect(all.map(byWords)).toEqual([{ text: "lee · outsider", tone: "warn" }, { text: "ghost · may be an outsider", tone: "warn" }, { text: "mira", tone: "plain" }]);
+    expect([pickedWords([]), pickedWords([all[2]])]).toEqual(["", ""]);
+    expect(pickedWords([all[0]])).toBe("It is by an outsider: you read it before it can start.");
+    expect(pickedWords([all[0], all[2]])).toBe("1 of them is by an outsider: you read it before it can start.");
+    expect(pickedWords([all[0], all[1]])).toBe("They are by an outsider: you read each before it can start.");
+    expect(foundIssues(all, " CART mira").map((x) => x.key)).toEqual(["#1"]);
+    expect(foundIssues(all, "")).toBe(all);
+  });
 });
 
 test("dayWords", () => {

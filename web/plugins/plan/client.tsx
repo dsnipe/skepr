@@ -7,10 +7,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { act, definePlugin, openPlan, openTask, placeOf, setThisSpace, setUI, useSnap, useStore, useUI } from '@client/kernel.ts'
 import { CheckIcon, DownIcon, ic, Menu, MenuItem } from '@client/ui.tsx'
 import { toast } from '../alerts/toasts.tsx'
-import { planModel, settled, type Busy, type Part, type Row } from './model.ts'
+import { planModel, settled, type Busy, type Part, type Picks, type Row } from './model.ts'
 import { menuOrder } from '../tasks/panel.tsx'
 import { startEnd } from '@core/plan-view.js'
 import { PlanFrame } from './view.tsx'
+import { BringPanel } from './bring.tsx'
 import { ReadPanel } from './read.tsx'
 import { SendPanel } from './send.tsx'
 import { isAdded, openNewTask, useAdded } from '../tasks/new.tsx'
@@ -88,6 +89,8 @@ function PlanScreen() {
   const [sending, setSending] = useState<Row | null>(null)
   // Read pressed: an outsider's card in the Plan's place (SF-325)
   const [reading, setReading] = useState<Row | null>(null)
+  // "Bring in issues…" pressed: the picker in the Plan's place (SF-326), of the projects in the scope then
+  const [bringing, setBringing] = useState<Picks[] | null>(null)
   const sent = (row: Row, yes: boolean) => {
     setSending(null)
     if (!yes) return
@@ -140,8 +143,9 @@ function PlanScreen() {
       onStart={(row) => void start(row)}
       onAdd={(row) => { if (!busy.has(row.task.taskId)) setSending(row) }}
       onRead={(row) => { if (!busy.has(row.task.taskId)) setReading(row) }}
-      sending={reading ? <ReadPanel key={reading.id} row={reading} onDone={() => setReading(null)} /> : sending ? <SendPanel key={sending.id} row={sending} onDone={(yes) => sent(sending, yes)} /> : null}
-      onBack={() => { setSending(null); setReading(null) }}
+      onBring={() => setBringing(model.picks)}
+      sending={bringing ? <BringPanel from={bringing} onDone={() => setBringing(null)} /> : reading ? <ReadPanel key={reading.id} row={reading} onDone={() => setReading(null)} /> : sending ? <SendPanel key={sending.id} row={sending} onDone={(yes) => sent(sending, yes)} /> : null}
+      onBack={() => { setSending(null); setReading(null); setBringing(null) }}
       onShow={(row) => openTask(row.task.taskId)}
       onNew={() => openNewTask({ key: model.scope }, true)}
       isNew={isNew}

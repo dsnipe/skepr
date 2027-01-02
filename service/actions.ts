@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { sendBody, steerNow, messageBody, refusal, reactionLine, mentionedIn, taskTag, markSaid } from "../core/send.js";
 import { kindOf } from "../core/chat-reader.js";
 import { WORDS } from "../core/chat-view.js";
-import { settle } from "../core/pending.js";
+import { detach, settle } from "../core/pending.js";
 import { addArgs, addedAnyway, PRIORITIES } from "../lib/task-new.js";
 import * as AGa from "../core/agents.js";
 import { switching } from "./agents.ts";
@@ -868,6 +868,22 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       try { out = JSON.parse(r.stdout); } catch {}
       if (r.code !== 0 || !out || out.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
       return out.confirmed ? { ok: true } : { ok: true, card: out };
+    }
+    // "Bring in issues…" (SF-326): a project's open issues, then the ones the person picked, asked where the link runs
+    case "plan-issues": case "plan-bring": {
+      const project = str(b.project, 200), machine = b.machine == null ? null : str(b.machine, 80);
+      const issues = b.type === "plan-bring" ? b.issues : [];
+      if (!project || project.startsWith("-") || (machine && !MACHINE.test(machine))) throw new Error("bad project");
+      if (!Array.isArray(issues) || issues.length > 500 || issues.some((x: unknown) => typeof x !== "string" || !/^#?\d{1,10}$/.test(x))) throw new Error("bad issues");
+      if (b.type === "plan-bring" && !issues.length) return { ok: false, error: "Pick an issue first." };
+      const call = (a: string[]) => run(["herdr-task", ...a]);
+      const args = ["planner", "import", project, ...(b.type === "plan-issues" ? ["--dry-run"] : issues.map((x: string) => `--issue=${x}`)), "--json"];
+      const r = await settle(call, await call(machine ? ["--on", machine, ...args] : detach(args)));
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || !out || out.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
+      if (b.type === "plan-bring") return { ok: true, added: out.added ?? [], failed: out.failed ?? [] };
+      return { ok: true, list: { project: out.project, issues: out.issues ?? [], cut: out.cut ?? [], notes: out.notes ?? [] } };
     }
     // the person's own calls on a task, as herdr-task makes them: done, removed, or back from the archive
     case "close": case "delete": case "archive": case "reopen": {

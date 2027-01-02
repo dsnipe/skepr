@@ -27,6 +27,7 @@ const { listsOf, planModel, settled } = await import('./model.ts')
 const { PlanFrame, endOf } = await import('./view.tsx')
 const { SendView } = await import('./send.tsx')
 const { ReadView } = await import('./read.tsx')
+const { BringView } = await import('./bring.tsx')
 const { screenOf, screenOfUrl, urlOf, decide, stepKey } = await import('../../src/nav.ts')
 
 const task = (n: number, name: string, more: Partial<Task> = {}): Task => ({ id: `SF-${n}`, name, status: 'todo', state: 'todo', place: 'sp1', on: 'mini', created: '', age: '', taskFolder: '/r/shop', listName: 'shop', ...more })
@@ -447,5 +448,44 @@ describe("an outsider's card (SF-325)", () => {
     expect(view(null)).not.toContain('data-read-go')
     expect(text(view(null, { error: 'vm is offline' }))).toContain('vm is offline')
     expect(view(card(), { busy: true })).toMatch(/<button[^>]*disabled[^>]*>Confirm/)
+  })
+})
+
+describe('Bring in issues… (SF-326)', () => {
+  const at = { project: 'mira/shop-site', name: 'mira/shop-site', service: 'github', machine: null }
+  const hub = { ...view, projects: [{ ...at, folder: '/r/shop', machine: '', board: 'https://g/i', picks: true, reads_only: true }] }
+  const issue = (n: number, words: string, who: string, outsider = false, known = false) => ({ key: `#${n}`, words, who, outsider, known, column: 'Backlog', url: `https://g/i/${n}`, created: n })
+  const list = { project: at.project, issues: [issue(12, 'Dark <b>mode</b>', 'lee', true, true), issue(9, 'Cart totals', 'mira')], cut: [], notes: ['It is archived.'] }
+  const pick = (more = {}) => renderToStaticMarkup(<BringView from={[at]} at={at} list={list} picked={new Set()} q="" failed={[]} error="" busy={false}
+    onFrom={noop} onFind={noop} onPick={noop} onBring={noop} onCancel={noop} {...more} />)
+
+  test('the button is there only with such a project in the scope', () => {
+    const screen = (v: unknown) => renderToStaticMarkup(<PlanFrame model={planModel(snap(), data({ view: v as never }), '', { now })} phone={false} open={null} now={now} busy={new Map()} scope={null}
+      more={{}} onClose={noop} onOpen={noop} onStart={noop} onAdd={noop} onRead={noop} onShow={noop} onTasks={noop} onMore={noop} onGoal={noop} onNew={noop} onBring={noop} />)
+    expect(screen(hub)).toContain('data-plan-bring-open')
+    expect(screen(hub)).not.toContain('Add to plan')
+    expect(screen(view)).not.toContain('data-plan-bring-open')
+  })
+
+  test('each issue has its author; an outsider’s is marked, and its title is plain words', () => {
+    const html = pick({ picked: new Set(['#12']) })
+    for (const said of ['mira/shop-site · github', '#12', 'lee · outsider', 'Cart totals', 'Bring in 1', 'It is archived.', 'It is by an outsider: you read it before it can start.']) expect(text(html)).toContain(said)
+    expect(html).toContain('Dark &lt;b&gt;mode&lt;/b&gt;')
+    expect([count(html, 'data-by="warn"'), count(html, 'data-by="plain"')]).toEqual([1, 1])
+  })
+
+  test('nothing picked: nothing to press; an error and what couldn’t come in are said', () => {
+    expect(pick()).toMatch(/data-bring-go[^>]*disabled/)
+    expect(text(pick({ list: null, error: 'GitHub doesn&#x27;t answer.' }))).toContain('GitHub doesn')
+    expect(text(pick({ failed: ['#9 is closed.'] }))).toContain('Not brought in: #9 is closed.')
+    expect(text(pick({ q: 'zzz' }))).toContain('No issue with these words.')
+  })
+
+  test('an issue that moved shows its new address', () => {
+    const gone = { text: '#1 was moved to mira/other#1.', url: 'https://g/other/1', key: 'mira/other#1' }
+    const html = draw({ open: ':/r/shop#1', d: data({ view: { ...view, issues: { ':/r/shop:SF-1': { after: [], gone } } } }) })
+    expect(html).toContain('href="https://g/other/1"')
+    expect(text(html)).toContain('#1 was moved to mira/other#1.')
+    expect(html).not.toContain('data-issue')
   })
 })

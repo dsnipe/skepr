@@ -1440,6 +1440,10 @@ export type Action =
    *  Answers the card again when it changed meanwhile */
   | { type: 'plan-read'; ref: string; folder: string; machine: string | null }
   | { type: 'plan-read-confirm'; ref: string; folder: string; machine: string | null; rev: string; todo: string }
+  /** "Bring in issues…" (SF-326): a project's open issues not here yet (IssueList), asked where the link runs (null: here) */
+  | { type: 'plan-issues'; project: string; machine: string | null }
+  /** the picked ones become To dos, none started; failed: why one of them didn't */
+  | { type: 'plan-bring'; project: string; machine: string | null; issues: string[] }
   /** the new-task form (SF-67): the folders herdr-task keeps with their open tasks, on every machine */
   | { type: 'task-lists' }
   /** the new-task form's Add: herdr-task add on that folder and machine (null: the service's own); later: no --queue */
@@ -1502,6 +1506,12 @@ export interface ReadCard {
   changes: { kind: 'gone' | 'new'; pieces: ReadPiece[] }[] | null
   read_at: number | null; todo: string; again?: string
 }
+
+/** an open issue to pick from. outsider: its author isn't known to have a say in the project (known: known to have none);
+ *  column: where it is there ("" for one Skepr can't place) */
+export interface ListedIssue { key: string; words: string; who: string; outsider: boolean; known: boolean; column: string; url: string; created: number | null }
+/** `herdr-task planner import <project> --dry-run`'s answer (SF-326). cut: there are more; notes: what to know of the project */
+export interface IssueList { project: string; issues: ListedIssue[]; cut: string[]; notes?: string[] }
 
 /** `herdr-task planner view`'s answer as the service read it: view (null: not read), the machine it came from (null: the
  *  service's own), why the last read failed, and the finished tasks linked to the plan */

@@ -91,6 +91,11 @@ def _done(argv, rc, out="", err=""):
     return subprocess.CompletedProcess(argv, rc, out, err)
 
 
+def acts(argv):
+    """Whether these arguments are an action: also bringing issues in from a planner, which asks its server one by one."""
+    return bool(argv) and (argv[0] in ACTIONS or argv[:2] == ["planner", "import"])
+
+
 def _say(argv, rc, data):
     """herdr-task's own way to fail: JSON on stdout with --json, else the words on stderr."""
     if "--json" in argv:

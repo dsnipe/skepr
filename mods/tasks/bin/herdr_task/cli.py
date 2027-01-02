@@ -147,7 +147,7 @@ def remote_run(machine, argv, timeout=None):
     if argv[:1] == ["_job"]:
         # an action that was still running there (link.PENDING): its result, waiting again
         return link.follow(machine, argv[1] if len(argv) > 1 else "", argv, time.monotonic() + link.wait_s())
-    if argv[:1] and argv[0] in link.ACTIONS:
+    if link.acts(argv):
         # the person's action: runs there whole even when the link drops, its result read back (SHEP-227, #1055)
         return link.action(machine, argv, install)
     wait = ["--timeout", str(timeout)] if timeout else []
@@ -210,7 +210,7 @@ def main():
     if argv[:1] == ["--detach"]:
         # #1211: the window's way to run an action that may outlast its 30 s (an Accept waiting on GitHub's merge)
         argv = argv[1:]
-        if argv[:1] and argv[0] in link.ACTIONS:
+        if link.acts(argv):
             r = link.local_action(argv, ENTRY)
             sys.stdout.write(r.stdout or "")
             sys.stderr.write(r.stderr or "")

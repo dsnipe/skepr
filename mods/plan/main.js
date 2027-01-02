@@ -15,7 +15,7 @@ import { spaces, terminals, agents, inRender } from "./live.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { readAll } from "./list-all.js";
 import { autoPrefix, machineName, machineOf, RANK, spaceColour, goalWords, spaceOfTask } from "./core/tasks.js";
-import { planRows, startEnd, progressWords, doneWords, goalCountWords, openWords, boardUrl, linkHealth, dayWords, FIRST, GOAL_FIRST } from "./core/plan-view.js";
+import { planRows, startEnd, progressWords, doneWords, goalCountWords, openWords, boardUrl, linkHealth, picksOf, BRING, dayWords, FIRST, GOAL_FIRST } from "./core/plan-view.js";
 import { bucketOf, buckets, currentScope, menuOrder, scopeOf } from "./panel-summary.js";
 import { colourHex } from "./project-colour.js";
 import { on as addonOn } from "./addons.js";
@@ -29,6 +29,7 @@ import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
 import { SendCard } from "./send.js";
 import { ReadCard } from "./read.js";
+import { BringCard } from "./bring.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
@@ -62,7 +63,7 @@ export default class Plan extends View {
     this.viewError = null;
     this.ready = false;
     this.busy = new Map();      // a row's id -> "Starting…" / "Queueing…"
-    this.sending = null;        // in the rows' place: "Add to plan"'s card before it goes (send.js), or an outsider's being read (read.js)
+    this.sending = null;        // in the rows' place: "Add to plan"'s card before it goes (send.js), an outsider's being read (read.js), or the issues to bring in (bring.js)
     this.projectsText = "";
     this.waits = new Map();     // "" or a machine's name -> { row id: start_waits }, its To do's
     this.waitsReading = new Map(); // a machine read now -> { done, again }
@@ -303,7 +304,9 @@ export default class Plan extends View {
     if (configured !== undefined && !sending) {
       if (progress.length) body.push(this.progressCards(progress, projects, t));
       const later = "by priority · Start runs it now, Queue once its turn comes";
-      const add = this.addLater(scope, t);
+      const from = picksOf(this.view, scope, lists, bucket, this.via);
+      const add = h_flex().flex_none().gap(2).when(from.length > 0, (el) => el.child(this.headAction("plan-bring-open", "mods/plan/bring.svg", BRING.button, (cx) => this.startBring(from, cx), t)))
+        .child(this.addLater(scope, t));
       if (groups) body.push(this.goalList(groups, later, t, add));
       else if (configured) {
         body.push(this.part("plan", "From the plan", later, rows.plan, t, "Nothing in the plan waits to be started.", add));
@@ -328,9 +331,9 @@ export default class Plan extends View {
       .when(Boolean(sending), (el) => el.child(sending.render(t)))
       .when(!sending, (el) => el.child(v_flex().id("plan-body").flex_1().min_h(0).overflow_y_scrollbar().p(10).gap(14)
         .children(this.ready && this.view ? body : [div().px(8).py(24).text_center().text_color(t.dim).child(this.viewError ?? "Reading the plan…")]))
-      .child(h_flex().id("plan-foot").h(36).flex_none().px(16).gap(8).items_center().border_t(1).border_color(t.border).text_size(TEXT.label)
+      .child(h_flex().id("plan-foot").min_h(36).flex_none().px(16).py(6).gap(8).items_center().border_t(1).border_color(t.border).text_size(TEXT.label)
         .child(div().size(7).flex_none().rounded(4).bg({ ok: green(), warn: amber(), bad: red(), none: t.dim }[health.tone]))
-        .child(div().flex_1().min_w(0).truncate().text_color(health.tone === "bad" ? red() : t.dim).child(health.text))
+        .child(div().flex_1().min_w(0).when(health.tone !== "bad", (el) => el.truncate()).text_color(health.tone === "bad" ? red() : t.dim).child(health.text))
         .child(div().flex_none().text_color(t.dim).child("Esc or click outside to close"))));
   }
 
@@ -342,12 +345,20 @@ export default class Plan extends View {
     cx.notify();
   }
 
+  // "Bring in issues…" pressed: the picker in the rows' place (bring.js). Brought in, every list is read again.
+  startBring(from, cx) {
+    if (this.sending) return;
+    const card = new BringCard(from, { cli, done: (cx, brought) => this.sent(cx, brought, card) }, cx);
+    this.sending = card;
+    cx.notify();
+  }
+
   // (a card cancelled while it was on its way answers late: it closes nothing that was opened since)
   sent(cx, sent, card = this.sending) {
     const r = card.row;
     if (this.sending === card) { this.sending = null; this.handle.focus(); }
     cx.notify();
-    if (sent) go(cx, async (cx) => this.load(cx, r.list.machine ?? null));
+    if (sent) go(cx, async (cx) => (r ? this.load(cx, r.list.machine ?? null) : this.refresh(cx)));
   }
 
   close_() {
@@ -356,11 +367,15 @@ export default class Plan extends View {
 
   // "+ New for later" at the Later heading (SF-67): the new-task form, For later already on, the scope its project.
   addLater(scope, t) {
-    return h_flex().id("plan-new").h(20).flex_none().px(6).gap(4).items_center().rounded(RADIUS.control).cursor_pointer()
+    return this.headAction("plan-new", "mods/tasks/plus.svg", "New for later", () => openNewTask({ preset: { key: scope }, later: true, from: "plan" }), t);
+  }
+
+  headAction(id, icon, words, press, t) {
+    return h_flex().id(id).h(20).flex_none().px(6).gap(4).items_center().rounded(RADIUS.control).cursor_pointer()
       .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_click(() => openNewTask({ preset: { key: scope }, later: true, from: "plan" }))
-      .child(svg("mods/tasks/plus.svg").size(12).flex_none())
-      .child("New for later");
+      .on_click((_e, cx) => press(cx))
+      .child(svg(icon).size(12).flex_none())
+      .child(words);
   }
 
   // The To do the form just added: its list read again, then its part unfolded and its row lit (and every project shown,
@@ -566,11 +581,13 @@ export default class Plan extends View {
       r.due ? `due ${dayWords(r.due)}` : null].filter(Boolean).join(" · ");
     return v_flex().id(`plan-details-${r.id}`).px(32).pb(8).gap(6)
       .child(div().text_size(TEXT.label).text_color(t.dim).child(facts))
+      .when(Boolean(r.gone), (el) => el.child(div().text_size(TEXT.label).text_color(amber()).child(r.gone?.text)))
       .when(typeof said === "string" && Boolean(said), (el) => el.child(div().text_size(TEXT.label).text_color(t.muted).child(said)))
       .child(h_flex().gap(8)
         .child(button(`plan-task-${r.id}`, "Show in Tasks", { onClick: () => this.showTask(r) }))
         .when(r.outsider?.read === "yes" && ["todo", "scheduled"].includes(r.section), (el) => el.child(button(`plan-reread-${r.id}`, "Read the card again", { onClick: (_e, cx) => this.startSend(r, cx, ReadCard) })))
-        .when(Boolean(r.url), (el) => el.child(button(`plan-issue-${r.id}`, "Open the issue", { onClick: (_e, cx) => cx.open_url(r.url) }))));
+        .when(Boolean(r.gone?.url), (el) => el.child(button(`plan-moved-${r.id}`, `Open ${r.gone?.key}`, { onClick: (_e, cx) => cx.open_url(r.gone.url) })))
+        .when(Boolean(r.url) && !r.gone, (el) => el.child(button(`plan-issue-${r.id}`, "Open the issue", { onClick: (_e, cx) => cx.open_url(r.url) }))));
   }
 
   // The Tasks list, searched for it (as the search does for a task). The Plan closes first: Tasks is behind its dim.

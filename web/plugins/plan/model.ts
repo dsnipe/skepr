@@ -1,7 +1,7 @@
 // The Plan screen's rows: core/plan-view.js's, as the window's Plan (mods/plan) builds them, from the snapshot's tasks
 // (their state as the Tasks panel has it), what a Start would wait for and `herdr-task planner view` as the service read
 // them. Pure.
-import { boardUrl, linkHealth, planRows } from '@core/plan-view.js'
+import { boardUrl, linkHealth, picksOf, planRows } from '@core/plan-view.js'
 import { colourHex } from '../../../lib/project-colour.js'
 import { machineName, type Place, type PlanData, type Snapshot, type Task } from '@shared/types.ts'
 import { bucketOf, buckets, currentScope, entryOf, scopeOf, type Bucket } from '../tasks/panel.tsx'
@@ -11,6 +11,8 @@ export type Row = {
   id: string; list: PlanList; ref: string; title: string; label: string; url: string | null; priority: Task['priority'] | null
   due: string | null; after: string[]; held: boolean; own: boolean; wait: string | null; known: boolean; ahead: number
   outsider: Task['outsider'] | null; colleague: boolean; pending: boolean; add: boolean; bucket: string; section: string
+  /** its issue isn't where it was: the words, and its new address ("" where nobody can tell) */
+  gone?: { text: string; url: string; key: string } | null
   /** the snapshot's task behind it */
   task: { taskId: string; scheduled_for?: number; words?: string }
 }
@@ -23,6 +25,8 @@ export type Group = { key: string; name: string; done: number; total: number; ur
   bar: { done: number; working: number; queued: number; size: number } | null
   /** its To do and Scheduled (Start / Queue), what runs, is ready or queued (read-only), what is done; all: those in that order */
   rows: Row[]; atWork: Row[]; doneRows: Row[]; all: Row[]; colour: string | null }
+/** a project whose issues come in as the person picks them (core/plan-view.js picksOf); machine: where the link runs */
+export type Picks = { project: string; name: string; service: string; machine: string | null }
 export type Part = 'plan' | 'here' | 'later'
 export type Progress = { key: string; done: number; working: number; queued: number; later: number; total: number }
 export type PlanModel = {
@@ -41,6 +45,8 @@ export type PlanModel = {
   /** a bucket's colour, for a row's square */
   colours: Map<string, string | null>
   board: string | null
+  /** what "Bring in issues…" lists, in the scope; none: no button */
+  picks: Picks[]
   configured: boolean | undefined
   error: string | null
   health: { tone: 'ok' | 'warn' | 'bad' | 'none'; text: string }
@@ -126,6 +132,7 @@ export function planModel(snap: Snapshot, data: PlanData | null, picked: string 
     everything: scopes.some((b) => b.key.startsWith('p:')) ? 'All projects' : 'All spaces',
     colours: new Map(scopes.map((b) => [b.key, b.colour])),
     board: boardUrl(view, scope, lists, bucket, via),
+    picks: picksOf(view, scope, lists, bucket, via) as Picks[],
     configured: view?.configured,
     error,
     health: linkHealth(view, error, now) as PlanModel['health'],
