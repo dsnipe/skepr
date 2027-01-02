@@ -6,7 +6,7 @@ import os
 import sys
 import time
 
-from . import PlannerError
+from . import config, PlannerError
 from .. import base, outsiders
 from ..base import Fail, run, retitle, STORE, title_line, with_title_text
 from ..archive import unarchive
@@ -44,7 +44,8 @@ def rows_of(folder):
     """A folder's tasks as the link needs them (also `herdr-task plan-tasks`, another machine's answer)."""
     with Store(locate(folder), write=False) as s:
         archived = s.archived()     # first: one that comes back meanwhile joins the live ones
-        return [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
+        gone = [{"ref": x["ref"], "state": "canceled", "planner": x["planner"]} for x in s.data.get("canceled") or []]
+        return gone + [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
                  # never the brief: the link has no use for it, and another machine's stays there
                  "plan_text": t.get("plan_text"), "priority": t.get("priority") or "none", "planner": t.get("planner"),
                  "outsider": outsiders.summary(t["outsider"]) if t.get("outsider") else None, "summary": t.get("summary"), "space": t.get("space"),
@@ -54,6 +55,26 @@ def rows_of(folder):
                  "auto_back": bool((t.get("back") or {}).get("auto"))}
                 # the archived ones too: a task that isn't there any more would let go of its issue
                 for t in s.data["tasks"] + archived]
+
+
+CANCELED_FOR = 30 * 86400000
+
+
+def canceled(s, t):
+    """A task taken off its list before it was done (the remove command, or Cancel in Skepr): where its card closes with it, that is written
+    down for the link, which finds no task to ask. Words for the person, or None. One never started just goes: it may
+    have been brought in by mistake."""
+    p, ref = t.get("planner") or {}, s.ref(t)
+    if not p.get("issue") or not config.is_code_host(p.get("service")) or t.get("state") == "done" \
+            or t.get("state") in ("todo", "scheduled") and not t.get("started"):
+        return None
+    m = config.mirrored(s.loc["folder"])
+    if m and (m["service"] != p["service"] or config.reads_only(m)):
+        return None
+    kept = [x for x in s.data.get("canceled") or [] if base.now() - x["at"] < CANCELED_FOR and x["planner"]["issue"] != p["issue"]]
+    s.data["canceled"] = [*kept, {"ref": ref, "at": base.now(), "planner": {k: p.get(k) for k in ("service", "project", "issue", "key", "url")}}]
+    s.dirty = True
+    return f" {p['key']} on {config.label(p['service'])} is closed as Not planned, if it is still open and Skepr may write there."
 
 
 def apply(folder, ref, data):
@@ -66,9 +87,14 @@ def apply(folder, ref, data):
     outsider: the card's text as an outsider's record (outsiders.py), never a brief; on a task that had none, the brief
     and title the link itself wrote (was_brief, its digest, was_title) are taken back;
     started_note: the same, only for a task already started (its live state decides, here);
-    places: who can read the place, as the link found it just now."""
+    places: who can read the place, as the link found it just now;
+    closed: the card of a task no longer there (canceled()), which the link has taken over."""
     remember(data.get("places"))
     with Store(locate(folder)) as s:
+        if "closed" in data:
+            s.data["canceled"] = [x for x in s.data.get("canceled") or [] if x["planner"]["issue"] != data["closed"]]
+            s.dirty = True
+            return
         t = s.find(ref)
         if "link" in data:
             link = {**(t.get("planner") or {}), **data["link"]}

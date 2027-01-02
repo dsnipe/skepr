@@ -9,7 +9,7 @@ import os
 import sys
 import time
 
-from . import board, card, column_for, PlannerError, passes, tasks
+from . import board, card, column_for, PlannerError, passes, tasks, writing
 from . import config
 from .. import outsiders
 from ..base import Fail, now
@@ -50,9 +50,10 @@ def cancel(args):
     with open_store(args) as s:
         t = s.find(args.id)
         stop_agents(s, t)
+        closes = tasks.canceled(s, t) if (t["planner"].get("ask") or {}).get("kind") != "closed" else None
         s.drop(t)
         kept = t.get("worktree") if t.get("worktree") and os.path.isdir(t["worktree"]) else None
-    return f" Its worktree {kept} is still there." if kept else ""
+    return (closes or "") + (f" Its worktree {kept} is still there." if kept else "")
 
 
 def unstart(args):
@@ -86,8 +87,14 @@ def send_back(args, words):
         back_to_work(s, s.find(args.id), "sent back from the planner")
 
 
+# a question whose yes and no both only tell the link what to write: (answer, words) of each
+ANSWERS = {"moved": (("back", "the issue goes back to where the task is."), ("leave", "the issue stays where it was put.")),
+           "opened": (("open", "the issue is opened too."), ("go", "the issue stays closed, and Skepr writes nothing to it.")),
+           "public": (("write", "Skepr goes on setting the status of its issues."), ("never", "Skepr writes nothing there any more."))}
+
+
 def answer(args):
-    """plan <ref> --confirm | --keep: the person's answer to what the board asks of a task."""
+    """plan <ref> --confirm | --keep | --answer <one of its choices>: the person's answer to what the board asks of a task."""
     from ..commands import cmd_accept, cmd_state
     with open_store(args, write=False) as s:
         t = s.find(args.id)
@@ -98,10 +105,25 @@ def answer(args):
         raise Fail(f"What the plan asks of {ref} changed, so nothing was done: {now_}")
     if not ask and not (args.from_link and note):
         raise Fail(f"Nothing from the planner waits on {ref}.")
-    kind = ask["kind"] if ask else "sendback"
-    if args.keep:
-        tasks.apply(ref_folder(args), ref, {"ask": {**ask, "answer": "keep"}})
-        words = f"{ref}: kept as it is; its card " + ("stays where it is." if config.reads_only(linked_to) else "goes back.")
+    kind, said = ask["kind"] if ask else "sendback", None
+    choices = {x["id"]: x["label"] for x in (ask or {}).get("choices") or []}
+    if choices:
+        # an older window knows only Keep: the card stays closed and the task goes on
+        kind = args.answer or ("go" if args.keep else None)
+        if kind not in choices and not args.keep:
+            raise Fail(f"Say which: {', '.join(f'--answer {i} ({x})' for i, x in choices.items())}.")
+    elif args.answer:
+        raise Fail(f"What the plan asks of {ref} is answered with --confirm or --keep.")
+    if choices and kind in ("go", "open"):
+        said, words = kind, f"{ref}: " + ("the issue stays closed, and Skepr writes nothing to it." if kind == "go" else "the issue is opened again.")
+    elif kind in ANSWERS:
+        said, words = ANSWERS[kind][0 if args.confirm else 1]
+        words = f"{ref}: {words}"
+    elif args.keep:
+        m = config.mirrored(ref_folder(args))
+        said, words = "keep", f"{ref}: kept as it is; its card " + ("stays where it is." if kind == "reopen" and config.is_code_host(linked_to) or m and config.reads_only(m) else "goes back.")
+    if said:
+        tasks.apply(ref_folder(args), ref, {"ask": {**ask, "answer": said}})
     elif kind == "start":
         with open_store(args, write=False) as s:
             space = s.find(args.id).get("space")
@@ -131,7 +153,7 @@ def answer(args):
             raise Fail(f"Say what to change: herdr-task plan {ref} --confirm --note \"…\"")
         send_back(args, note)
         words = f"{ref} was sent back."
-    if not args.keep and kind != "cancel":
+    if not said and kind != "cancel":
         tasks.apply(ref_folder(args), ref, {"ask": None})
     if not args.from_link:  # the link asked: its own pass is under way and takes it from here
         passes.planner_pass({}, force=True)
@@ -148,9 +170,9 @@ def not_mirrored(folder):
                 f"(planners: {config.names()})")
 
 
-def reads_only(m):
-    """Why nothing goes to a planner Skepr only reads."""
-    return f"Skepr only reads {m['service']} for now: it makes no card in {m['project']} and changes none. Nothing was sent."
+def makes_none(m):
+    """Why no card goes to a planner where Skepr makes none."""
+    return f"Skepr makes no card in {config.label(m['service'])} yet: {m['project']} gets no new issue from here. Nothing was sent."
 
 
 def refusal(ref, place, kept):
@@ -170,8 +192,8 @@ def cmd_preview(args):
     m = config.mirrored(folder, c)
     if not m:
         raise not_mirrored(folder)
-    if config.reads_only(m["service"]):
-        raise Fail(reads_only(m))
+    if not config.makes(m["service"]):
+        raise Fail(makes_none(m))
     d = card.preview(t, ref, card.place_of(m["service"], m["project"], passes.project_now(c, m["service"], m["project"], ask="unknown")), args.title, args.text)
     say(args, d, preview_words(d))
 
@@ -231,7 +253,7 @@ def cmd_plan(args):
     the task and the issue, drops the link; --seen clears its note; --confirm and --keep answer what the board asks."""
     from ..launch import caller_who
     who = os.environ.pop("HERDR_TASK_ADDED_BY", None)  # from another machine; never for an agent started from here
-    if args.confirm or args.keep:
+    if args.confirm or args.keep or args.answer:
         return answer(args)
     if args.read:
         return cmd_read(args, who or caller_who())
@@ -262,8 +284,8 @@ def cmd_plan(args):
         m = config.mirrored(folder, c)
         if not m:
             raise not_mirrored(folder)
-        if config.reads_only(m["service"]):
-            raise Fail(reads_only(m))
+        if not config.makes(m["service"]):
+            raise Fail(makes_none(m))
         given = args.title is not None or args.text is not None
         if p and p.get("pending"):
             if given:
@@ -454,7 +476,7 @@ def link(args):
                 if row["state"] in ("todo", "scheduled"):  # push() says nothing of these: the card is put there now
                     at = f"{service}:{item['id']}"
                     board.back_to_new(l, at, l.st["issues"][at])
-                words = f"{ref} is linked to {item['key']}: " + ("its column follows the task." if l.writes else f"Skepr reads it, and changes nothing in {service}.")
+                words = f"{ref} is linked to {item['key']}: " + ("its column follows the task." if not writing.reads(l, project) else f"Skepr reads it, and changes nothing in {config.label(service)}.")
             if rec and (not args.ref or row["state"] in outsiders.WAITING):
                 words += f" {item['key']} is by an outsider, {rec['who']}: {ref} can't start before you press Read on it in the Plan."
     except PlannerError as e:
@@ -551,10 +573,10 @@ def import_(args):
 
 
 def more_of(st, m):
-    """What is different about a planner Skepr only reads, and what its project said of itself."""
+    """What is different about a link's planner, what its project said of itself, and why nothing is written there now."""
     info, make = st["projects"].get(f"{m['service']}:{m['project']}") or {}, config.SERVICES.get(m["service"])
-    return {k: v for k, v in (("reads_only", config.reads_only(m["service"])), ("picks", bool(make and make.picked_only)),
-                              ("notes", info.get("notes"))) if v}
+    return {k: v for k, v in (("reads_only", config.reads_only(m) or bool((st["places"].get(f"{m['service']}:{m['project']}") or {}).get("never"))), ("no_cards", not config.makes(m["service"])), ("picks", bool(make and make.picked_only)),
+                              ("notes", info.get("notes")), ("stopped", None if config.reads_only(m) else info.get("stopped")), ("untold", m.get("untold"))) if v}
 
 
 def status_of():
@@ -633,6 +655,10 @@ def view_of():
             "outbox": len(st["outbox"]), "projects": projects, "goals": goals, "issues": issues}
 
 
+def lets_write(m):
+    return f"herdr-task planner project add {m['service']} {m['project']} --board requests"
+
+
 def status_text(d):
     unnamed = [unnamed_words(m) for m in d["unnamed"]]
     if not d["projects"]:
@@ -658,6 +684,10 @@ def status_text(d):
                          ", new tasks stay here (each one's words are yours to confirm)"])
         lines.append(f"{p['service']} {p['project']} → {where}: {p['linked']} linked{extra}" + (f" ({p['error']})" if p["error"] else ""))
         lines += [f"  {x}" for x in p.get("notes") or []]
+        if p.get("stopped"):
+            lines.append(f"  {p['stopped']}")
+        if p.get("untold"):
+            lines.append(f"  It was linked when Skepr only read. To let Skepr set the status of its issues: {lets_write(p)}")
     return "\n".join(lines + unnamed)
 
 
@@ -703,7 +733,7 @@ def connect(args):
     config.write(lambda c: c.update({args.service: {**(c.get(args.service) or {}), **new}}))
     words = [f"{args.service}: {root or 'connected'}."]
     if make.unfinished:
-        words.append(f"It isn't finished: Skepr only reads it. Next: herdr-task planner project add {args.service} <key> --folder <repo>")
+        words.append(f"It isn't finished: Skepr sets an issue's status and writes nothing else. Next: herdr-task planner project add {args.service} <key> --folder <repo>")
     if make.secrets:
         count = {1: "its secret", 2: "its two secrets"}.get(len(make.secrets), "its secrets")
         words = [f"{words[0]} Store {count} on the machine that runs the link (each is typed at its prompt):",
@@ -716,7 +746,10 @@ def project(args):
     named_planner(args.service, how)
     here = config.load()
     make, was = config.SERVICES[args.service], None
-    if not make.writes:
+    if args.board == "never" and not make.code_host:
+        raise Fail(f"{args.service} can't be linked without writing to it: taking a card handed over there answers it. To only have moves put back: "
+                   "--board readonly. Nothing was changed.")
+    if make.code_host:
         was, args.key, info = read_first(args, here, make)
     if args.do == "add" and args.new_tasks:
         place = card.place_of(args.service, args.key, passes.project_now(here, args.service, args.key, ask="always"))
@@ -735,7 +768,7 @@ def project(args):
         old = next((p for p in c.get("projects") or [] if p not in keep), {})
         m = {"service": args.service, "project": args.key, "folder": old.get("folder"), "machine": old.get("machine", ""),
              "new_tasks": old.get("new_tasks", False), "review_column": old.get("review_column", ""),
-             "board": old.get("board", "")}
+             "board": old.get("board", ""), **({"told": old["told"]} if old.get("told") else {})}
         for k in ("machine", "new_tasks", "review_column", "board"):
             if getattr(args, k) is not None:
                 m[k] = getattr(args, k)
@@ -743,16 +776,20 @@ def project(args):
             m["folder"] = args.folder if m["machine"] and not config.is_here(m["machine"], here) else locate(args.folder)["folder"]
         if not m["folder"]:
             raise Fail("Which repo takes its tasks? --folder <path>")
-        m["board"] = "" if m["board"] == "requests" else m["board"]
+        if make.code_host:
+            write_word(args, m, info)
+        else:
+            m["board"] = "" if m["board"] == "requests" else m["board"]
         other = next((p for p in keep if p.get("service") and p.get("machine", "") == m["machine"] and same_folder(p["folder"], m["folder"])
-                      and not (make.writes and not config.reads_only(p["service"]))), None)
+                      and not (make.makes and config.makes(p["service"]))), None)
         if other:
             raise Fail(f"{m['folder']} is linked to {other['project']} ({other['service']}) already, and a folder has one plan. Nothing was changed. "
                        f"To change it: herdr-task planner project remove {other['service']} {other['project']}, then this again.")
         c["projects"] = keep + [m]
 
-    config.write(change)
-    moved = passes.renamed(args.service, args.key, was, info, args.do == "remove") if not make.writes else []
+    with passes.pass_lock(True) if make.code_host else contextlib.nullcontext():
+        config.write(change)
+        moved = passes.renamed(args.service, args.key, was, info, args.do == "remove") if make.code_host else []
     if args.do == "add":
         from ..scheduler import ensure_scheduler
         try:
@@ -760,9 +797,38 @@ def project(args):
         except Exception:
             pass
     say(args, status_of(), f"{args.key} is {'no longer mirrored' if args.do == 'remove' else 'mirrored'}."
-        + ("" if make.writes or args.do == "remove" else
-           f" Skepr only reads it: nothing is written to {args.service}. Issues come in as you pick them: \"Bring in issues…\" in the Plan.")
-        + "".join(f"\n{x}" for x in moved + ((info or {}).get("notes") or [] if not make.writes else [])))
+        + ("" if not make.code_host or args.do == "remove" else linked_words(args, info))
+        + "".join(f"\n{x}" for x in moved + ((info or {}).get("notes") or [] if make.code_host else [])))
+
+
+def write_word(args, m, info):
+    """What the person says of writing to a repository by linking it: its issues' status is set, unless they said never or
+    their login may not. Said anew only where this link is new or names --board."""
+    new = not m.get("told") and m["board"] == ""
+    why = (info or {}).get("why_not") if (info or {}).get("may_write") is False else None
+    if why and args.board in ("requests", "readonly"):
+        raise Fail(f"{why} Nothing was changed.")
+    if m["board"] == "never":
+        return  # also one said earlier: only --board takes it back
+    if why and new:
+        m["board"] = "never"
+    elif new or args.board:
+        m["board"] = "readonly" if m["board"] == "readonly" else "requests"
+        vis = (info or {}).get("visibility")
+        m["told"] = {"at": now(), "as": vis if vis in ("private", "public") else None}
+
+
+def linked_words(args, info):
+    """What the link does now, said to the person who made it."""
+    m = next((x for x in config.load()["projects"] if x["service"] == args.service and x["project"] == args.key), {})
+    site, why = config.label(args.service), (info or {}).get("why_not")
+    picks = ' Issues come in as you pick them: "Bring in issues…" in the Plan.'
+    if config.reads_only(m):
+        return f" Skepr only reads it: nothing is written to {site}." + (f" {why}" if why else "") + \
+            (f" To let it set the status of its issues{' once that changed' if why else ''}: {lets_write(m)}") + picks
+    seen = (info or {}).get("visibility")
+    who = {"public": " Anyone can read it.", "private": " Only people let in can read it."}.get(seen, "")
+    return f" Skepr sets the status of its linked issues on {site} as their tasks move, and writes nothing else.{who} To never write there: --board never." + picks
 
 
 def same_folder(a, b):
@@ -781,7 +847,7 @@ def read_first(args, c, make):
         if args.do == "remove":
             return None, linked or key, None
         if args.new_tasks:
-            raise Fail(reads_only({"service": args.service, "project": key}))
+            raise Fail(makes_none({"service": args.service, "project": key}))
         if not config.is_link_machine(c):
             return None, linked or key, None
         st = passes.read_state()

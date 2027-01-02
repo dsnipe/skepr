@@ -474,7 +474,7 @@ def main():
     g.add_argument("--here", action="store_true")
     g.add_argument("--worktree", action="store_true")
     when_opts(c, edit=True)
-    cmd("rm", cmd_rm, "remove a task")
+    cmd("rm", cmd_rm, "remove a task. One at work whose card is on a code host closes that card as Not planned")
     c = cmd("config", cmd_config, "this folder's settings", id=False)
     c.add_argument("--prefix", help="task ids' prefix, 2 to 5 letters (HAT -> HAT-4); unique on this machine")
     c = cmd("plan", cmd_plan, "\"Add to plan\": make this task's card in its mirrored project's planner, linked: a title and a short text, never the brief (--unlink: drop the link, both stay)")
@@ -483,6 +483,7 @@ def main():
     g.add_argument("--seen", action="store_true", help="clear the plan's note on the task")
     g.add_argument("--confirm", action="store_true", help="do what the planner board asks of the task (accept, cancel, reopen, stop, send back)")
     g.add_argument("--keep", action="store_true", help="don't: its card goes back where it was")
+    g.add_argument("--answer", metavar="CHOICE", help="a question with more than a yes and a no: one of its choices, by the name `show --json` gives it")
     g.add_argument("--preview", action="store_true", help="only show what would be sent and where, word for word; nothing is sent")
     g.add_argument("--read", action="store_true", help="a card by an outsider: show its whole text, hidden parts too; with --shown and --todo, "
                                                        "confirm that you read it. Only the person does this, never an agent")
@@ -492,7 +493,7 @@ def main():
                                   "anyone can read the plan, the words are kept and the person sends them from the Plan")
     c.add_argument("--shown", help=argparse.SUPPRESS)  # what the person saw: beside these words, or of the card (--read)
     c.add_argument("--note", help="with --confirm on a send-back: what to change")
-    c.add_argument("--asked", help="with --confirm or --keep: when the question shown was asked; refused if it has changed since")
+    c.add_argument("--asked", help="with --confirm, --keep or --answer: when the question shown was asked; refused if it has changed since")
     c.add_argument("--from-link", action="store_true", help=argparse.SUPPRESS)  # the link's own send-back (planner/board.py)
     c = cmd("plan-tasks", cmd_plan_tasks, "a folder's tasks as the planner link reads them, as JSON (asked by the machine that runs it)", id=False)
     c.add_argument("--places", help=argparse.SUPPRESS)  # what the link's machine knows of where they go (planner/tasks.py)
@@ -534,8 +535,8 @@ def main():
                    help="new tasks in this repo go to the plan too: the title and --plan-text, never the brief (default: "
                         "off; \"Add to plan\" per task). Not where anyone can read the plan")
     c.add_argument("--review-column", help="the started column a Ready task goes to (default: \"In review\")")
-    c.add_argument("--board", choices=["requests", "readonly"], help="what a person's move on the board does: a request "
-                                                                    "(default), or always moved back")
+    c.add_argument("--board", choices=["requests", "readonly", "never"], help="what a person's move on the board does: a request "
+                                                                    "(default), or always moved back. never: nothing is ever written there")
     c = pl_cmd("link", "link an issue already there to a task, or make a To do of it: link MKT-4 [SF-3]")
     c.add_argument("issue")
     c.add_argument("ref", nargs="?")

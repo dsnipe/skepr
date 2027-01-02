@@ -1,9 +1,10 @@
-"""SF-326: GitHub Issues as a planner, read only, against a fake GitHub behind a fake gh (test/fake_github.py): a folder is
+"""SF-326: GitHub Issues as a planner it only reads (--board never), against a fake GitHub behind a fake gh (test/fake_github.py): a folder is
 linked by command, issues are listed and brought in as the person picks them, a quiet poll costs nothing of the hourly
 limit, an outsider's issue arrives marked, what can't be read is said plainly, and no request writes."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -45,7 +46,7 @@ class GitHub(Case):
             self.assertIn("--method", c["argv"])
 
     def connect(self, repo=REPO, *more):
-        return self.run_cli("planner", "project", "add", "github", repo, "--folder", self.repo, *more)
+        return self.run_cli("planner", "project", "add", "github", repo, "--folder", self.repo, "--board", "never", *more)
 
     def bring(self, *numbers, **kw):
         return self.json("planner", "import", REPO, *[x for n in numbers for x in ("--issue", str(n))], **kw)
@@ -73,7 +74,8 @@ class GitHub(Case):
     # ---- the link --------------------------------------------------------------------------
     def test_a_folder_is_linked_by_command_and_says_what_it_does(self):
         said = self.connect("https://github.com/Mira/Shop-Site/").stdout
-        self.assertIn("mira/shop-site is mirrored. Skepr only reads it", said)
+        self.assertIn("mira/shop-site is mirrored. Skepr only reads it: nothing is written to GitHub. To let it set the status of its issues: "
+                      "herdr-task planner project add github mira/shop-site --board requests", said)
         p = self.json("planner", "status")["projects"][0]
         self.assertEqual((p["service"], p["project"], p["visibility"], p["reads_only"], p["picks"]), ("github", REPO, "public", True, True))
         self.sync()
@@ -244,7 +246,7 @@ class GitHub(Case):
         self.hub.issue(REPO, title="Cart")
         ref = self.add("My cart")
         r = self.run_cli("planner", "link", "#1", ref)
-        self.assertIn(f"{ref} is linked to #1: Skepr reads it, and changes nothing in github.", r.stdout)
+        self.assertIn(f"{ref} is linked to #1: Skepr reads it, and changes nothing in GitHub.", r.stdout)
         self.assertEqual(self.task(ref)["planner"]["key"], "#1")
 
     # ---- what a move asks ------------------------------------------------------------------
@@ -499,8 +501,8 @@ class GitHub(Case):
         self.run_cli("plan", ref, "--keep", folder=self.repo)
         mine = self.add("Mine")
         for argv in (["plan", mine], ["plan", mine, "--preview"], ["plan", mine, "--title", "x", "--text", "y"]):
-            self.assertIn("Skepr only reads github for now", self.run_cli(*argv, folder=self.repo, ok=False).stderr)
-        self.assertIn("Skepr only reads github", self.run_cli("planner", "project", "add", "github", REPO, "--new-tasks", ok=False).stderr)
+            self.assertIn("Skepr makes no card in GitHub yet", self.run_cli(*argv, folder=self.repo, ok=False).stderr)
+        self.assertIn("Skepr makes no card in GitHub yet", self.run_cli("planner", "project", "add", "github", REPO, "--new-tasks", ok=False).stderr)
         with open(self.settings) as f:
             d = json.load(f)
         d["planner"]["projects"][0]["new_tasks"] = True  # by hand
@@ -515,15 +517,16 @@ class GitHub(Case):
         self.assertGreater(len(self.hub.calls()), 20)
         self.assertEqual({c["method"] for c in self.hub.calls()}, {"GET"})
 
-    def test_the_adapter_has_one_way_out_and_it_reads(self):
-        """In the code too: one call of gh, its method written there; and the parts that write aren't there."""
+    def test_the_adapter_has_one_way_out_and_one_write(self):
+        """In the code too: one call of gh; the methods are written there; GraphQL only asks; and no part makes, comments or edits."""
         from herdr_task.planner import ghissues, Planner
         with open(ghissues.__file__) as f:
             code = f.read()
-        self.assertEqual(code.count("gh(*"), 1)
-        self.assertIn('"--method", "GET"', code)
+        self.assertEqual(code.count(" gh("), 1)
+        self.assertEqual(sorted(re.findall(r'self\.ask\("([A-Z]+)"', code)), ["GET", "PATCH", "POST"])
+        self.assertEqual({q.split("(")[0] for q in ghissues.QUERIES.values()}, {"query"})
         self.assertNotIn("subprocess", code)
-        for name in ("create", "move", "comment", "create_group", "set_group", "acknowledge", "claim"):
+        for name in ("create", "comment", "create_group", "set_group", "acknowledge", "claim"):
             self.assertIs(getattr(ghissues.GitHub, name), getattr(Planner, name), name)
 
 

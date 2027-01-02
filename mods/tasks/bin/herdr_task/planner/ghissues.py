@@ -1,7 +1,9 @@
-"""GitHub Issues as a planner, read only and not finished: only `planner project add github <owner/repo>` turns it on.
+"""GitHub Issues as a planner, not finished: only `planner project add github <owner/repo>` turns it on.
 
 One repository is one project, and an issue's built-in status (a public preview at GitHub) is its column. Everything is
-asked through gh, with the login gh has, and only ever with GET: this module has no way to change anything on GitHub.
+asked through gh, with the login gh has. The one thing this module can change on GitHub is the status of an issue
+(move()): it makes no issue, writes no comment and edits no words. Who closed an issue, and what a pull request does to
+it, only GraphQL tells: those two questions are POSTs that change nothing (QUERIES).
 
 What costs GitHub's hourly limit is asked for once: the list of issues, newest change first, tells what changed since
 the last look, and every repeated question carries the ETag of its last answer, so that "nothing changed" (304) is free.
@@ -10,6 +12,7 @@ What is remembered for that (resume) is kept in the pass's state: ETags, who may
 import datetime
 import json
 import re
+import time
 
 from . import Planner, PlannerError
 from ..base import now
@@ -33,6 +36,20 @@ SLOW_MS = 60000       # the wait when GitHub asks to slow down and doesn't say f
 PAGE, PAGES = 100, 10
 SHOWN = 5             # pages of open issues the picker reads
 LOST_MS = 300000      # a repository that can't be read is asked about again this often: that answer isn't free
+REFUSED_MS = 300000   # a write GitHub refused for want of a right isn't tried again for this long
+PAUSE = 1.0           # seconds between two writes, as GitHub asks for
+RIGHT = "Changing a status there takes the Triage role or higher"
+PULL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/([0-9]+)/?")
+QUERIES = {
+    "closed": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){"
+              "timelineItems(last:1,itemTypes:[CLOSED_EVENT]){nodes{... on ClosedEvent{actor{__typename login} "
+              "closer{__typename ... on PullRequest{number repository{nameWithOwner}}}}}}}}}",
+    "pull": "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
+            "state isDraft createdAt mergedAt closingIssuesReferences(first:50){nodes{number repository{nameWithOwner}}} "
+            "timelineItems(last:1,itemTypes:[CLOSED_EVENT,REOPENED_EVENT,CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT]){nodes{"
+            "... on ClosedEvent{createdAt} ... on ReopenedEvent{createdAt} ... on ConvertToDraftEvent{createdAt} "
+            "... on ReadyForReviewEvent{createdAt}}}}}}",
+}
 LOOKS = 25            # people asked about in one run: the rest stay unknown until the next
 CARD_KEPT = 30 * 86400000
 
@@ -66,7 +83,9 @@ def minutes(ms):
 class GitHub(Planner):
     name = "github"
     can = frozenset({"one_list"})  # its history doesn't say who changed a status, so every step is asked
-    writes = False
+    makes = False
+    code_host = True
+    label = "GitHub"
     unfinished = True
     picked_only = True
     key_example = "#12"
@@ -76,6 +95,7 @@ class GitHub(Planner):
         self.kept, self.force, self.looks, self.unasked = {}, False, LOOKS, False
         # by repository id: the list's first page, asked this run; what changed in it; whether it was read far enough back
         self.first, self.rows, self.covered, self.swept = {}, {}, {}, {}
+        self.wrote, self.open = 0, {}  # when the last write went; by issue, whether it was open when last asked for
 
     def resume(self, kept, force=False):
         self.kept, self.force = kept, force
@@ -85,13 +105,22 @@ class GitHub(Planner):
         return self.kept.setdefault(name, {})
 
     def get(self, path, etag=None):
-        """(status, headers, answer) of one GET. 304 has no answer. No answer at all, a refused login and the hourly limit
+        return self.ask("GET", [*(["-H", f"If-None-Match: {etag}"] if etag else []), path])
+
+    def query(self, which, owner, name, number):
+        """The repository part of one GraphQL answer, {} where GitHub gives none."""
+        status, _, d = self.ask("POST", ["graphql", "-f", f"query={QUERIES[which]}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={int(number)}"])
+        if status != 200 or not isinstance(d, dict) or not isinstance(d.get("data"), dict):
+            raise PlannerError(f"GitHub didn't say what happened to #{number} ({status}).")  # asked again, never guessed
+        return d["data"].get("repository") or {}
+
+    def ask(self, method, rest):
+        """(status, headers, answer) of one request. 304 has no answer. No answer at all, a refused login and the hourly limit
         raise; what a 404 means is the caller's to say."""
         wait = self.kept.get("until", 0) - now()
         if wait > 0:
             raise PlannerError(self.limit_words(wait))
-        argv = ["api", "--hostname", "github.com", "-i", "--method", "GET", *(["-H", f"If-None-Match: {etag}"] if etag else []), path]
-        _, out, err = gh(*argv, cwd="/")  # no folder's: the store may not be there yet, and no repository's own settings count
+        _, out, err = gh("api", "--hostname", "github.com", "-i", "--method", method, *rest, cwd="/")  # no folder's: the store may not be there yet, and no repository's own settings count
         head, _, body = out.partition("\n\n")
         first, *lines = head.split("\n")
         m = re.match(r"HTTP/\S+ (\d{3})", first)
@@ -169,15 +198,19 @@ class GitHub(Planner):
 
     def read_project(self, key):
         kept = self.part("repos").get(key.lower()) or {}
-        status, headers, d = self.get(f"repos/{key}", kept.get("etag"))
+        # one kept by a version that only read says too little: asked whole
+        status, headers, d = self.get(f"repos/{key}", kept.get("etag") if "seen_by" in (kept.get("repo") or {}) else None)
         repo = kept.get("repo")
         if status in (403, 404, 410, 451):
             raise PlannerError(f"{key}: GitHub shows gh's login no such repository. It is gone, or this login may not read it.", "missing", plain=True)
         if status != 304:
             if status != 200 or not isinstance(d, dict) or not d.get("full_name"):
                 raise PlannerError(f"GitHub gave no usable answer about {key} ({status}).")
-            repo = {"id": str(d["id"]), "name": d["full_name"], "public": not d.get("private") and d.get("visibility", "public") == "public",
-                    "archived": bool(d.get("archived")), "issues": d.get("has_issues") is not False, "push": (d.get("permissions") or {}).get("push")}
+            may = d.get("permissions") or {}
+            repo = {"id": str(d["id"]), "name": d["full_name"], "archived": bool(d.get("archived")), "issues": d.get("has_issues") is not False,
+                    "seen_by": "private" if d.get("private") is True else
+                               "public" if d.get("private") is False and d.get("visibility", "public") == "public" else "unknown",
+                    "push": may.get("push"), "triage": any(may.get(k) for k in ("triage", "push", "maintain", "admin")) if may else None}
         if repo["name"].lower() != key.lower():
             raise PlannerError(f"{key} is now {repo['name']} on GitHub: {HOST}{repo['name']}. Skepr doesn't follow it by itself. To follow it: "
                                f"herdr-task planner project add github {repo['name']}", "missing", plain=True)
@@ -187,9 +220,23 @@ class GitHub(Planner):
         if not repo["issues"]:
             raise PlannerError(f"Issues are turned off in {repo['name']} on GitHub.", "missing", plain=True)
         self.part("repos")[key.lower()] = {"etag": headers.get("etag") or kept.get("etag"), "repo": repo}
+        why_not = self.cant_write(repo)
         return {"id": repo["id"], "key": repo["name"], "name": repo["name"], "team": None, "url": HOST + repo["name"],
+                **({"may_write": False, "why_not": why_not} if why_not else {}),
                 "columns": [{"id": i, "name": name, "type": kind, "position": n} for n, (i, name, kind) in enumerate(COLUMNS)],
-                "labels": [], "visibility": "public" if repo["public"] else "private", "account": self.me(), "notes": self.notes(repo["id"])}
+                "labels": [], "visibility": repo["seen_by"], "account": self.me(), "notes": self.notes(repo["id"])}
+
+    def cant_write(self, repo):
+        """Why this login can change no status in a repository, in one sentence, or None."""
+        if repo["archived"]:
+            return f"{repo['name']} is archived on GitHub: nothing in it can be changed."
+        if repo["triage"] is False:
+            return f"gh's login ({self.me() or 'not known'}) may only read {repo['name']}. {RIGHT}: its owner can give it."
+        hit = self.part("refused").get(repo["id"])
+        if hit and not self.force and now() - hit["at"] < REFUSED_MS:
+            return hit["words"]
+        self.part("refused").pop(repo["id"], None)
+        return None
 
     def repo(self, rid):
         """A linked repository by its id, as project() last read it."""
@@ -376,6 +423,7 @@ class GitHub(Planner):
         if "pull_request" in d:
             raise PlannerError(f"#{number} is a pull request, not an issue.", "refused")
         self.learn_one(rid, d)
+        self.open[issue] = d.get("state") == "open"
         cards[issue] = {"etag": headers.get("etag"), "at": now()}
         return self.item(repo, d)
 
@@ -393,6 +441,74 @@ class GitHub(Planner):
             if e.gone:
                 return None
             raise
+
+    # ---- the one write ---------------------------------------------------------------------
+    def move(self, issue, column):
+        """Sets an issue's status; the column GitHub says it is in then. Asking for the same one twice changes nothing more."""
+        rid, _, number = str(issue).partition("#")
+        repo, name = self.repo(rid), next(n for i, n, _ in COLUMNS if i == column)
+        kind = next(k for i, _, k in COLUMNS if i == column)
+        fields = [f"status={name}"]
+        if (self.part("lists").get(rid) or {}).get("statuses") is False:  # only open and closed are there to be set
+            if kind not in ("completed", "canceled"):
+                if self.open.get(issue):
+                    return "backlog"  # it can't say more than open
+                fields = ["state=open"]
+            else:
+                fields = ["state=closed", f"state_reason={'completed' if kind == 'completed' else 'not_planned'}"]
+        time.sleep(max(0.0, self.wrote + PAUSE - time.monotonic()) if self.wrote else 0)
+        try:
+            status, _, d = self.ask("PATCH", [f"repos/{repo['name']}/issues/{number}", *[x for f in fields for x in ("-f", f)]])
+        finally:
+            self.wrote = time.monotonic()
+        if status == 403:
+            words = f"GitHub refused to change a status in {repo['name']} for gh's login ({self.me() or 'not known'}). {RIGHT}."
+            self.part("refused")[rid] = {"at": now(), "words": words}
+            raise PlannerError(words, "denied")
+        if status in (404, 410, 451):
+            raise PlannerError(f"#{number} isn't in {repo['name']} any more, or gh's login can't change it.", "missing")
+        if status != 200 or not isinstance(d, dict) or "number" not in d:
+            said = str((d or {}).get("message") or "")[:120] if isinstance(d, dict) else ""
+            raise PlannerError(f"GitHub didn't take the status {name} for #{number} ({status}{f': {said}' if said else ''}).", "refused")
+        if fields[0].startswith("status=") and column_of(d) != column:
+            raise PlannerError(f"GitHub answered, and #{number} still isn't {name}.", "refused")
+        return column_of(d) or column
+
+    # ---- what only GraphQL tells -----------------------------------------------------------
+    def closed_by(self, issue, pull):
+        rid, _, number = str(issue).partition("#")
+        repo = self.repo(rid)
+        found = self.query("closed", *repo["name"].split("/"), number).get("issue") or {}
+        event = next(iter((found.get("timelineItems") or {}).get("nodes") or []), None) or {}
+        closer, actor = event.get("closer") or {}, event.get("actor") or {}
+        login = actor.get("login") or ""
+        other = None
+        if closer.get("__typename") == "PullRequest":
+            at, m = (closer.get("repository") or {}).get("nameWithOwner") or "", PULL.fullmatch(pull or "")
+            if m and f"{m.group(1)}/{m.group(2)}".lower() == at.lower() and int(m.group(3)) == closer.get("number"):
+                return {"mine": True, "pull": None, "by": "", "standing": "member"}
+            other = f"{'' if at.lower() == repo['name'].lower() else at}#{closer.get('number')}"
+        mine = not login or login.lower() == (self.me() or "").lower()
+        return {"mine": False, "pull": other, "by": "" if mine else login,
+                "standing": "member" if mine else self.standing(repo, {"login": login, "type": actor.get("__typename") or "User"})}
+
+    def pull(self, url, issue):
+        m = PULL.fullmatch(url or "")
+        if not m:
+            return None
+        rid, _, number = str(issue).partition("#")
+        repo = self.repo(rid)
+        d = self.query("pull", m.group(1), m.group(2), m.group(3)).get("pullRequest")
+        if not d:
+            return None
+        events = (d.get("timelineItems") or {}).get("nodes") or []
+        at = max([ms_of(x) or 0 for x in (d.get("createdAt"), d.get("mergedAt"), *((e or {}).get("createdAt") for e in events))])
+        closes = any(x.get("number") == int(number) and ((x.get("repository") or {}).get("nameWithOwner") or "").lower() == repo["name"].lower()
+                     for x in (d.get("closingIssuesReferences") or {}).get("nodes") or [])
+        here = f"{m.group(1)}/{m.group(2)}".lower() == repo["name"].lower()  # elsewhere GitHub only closes it
+        column = None if not closes else "done" if d.get("state") == "MERGED" else None if not here else \
+            "review" if d.get("state") == "OPEN" and not d.get("isDraft") else "progress"
+        return {"at": at, "column": column}
 
     def open_list(self, project):
         """(the open issues, newest first; whether there are more than were read). Pull requests are in GitHub's list too."""

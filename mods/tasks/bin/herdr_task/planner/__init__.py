@@ -12,7 +12,8 @@ An adapter is a Planner subclass in its own module, listed in SERVICES. It speak
   project  {"id", "key", "name", "team", "columns": [{"id", "name", "type", "position"}],
            "labels": [{"id", "name"}]}   type: backlog | unstarted | started | completed | canceled
            and, where the planner knows them, "visibility": "public" | "private" (who can read this board) and
-           "account": the name a card is made under
+           "account": the name a card is made under, and "may_write": False with "why_not", one sentence, where
+           this sign-in can't change a card there
   item     {"id", "key", "seq", "project", "title", "description", "priority", "column", "due", "blocked", "group",
            "labels", "delegate", "creator"}
            priority: urgent | high | medium | low | "none"; due: "YYYY-MM-DD" or None; blocked: what blocks it,
@@ -65,6 +66,12 @@ class Planner:
     # Where it differs from board to board leave it "unknown", and project() says it for each.
     visibility = "unknown"
     writes = True           # False: the link only reads it. No card is made, moved or commented, and nothing waits to be
+    makes = True            # False: it changes cards that are there, and makes none
+    # True: its projects are repositories and its cards close, open and move with pull requests. Such a place is read
+    # before it is linked (clean_key), written to only once the person said so, and looked at again before each write. An
+    # open column written into a closed card would open it, so that waits for the person. It answers closed_by() and pull().
+    code_host = False
+    label = ""              # what people call it ("GitHub")
     unfinished = False      # True: left out of what Skepr offers and lists; naming it works
     picked_only = False     # True: cards come in only as the person picks them ("Bring in issues…"), never all at once
     # Who can write its cards and comments: "members" (only people let in) or "unknown": each card says who wrote it.
@@ -161,6 +168,16 @@ class Planner:
     def move(self, issue, column):
         raise NotImplementedError  # (not asked of one that only reads; nor are create and comment)
 
+    def closed_by(self, issue, pull):
+        """Who closed a card (code_host): {"mine": whether it was the pull request with the address `pull`, "pull": another
+        one's short name or None, "by": a name, "" for this sign-in's own or where nobody can tell, "standing"}."""
+        raise NotImplementedError
+
+    def pull(self, url, issue):
+        """What a task's pull request does to a card by itself (code_host): {"at": when it was last opened, closed, merged, or
+        made a draft or ready (ms), "column": where the service puts the card for that, None for nowhere}, or None."""
+        raise NotImplementedError
+
     def comment(self, issue, text):
         raise NotImplementedError
 
@@ -195,7 +212,7 @@ class Planner:
 def column_for(project, phase, review=""):
     """The column a task's phase goes to. "working": the first started one; "review": the started one named
     `review` (default "In review"), else the first started; "done": the first completed; "new" (an issue made for
-    a task not started yet): the first unstarted, else backlog. None when the project has no such column."""
+    a task not started yet): the first unstarted, else backlog; "canceled": the first canceled. None when the project has no such column."""
     by = sorted(project["columns"], key=lambda c: c["position"])
     of = lambda *types: [c for t in types for c in by if c["type"] == t]
     if phase == "review":
@@ -206,6 +223,8 @@ def column_for(project, phase, review=""):
         pick = of("started")
     elif phase == "done":
         pick = of("completed")
+    elif phase == "canceled":
+        pick = of("canceled")
     else:
         pick = of("unstarted", "backlog") or by
     return pick[0]["id"] if pick else None
